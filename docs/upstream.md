@@ -1,0 +1,61 @@
+# Fit Viewer upstream audit
+
+Audited on 2026-11-29 for the read-only FITCAMX client and later ID7 video work. The checkout and test evidence is in [STATUS.md](STATUS.md).
+
+## Pinned sources
+
+| Source | Revision | Use |
+| --- | --- | --- |
+| [RideTube](https://github.com/JustAnotherPU/ridetube/tree/3aa3667ee1e3d3543cb69e4885b1dc6fd28632b2) | `3aa3667ee1e3d3543cb69e4885b1dc6fd28632b2` | App kit, decoder, lifecycle and packaging baseline |
+| [FitCamXtra](https://github.com/rweijnen/fitcamxtra/tree/a8663b038a7f802d80f95b986bd6b86171d05260) | `a8663b038a7f802d80f95b986bd6b86171d05260` | Camera responses and media path reference |
+| [FitCamX Gen5W](https://github.com/lemoyneiv/fitcamx-gen5w/tree/450d22c683806e4c5adcc78c9bd1a96448949c81) | `450d22c683806e4c5adcc78c9bd1a96448949c81` | Protocol and recovery reference |
+| [MGU Store](https://github.com/robertnisipeanu/mgu-store/tree/5a4d953a057a1646b26b79e5b5e2a5114a5d8660) | `5a4d953a057a1646b26b79e5b5e2a5114a5d8660` | Renderer, deployment and networking contracts |
+
+The sibling checkout names under `~/Development` are `ridetube-upstream`, `fitcamxtra`, `fitcamx-gen5w` and `mgu-store`. Track reuse in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+
+## App lifecycle and safety
+
+- RideTube's `apps/jap_ridetube/app.json` declares its ID7 UI and subscribed signals. `apps/jap_ridetube/main.js` starts the strict `kit/runtime/parked.js` watcher. Its video sync checks player mode, screen visibility, focus when available and the movement gate. It updates on visibility/focus changes and every 250 ms, tells the service whether video is wanted, and attaches or drops the renderer resource as appropriate.
+- The watcher reads `Vehicle2.statusCarSpeed2`, polls every two seconds, and in strict mode denies absent or older-than-five-second data. The code ignores the 65535 sentinel, so a previous sample can still count until it expires. Its movement threshold is above 3 km/h. RideTube also has an optional driving-video override. Strict mode alone is insufficient evidence for Fit Viewer's parked-only requirement.
+- Fit Viewer should keep both clip browsing and video disabled until an authoritative parked signal is verified. Tests should cover unknown, stale and invalid states, focus/visibility loss, renderer and service disconnect, and shutdown. Require the service to stop the decoder when eligibility or the controlling connection is lost, and require the UI to drop the renderer resource. The pinned host test only exercises upstream behavior.
+
+Sources: RideTube `kit/runtime/parked.js`, `kit/tools/test_parked.js`, `apps/jap_ridetube/main.js` and `apps/jap_ridetube/yt.js`.
+
+## Decoder and renderer
+
+The RideTube decoder uses hardware Intel Media SDK over VA-API. The source selects AVC or a VP9 plugin; no HEVC path is present. The target build uses the pinned Ubuntu 18.04 AMD64 Docker base with GCC 7.5/glibc 2.27. It links against symbol stubs for the unit's Media SDK, VA and VA-DRM libraries and checks imports and ABI in the target recipe. The runtime libraries, decoder capability and GPU on the owner's MGU still need verification.
+
+- **Input.** The decoder takes a directory with `index.bin` and `video.h264` or `video.h264.part`. H.264 uses Annex-B access units, with SPS/PPS inserted before IDRs by RideTube's preparer. VP9 uses raw frames under the same file convention and a VP9 codec tag. The index reader refreshes appended records in decode order. The partial input can grow. End of input requires reaching the last indexed frame and the final video filename. A stalled partial file is a buffer wait.
+- **MGYI v1.** The little-endian 32-byte header holds `MGYI` at byte 0, u16 version 1 at 4, u16 width, height, fps numerator and denominator at 6, 8, 10 and 12, u32 published record count at 16, and a four-byte codec field at 20 (all-zero for AVC, `VP9 ` for VP9). The remaining bytes are padding. Each 17-byte record is u32 PTS in milliseconds, u64 access-unit file offset, u32 size in bytes and u8 key flag. The producer publishes the count after writing media and records. Generate these files locally and bound counts, offsets and sizes before decoding camera-derived input.
+- **Clock and shutdown.** The decoder accepts `clock <elapsed_ms> <mono_ms>`, `pause`, `resume`, `seek <ms>`, `video 0/1` and `quit` on stdin. It emits JSON lines for readiness, stats, EOF and errors. The clock anchor uses the Linux monotonic clock. RideTube's clock is tied to its own audio player; a silent local-clip proof needs an independent monotonic anchor.
+- **MGVF v1.** RideTube writes three packed I420 slots after a 64-byte header. Header u32 words 0–9 are magic, version, width, height, sequence, slot, slot count, color matrix, range and format. The writer uses BT.709 limited range and format 0. A slot is Y, U, V with row strides W, W/2, W/2 and size W×H×3/2. The producer fills the next slot, then publishes slot and sequence with release stores. The renderer permits 1–4 slots, even dimensions 16–2048, and a per-app budget counted as W×H×3 bytes per video up to 12 MiB. Those are output bounds, not a guarantee of input codec or resolution support.
+- **Attachment.** The app sends VIDEO (message 13) for an ID and file path, draws op 19 with the same ID, and detaches using DROP_VIDEO (message 14). The renderer expects a regular file under `/dev/shm/mgu-video-<name>` and accepts the app UID, root or `nobody` as owner. The suffix allows letters, digits, hyphens, underscores and dots, up to 64 characters, with no leading dot. The app must maintain its renderer connection and reattach after a size change or reconnection. Use a distinct suffix for Fit Viewer.
+
+Sources: RideTube `native/ytdec/{README.md,Makefile,docker/Dockerfile,src/index.cpp,src/player.cpp,src/decoder_msdk.cpp,src/mgvf.cpp}`, `native/jap-ridetube-d/ytfetch.py`, `kit/runtime/renderd.js`; MGU Store `native/mgu-render/PROTOCOL.md`.
+
+## Service, packaging and Wi-Fi
+
+- RideTube UI and the primary daemon target the unit's Node 8 runtime. The `jap-node22` tool supports the thumbnail helper; it is not a demonstrated requirement for Fit Viewer's read-only client. RideTube app-to-daemon IPC is newline-delimited JSON over `/run/jap-ridetube-d/ctl.sock`. Its primary service runs as root for the BMW MediaPlayer integration. That dependency is specific to RideTube. Fit Viewer should check what can run under an app-scoped UID and fail closed if the intended IPC permissions cannot be established.
+- The Store uses globally unique app IDs and `mguHmi: ["ID7"]` for scoped support. Its separate native tool artifact is built from `component.json` via `deploy/hu artifact` and can contain systemd units. The app and tool are catalog entries with size/SHA-256 checks and explicit dependencies. The Store supports removal and rollback of eligible packages. Verify Fit Viewer cleanup and rollback against its own IDs, units, storage, socket and frame file. RideTube is a source of packaging examples; do not inherit its dependency list wholesale.
+- The Store documents UID-scoped uplink routing and filtering. Wi-Fi association is therefore insufficient to establish application-context camera reachability. Start with the owner's manual association workflow and measure requests from Fit Viewer's intended UID/service context at Gate B.
+- Full RideTube app packaging uses `kit/tools/build.py jap_ridetube`, its local proprietary SDK donor, the service's `build.sh` with `MGU_STORE` set, and `tools/release.py` to stage a catalog. Review Store SDK stripping and inspect package contents before any Fit Viewer distribution.
+
+Sources: RideTube `native/jap-ridetube-d/{README.md,build.sh,component.json,systemd/jap-ridetube-d.service}`, `apps/jap_ridetube/yt.js` and `tools/release.py`; MGU Store `docs/PUBLISHING.md`, `deploy/README.md` and `native/mgu-uplink/README.md`.
+
+## Read-only camera protocol
+
+The sources describe Novatek-style `GET /?custom=1&cmd=<id>` on the configured camera host. The owner-reported address is `192.168.1.254`. All response shapes below are reference evidence until reproduced on this camera.
+
+| Command | Source evidence | Fit Viewer handling |
+| --- | --- | --- |
+| `3504` | Gen5W documents it as a hardware/firmware query. Its probe checks for a Novatek-shaped response and does not establish a stable version-field schema. | Start with a bounded identity probe. Populate only recognized fields and record a sanitized real sample before finalizing the parser. |
+| `3012` | FitCamXtra observed a model string in this response and separates model from any explicit firmware field. | Candidate optional supplemental model query. Do not derive a firmware version from the model string. |
+| `3014` | FitCamXtra documents alternating `Cmd` and `Status` elements. Here `Status` is that setting's value. | Use a dedicated snapshot parser if needed. Omit from the first camera-info and metadata slice unless needed by an acceptance check. |
+| `3015` | FitCamXtra observed a whole-card response with `ALLFile` wrappers and `File` records containing `NAME`, `FPATH`, `SIZE`, `TIME`, `TIMECODE` and `ATTR`. Gen5W reports directory variants including `CARDV`, `Movie` and `EMR`. | Treat it as a listing, distinguish empty from invalid XML, and keep event/channel, duration and time-zone information unknown unless verified. Prefer `TIME`; the reference does not establish `TIMECODE` as Unix time. |
+| `2019` | Gen5W's fixture uses `MovieLiveViewLink`. FitCamXtra's code also checks `url`, `string`, or `value`, with field availability unverified across firmware. | Query only when needed. Treat a missing URL as unknown; allow only an expected RTSP scheme and same-camera host, with no embedded credentials. This does not start a preview. |
+
+FitCamXtra documents mapping a DOS-style path such as `A:\Novatek\MOVIE\clip.MP4` to `/Novatek/MOVIE/clip.MP4` by dropping the drive and converting separators. The owner's reported `CARDV` records still need sample-based confirmation before enabling downloads. Preserve path case, reject traversal and absolute URLs, encode each segment, and refuse cross-host redirects. Use bounded XML with no external entities, timeouts and cancellation. A listing can be large, so test both valid large and oversized responses.
+
+Gen5W reports recording pauses on some preview paths. FitCamXtra reported H.265 live playback on its unit even when `2015` was refused. These results leave both recording continuity and codec compatibility open for the owner's camera. Keep preview control `2015`, channel switching `3028`, keepalive `3016` and recording control `2001` outside the first client. Prove the local clip pipeline before live RTSP.
+
+Sources: FitCamXtra `docs/{FIRMWARE_API,GUESSWORK}.md`, `FitCamXtra/Core/Camera/{CameraCommand,CameraClient}.swift` and `FitCamXtra/Core/Files/FileListParser.swift`; Gen5W `AGENT_GUIDE.md`, `app/src/fitcamx/app/{WifiBridge,CameraClient,ClipItem,XmlListParser}.java` and `tests/FitcamUnitTests.java`.
