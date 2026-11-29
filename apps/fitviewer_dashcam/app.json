@@ -1,0 +1,25 @@
+{
+  "id": "fitviewer_dashcam",
+  "title": "Fit Viewer",
+  "description": "Read-only connection check for a FITCAMX dashcam.",
+  "version": "0.1.0",
+  "vendor": "Fit Viewer",
+  "license": "GPL-3.0-or-later",
+  "loggingId": "OFVW",
+  "iconGlyph": "FV",
+  "mguHmi": ["ID7"],
+  "npmDependencies": { "sax": "1.4.3" },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "menu",
+      "title": "Fit Viewer",
+      "items": [
+        ["button", "CHECK_CAMERA", "Check camera"],
+        ["text", "CAMERA_STATUS", "Connect to the camera Wi-Fi, then check the camera."],
+        ["text", "CAMERA_MODEL"],
+        ["text", "CAMERA_FIRMWARE"]
+      ]
+    }
+  ]
+}

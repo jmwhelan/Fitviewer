@@ -5,7 +5,7 @@ Updated 2026-11-29. See [upstream.md](upstream.md) for source revisions and inte
 | Milestone | Status | Evidence or next condition |
 | --- | --- | --- |
 | A — source audit and decoder baseline | HOST PASS | Four pinned references, interface map, license inventory, host tests and Docker target check recorded below. |
-| B — camera HTTP from MGU app/service | NOT STARTED | Implement the read-only mock-tested client and a minimal independent package. Owner-operated MGU validation is separate. |
+| B — camera HTTP from MGU app/service | HOST PASS | Read-only client, native connection screen and offline ID7 package tested on the Mac and Linux Node 8.16.2. Awaiting [owner-operated verification](gate-b.md). |
 | C — local clip and renderer | NOT STARTED | Verify parked state, unique renderer file and decoder behavior on the actual unit. |
 | D — parked live preview | NOT STARTED | Requires a verified local playback path, actual stream codec and evidence that preview preserves recording. |
 | E — clips from the camera | NOT STARTED | Requires a verified camera path mapping, supported clip format and bounded download behavior. |
@@ -37,10 +37,17 @@ For a Docker mount error involving macOS's temp directory, the decoder README gi
 | `node kit/tools/test_parked.js` | Passed with `parked: OK` on macOS. |
 | Upstream worktree | `git status --short` produced no output after the checks. |
 
-Full RideTube app, service package and release staging were outside this decoder check. There is no local `oap-sdk` in the RideTube checkout, and `python3.12` was not on the host PATH during the audit. Revisit those prerequisites when preparing the app package.
+Full RideTube app, service package and release staging were outside this decoder check. Fit Viewer's Gate B package uses the Store's documented donor provisioning on the unit, so its host build runs without a local BMW SDK.
 
-## Next implementation
+## Gate B host evidence
 
-Set up the local Fit Viewer fork and choose distinct app and package identifiers. Start with an independently testable read-only client for the `3504` identity probe and `3015` recording metadata. Use mock fixtures for empty and valid lists, malformed/truncated and oversized XML, nonzero command errors, timeouts, cancellation, and invalid paths. Check compatibility with the pinned upstream app's Node 8 runtime.
+- The local `fit-viewer` branch is based on pinned RideTube. The ID7 package is `fitviewer_dashcam@0.1.0`. Its connection check runs in the app process. This phase needs neither a system service nor a renderer.
+- `npm ci --ignore-scripts --no-fund` installed the pinned sax parser and reported zero known vulnerabilities at the time of the check.
+- `npm test` passed on macOS with Node 24.19.0. It covers the fixed `3504` and `3015` requests, XML reply shapes, oversized/malformed replies, redirects, disconnect, timeout, cancellation, unsafe paths and stale screen updates.
+- `python3 tools/fitviewer_package.py` built and inspected the offline catalog and archive. `node tools/test_fitviewer.js dist/fitviewer_dashcam/source/javascript` passed against the staged app files.
+- The pinned MGU Store catalog parser accepted the staged USB catalog. A repeat build produced the same archive SHA-256, `12c1e3592d587a2c3711cc7e2119e30c759219550f9f4b2ab929e2f7026dc454`.
+- The same staged-app tests passed in a network-isolated Linux AMD64 container with Node 8.16.2. The [Gate B guide](gate-b.md) has the reproducible commands and expected vehicle results.
 
-Owner-device evidence still needed includes representative redacted XML, HTTP reachability under Fit Viewer's app or service UID, a reliable parked-state interface, MGU decoder/renderer compatibility, and recording continuity. Keep camera writes, playback and clip browsing disabled until their relevant prerequisites are satisfied.
+## Next device evidence
+
+Gate B requires an owner-approved parked install and a connection check from Fit Viewer's app UID. Obtain a redacted reply shape if the camera rejects `3504` or returns an unrecognized format. For subsequent gates, verify a reliable parked-state interface, MGU decoder/renderer compatibility, and recording continuity. Clip metadata parsing stays host-tested until a parked-only browsing path is available.

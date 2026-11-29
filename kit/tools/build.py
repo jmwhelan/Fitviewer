@@ -390,7 +390,34 @@ def build_start_widget(spec, app_id, icon_src, out):
     return {'component': comp, 'layout': ui['containers']['500']['components'][str(WIDGET_COMPONENT_ID)]['cells']['Widget']['value']}
 
 
-def build(app_id, language='en'):
+def bundled_dependencies(spec, src):
+    dependencies = spec.get('npmDependencies', {})
+    if not dependencies:
+        return {}
+    with open(os.path.join(ROOT, 'package-lock.json'), encoding='utf-8') as lockfile:
+        locked = json.load(lockfile)['dependencies']
+    for name, version in dependencies.items():
+        if not re.fullmatch(r'[a-z0-9][a-z0-9._-]*', name) or name == 'oap-sdk':
+            raise ValueError('Invalid bundled dependency: ' + name)
+        if locked.get(name, {}).get('version') != version:
+            raise ValueError('Dependency is missing from the project lockfile: ' + name)
+        path = os.path.join(ROOT, 'node_modules', name)
+        with open(os.path.join(path, 'package.json'), encoding='utf-8') as manifest:
+            module = json.load(manifest)
+        if module['version'] != version or module.get('dependencies') or module.get('optionalDependencies'):
+            raise ValueError('Expected the exact standalone dependency ' + name + '@' + version)
+        shutil.copytree(path, os.path.join(src, 'node_modules', name))
+    return {name: locked[name] for name in dependencies}
+
+
+def portable_metadata(info):
+    info.uid = info.gid = info.mtime = 0
+    info.uname = info.gname = ''
+    info.mode = 0o755 if info.isdir() or info.mode & 0o111 else 0o644
+    return info
+
+
+def build(app_id, language='en', without_sdk=False):
     spec = json.load(open(os.path.join(APPS, app_id, 'app.json'), encoding='utf-8'))
     spec = localize_spec(spec, language)
     spec.setdefault('id', app_id)
@@ -400,7 +427,9 @@ def build(app_id, language='en'):
     src = os.path.join(stage, 'source')
     os.makedirs(os.path.join(src, 'javascript', 'kit'))
     os.makedirs(os.path.join(src, 'config'))
-    os.makedirs(os.path.join(src, 'node_modules', 'oap-sdk'))
+    if not without_sdk:
+        os.makedirs(os.path.join(src, 'node_modules', 'oap-sdk'))
+    dependencies = bundled_dependencies(spec, src)
     # the licences travel with the package: the repo's own, the kit's (MIT), the third-party ones (fonts too)
     for name, out in (('LICENSE', 'LICENSE'), ('THIRD_PARTY_LICENSES', 'THIRD_PARTY_LICENSES'), ('kit/LICENSE', 'LICENSE.kit')):
         if os.path.exists(os.path.join(ROOT, name)):
@@ -427,10 +456,18 @@ def build(app_id, language='en'):
     }
     if spec.get('startType'):   # mgu-deploy: "autostart" starts with the platform and is never stopped for being hidden
         pkg['mguAppStartType'] = spec['startType']
+    if spec.get('mguHmi'):
+        pkg['mguHmi'] = spec['mguHmi']
+    if dependencies:
+        pkg['dependencies'] = spec['npmDependencies']
+        pkg['bundleDependencies'] = sorted(dependencies)
     json.dump(pkg, open(os.path.join(src, 'package.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
     json.dump(manifest, open(os.path.join(src, 'manifest.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
     shutil.copy(os.path.join(KIT, 'platform', 'permissions.json'), os.path.join(src, 'permissions.json'))
-    json.dump({'name': app_id, 'version': ver, 'lockfileVersion': 1}, open(os.path.join(src, 'npm-shrinkwrap.json'), 'w', encoding='utf-8', newline='\n'))
+    shrinkwrap = {'name': app_id, 'version': ver, 'lockfileVersion': 1}
+    if dependencies:
+        shrinkwrap.update(requires=True, dependencies=dependencies)
+    json.dump(shrinkwrap, open(os.path.join(src, 'npm-shrinkwrap.json'), 'w', encoding='utf-8', newline='\n'))
     # the SDK merges this over its own config. Newer SDKs (27.x, extracted from a newer donor app) build the app's
     # screens and entry point only with these on, and some donors ship them off: the app then has no screens and
     # crashed (issue #39). Older SDKs (24.x) ignore them.
@@ -504,8 +541,9 @@ def build(app_id, language='en'):
     # the corner credit of each catalog the package carries, drawn while that language is chosen (credits.js)
     locale['credits'] = {tag: credit(tag)['corner'] for tag in languages() if credit(tag)}
     json.dump(locale, open(os.path.join(src, 'javascript', 'kit', 'locale.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
-    shutil.copy(os.path.join(SDK, 'index.js'), os.path.join(src, 'node_modules', 'oap-sdk', 'index.js'))
-    shutil.copy(os.path.join(SDK, 'package.json'), os.path.join(src, 'node_modules', 'oap-sdk', 'package.json'))
+    if not without_sdk:
+        shutil.copy(os.path.join(SDK, 'index.js'), os.path.join(src, 'node_modules', 'oap-sdk', 'index.js'))
+        shutil.copy(os.path.join(SDK, 'package.json'), os.path.join(src, 'node_modules', 'oap-sdk', 'package.json'))
 
     # --- rhmiData: package format (inside source/) and installed format ---
     icon = spec['id'] + '_icon.png'
@@ -571,14 +609,15 @@ def build(app_id, language='en'):
 
     # --- archives ---
     os.makedirs(DIST, exist_ok=True)
+    archive_filter = portable_metadata if without_sdk else None
     bundle = os.path.join(DIST, f'{app_id}@{ver}.mgu')
     with gz_header_free(bundle) as gz, tarfile.open(fileobj=gz, mode='w') as tf:
         for n in ('meta.json', 'source', 'rhmiData', 'rhmiDataStartWidget', 'oapgen'):
             if os.path.exists(os.path.join(stage, n)):
-                tf.add(os.path.join(stage, n), arcname=n)
+                tf.add(os.path.join(stage, n), arcname=n, filter=archive_filter)
     npm = os.path.join(DIST, f'{app_id}@{ver}.tgz')
     with gz_header_free(npm) as gz, tarfile.open(fileobj=gz, mode='w') as tf:
-        tf.add(src, arcname='package')
+        tf.add(src, arcname='package', filter=archive_filter)
     print(f'{app_id} {ver}: {os.path.relpath(bundle, ROOT)} ({os.path.getsize(bundle) // 1024} KiB), '
           f'{len(uidesc["containers"])} screens, states {state_ids}')
 
@@ -594,11 +633,12 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--language', choices=languages(), default='en')
+    parser.add_argument('--without-sdk', action='store_true', help='Leave SDK provisioning to MGU Store.')
     parser.add_argument('apps', nargs='*')
     args = parser.parse_args()
     ids = args.apps or sorted(d for d in os.listdir(APPS) if os.path.exists(os.path.join(APPS, d, 'app.json')))
     for i in ids:
-        build(i, args.language)
+        build(i, args.language, args.without_sdk)
 
 
 if __name__ == '__main__':

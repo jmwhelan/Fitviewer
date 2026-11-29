@@ -1,0 +1,192 @@
+'use strict';
+
+const assert = require('assert');
+const http = require('http');
+const path = require('path');
+const EventEmitter = require('events');
+const app = path.resolve(process.argv[2] || path.join(__dirname, '../apps/fitviewer_dashcam'));
+const { createCamera } = require(path.join(app, 'camera'));
+const { parseIdentity, parseRecordings } = require(path.join(app, 'camera-xml'));
+const { start } = require(path.join(app, 'connection-screen'));
+
+// Synthetic fixtures use the reply shapes documented by the pinned references.
+const identity = '<?xml version="1.0" encoding="UTF-8"?>' +
+    '<Function><Cmd>3504</Cmd><Status>0</Status><Model>Test Cam</Model><Firmware>V1</Firmware></Function>';
+const acknowledgement = '<Function><Cmd>3504</Cmd><Status>0</Status><String>opaque</String></Function>';
+const record = (file, size) => '<ALLFile><File><FPATH>' + file +
+    '</FPATH><SIZE>' + (size || 9000) + '</SIZE><TIME>2026/01/01 12:00:00</TIME><ATTR>32</ATTR></File></ALLFile>';
+const normalFile = 'A:\\CARDV\\Movie\\TEST &amp; 1.TS';
+const emergencyFile = 'A:\\CARDV\\EMR\\TEST-2.TS';
+const listing = '<LIST>' + record(normalFile) + record(emergencyFile) + '</LIST>';
+const bytes = (value) => Buffer.from(value, 'utf8');
+const code = (expected) => (error) => error.code === expected;
+
+function protocolTests() {
+    assert.deepStrictEqual(parseIdentity(bytes(identity)), { model: 'Test Cam', firmware: 'V1' });
+    assert.deepStrictEqual(parseIdentity(bytes(acknowledgement)), { model: null, firmware: null });
+    assert.deepStrictEqual(parseRecordings(bytes(listing)), [
+        { path: '/CARDV/Movie/TEST%20%26%201.TS', size: 9000, time: '2026/01/01 12:00:00', attributes: 32 },
+        { path: '/CARDV/EMR/TEST-2.TS', size: 9000, time: '2026/01/01 12:00:00', attributes: 32 },
+    ]);
+    assert.deepStrictEqual(parseRecordings(bytes('<LIST><ALLFile/></LIST>')), []);
+    assert.strictEqual(parseRecordings(bytes('<LIST>' + record(normalFile).repeat(1024) + '</LIST>')).length, 1024);
+
+    const wrongIdentity = [
+        identity.slice(0, -8), '<html/>', '<Function/>', '<Function></Function><Extra/>',
+        '<!DOCTYPE Function SYSTEM "file:///fixture"><Function/>',
+        '<!DOCTYPE Function [<!ENTITY key "test">]><Function/>',
+        identity.replace('Test Cam', '&unrecognized;'), identity.replace('3504', '3015'),
+        identity.replace('Test Cam', '\u0000'), identity.replace('<Cmd>3504</Cmd>', '<Cmd>3504</Cmd><Cmd>3504</Cmd>'),
+    ];
+    for (const wrong of wrongIdentity) assert.throws(() => parseIdentity(bytes(wrong)), code('xml'));
+    assert.throws(() => parseIdentity(Buffer.concat([bytes('<Function>'), Buffer.from([0xc0, 0xaf]), bytes('</Function>')])), code('xml'));
+    assert.throws(() => parseIdentity(bytes(identity.replace('<Status>0', '<Status>-13'))), code('camera'));
+    assert.throws(() => parseRecordings(bytes('<Function><Cmd>3015</Cmd><Status>-13</Status></Function>')), code('camera'));
+    assert.throws(() => parseRecordings(bytes('<LIST><SSID>unrelated</SSID></LIST>')), code('xml'));
+    assert.throws(() => parseRecordings(bytes('<LIST><ALLFile><File></LIST>')), code('xml'));
+    assert.throws(() => parseRecordings(bytes('<LIST>'.repeat(17) + '</LIST>'.repeat(17))), code('xml'));
+    assert.throws(() => parseRecordings(bytes('<LIST>' + record(normalFile, '9007199254740992') + '</LIST>')), code('xml'));
+    for (const unsafe of ['http://example.test/card.ts', 'A:/CARDV/Movie/../x.ts', 'A:/CARDV/Movie/%2e%2e/x.ts',
+        'A:/CARDV//x.ts', 'A:/Elsewhere/Movie/x.ts', 'A:/CARDV/Movie/foo./x.ts', 'A:/CARDV/Movie/ x.ts',
+        'A:/CARDV/Movie/x.ts?new=1', 'A://server/CARDV/Movie/x.ts']) {
+        assert.throws(() => parseRecordings(bytes('<LIST>' + record(unsafe) + '</LIST>')), code('path'));
+    }
+}
+
+async function rejects(promise, expected) {
+    try { await promise; }
+    catch (error) { assert.strictEqual(error.code, expected); return; }
+    assert.fail('Expected ' + expected);
+}
+
+async function transportTests() {
+    let handle;
+    const seen = [];
+    const sockets = new Set();
+    const server = http.createServer((req, res) => {
+        seen.push([req.method, req.url]);
+        handle(req, res);
+    });
+    server.on('connection', (socket) => {
+        sockets.add(socket);
+        socket.on('close', () => sockets.delete(socket));
+    });
+    await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', resolve);
+    });
+    const port = server.address().port;
+    const instance = createCamera({ host: '127.0.0.1', port, timeoutMs: 1000 });
+    try {
+        handle = (req, res) => res.end(req.url.endsWith('3504') ? identity : listing);
+        assert.strictEqual((await instance.probeIdentity().result).firmware, 'V1');
+        assert.strictEqual((await instance.listRecordings().result).length, 2);
+        assert.deepStrictEqual(seen, [
+            ['GET', '/?custom=1&cmd=3504'],
+            ['GET', '/?custom=1&cmd=3015'],
+        ]);
+
+        handle = (req, res) => { res.writeHead(302, { Location: 'http://127.0.0.1:' + port + '/redirect' }); res.end(); };
+        await rejects(instance.probeIdentity().result, 'http');
+        assert.strictEqual(seen.length, 3);
+        handle = (req, res) => { res.writeHead(200, { 'Content-Length': 70000 }); res.flushHeaders(); };
+        await rejects(instance.probeIdentity().result, 'size');
+        handle = (req, res) => { res.write('x'.repeat(70000)); res.end(); };
+        await rejects(instance.probeIdentity().result, 'size');
+        handle = (req, res) => res.end(identity.slice(0, -8));
+        await rejects(instance.probeIdentity().result, 'xml');
+        handle = (req, res) => { res.writeHead(200, { 'Content-Encoding': 'gzip' }); res.end(identity); };
+        await rejects(instance.probeIdentity().result, 'http');
+        handle = (req, res) => res.destroy();
+        await rejects(instance.probeIdentity().result, 'network');
+        handle = () => {};
+        const short = createCamera({ host: '127.0.0.1', port, timeoutMs: 50 });
+        await rejects(short.probeIdentity().result, 'timeout');
+        const pending = instance.probeIdentity();
+        pending.cancel();
+        pending.cancel();
+        await rejects(pending.result, 'cancelled');
+    } finally {
+        for (const socket of sockets) socket.destroy();
+        await new Promise((resolve) => server.close(resolve));
+    }
+    assert.throws(() => createCamera({ host: 'host.test' }), /Invalid camera endpoint/);
+}
+
+async function screenTests() {
+    const labels = {};
+    let click, visibleChange, focusChange;
+    let shown = true;
+    let focused = true;
+    const ui = {
+        text: (key, value) => { labels[key] = value; },
+        onClick: (key, fn) => { assert.strictEqual(key, 'CHECK_CAMERA'); click = fn; },
+        onVisible: (fn) => { visibleChange = fn; },
+        onFocus: (fn) => { focusChange = fn; },
+        isVisible: () => shown,
+        hasFocus: () => focused,
+    };
+    const requests = [];
+    const camera = {
+        probeIdentity() {
+            const request = { cancelled: false };
+            request.result = new Promise((resolve, reject) => { request.resolve = resolve; request.reject = reject; });
+            // Allow the synthetic result to arrive late after cancellation.
+            request.cancel = () => { request.cancelled = true; };
+            requests.push(request);
+            return request;
+        },
+    };
+    const application = new EventEmitter();
+    start({ app: application, ui }, camera);
+    const first = click();
+    await click();
+    assert.strictEqual(requests.length, 1);
+    assert.strictEqual(labels.CAMERA_STATUS, 'Checking camera…');
+    requests[0].resolve({ model: 'Test Cam', firmware: 'V1' });
+    await first;
+    assert.strictEqual(labels.CAMERA_MODEL, 'Model: Test Cam');
+    assert.strictEqual(labels.CAMERA_STATUS, 'Camera reachable.');
+
+    const second = click();
+    focused = false;
+    focusChange('MAIN', false);
+    assert(requests[1].cancelled);
+    await click();
+    requests[1].resolve({ model: 'Stale' });
+    await second;
+    assert.strictEqual(labels.CAMERA_MODEL, '');
+    assert.strictEqual(requests.length, 2);
+
+    focused = true;
+    const third = click();
+    requests[2].reject({ code: 'timeout' });
+    await third;
+    assert(/timed out/.test(labels.CAMERA_STATUS));
+
+    const fourth = click();
+    shown = false;
+    visibleChange('MAIN', false);
+    assert(requests[3].cancelled);
+    requests[3].resolve({});
+    await fourth;
+    await click();
+    assert.strictEqual(requests.length, 4);
+
+    shown = true;
+    const fifth = click();
+    application.emit('shutdown');
+    assert(requests[4].cancelled);
+    requests[4].resolve({ model: 'Stale' });
+    await fifth;
+    await click();
+    assert.strictEqual(requests.length, 5);
+}
+
+async function main() {
+    protocolTests();
+    await transportTests();
+    await screenTests();
+    console.log('Fit Viewer XML, HTTP, and screen tests passed on Node ' + process.version);
+}
+main().catch((error) => { console.error(error); process.exitCode = 1; });
