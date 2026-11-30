@@ -1,8 +1,10 @@
 'use strict';
 
 const assert = require('assert');
+const fs = require('fs');
 const http = require('http');
 const path = require('path');
+const vm = require('vm');
 const EventEmitter = require('events');
 const app = path.resolve(process.argv[2] || path.join(__dirname, '../apps/fitviewer_dashcam'));
 const { createCamera } = require(path.join(app, 'camera'));
@@ -243,9 +245,9 @@ async function vehicleSignalsTests() {
         open: (name) => { assert.strictEqual(name, screen); shown = true; changeVisibility(name, true); },
     };
     const signals = {
-        watch(iface, instance, handlers) {
+        watch(iface, instance, handlers, log, options) {
             assert.strictEqual(instance, '1');
-            const sub = { iface, handlers, available: true, stops: 0, shutdown() { this.stops++; } };
+            const sub = { iface, handlers, options, available: true, stops: 0, shutdown() { this.stops++; } };
             subscriptions.push(sub);
             return Promise.resolve(sub);
         },
@@ -261,18 +263,23 @@ async function vehicleSignalsTests() {
     assert.strictEqual(subscriptions.length, 2);
     assert.strictEqual(labels.SELECTOR_STAGE, 'Selector stage: waiting for data');
     const [gear, speed] = subscriptions;
+    assert.strictEqual(gear.options, undefined);
+    assert.strictEqual(speed.options.pollMs, 2000);
     gear.handlers.statusGearboxDrive({ statusActualStageDrive: 'P', statusActualGearDrive: 'N_OR_P' });
     speed.handlers.statusCarSpeed2({ speedVehicleCentreOfGravity: 0 });
     time += 3000;
+    gear.handlers.DataPowerTrain2({ statusGearSelectionDrive: 3 });
     await rendered();
     assert.strictEqual(labels.SELECTOR_STAGE, 'Selector stage: P (3s ago)');
     assert.strictEqual(labels.CURRENT_GEAR, 'Gear: N_OR_P (3s ago)');
+    assert.strictEqual(labels.POWERTRAIN_SELECTOR, 'Powertrain selector: 3 (0s ago)');
     assert.strictEqual(labels.VEHICLE_SPEED, 'Speed: 0.00 km/h (3s ago)');
 
     gear.available = false;
     speed.handlers.statusCarSpeed2({ speedVehicleCentreOfGravity: 65535 });
     await rendered();
     assert.strictEqual(labels.SELECTOR_STAGE, 'Selector stage: provider unavailable');
+    assert.strictEqual(labels.POWERTRAIN_SELECTOR, 'Powertrain selector: provider unavailable');
     assert.strictEqual(labels.VEHICLE_SPEED, 'Speed: invalid or missing (0s ago)');
 
     focused = false;
@@ -283,6 +290,10 @@ async function vehicleSignalsTests() {
     changeFocus(screen, true);
     await flush();
     assert.strictEqual(labels.SELECTOR_STAGE, 'Selector stage: waiting for data');
+    subscriptions[2].handlers.DataPowerTrain2({ statusGearSelectionDrive: 'P' });
+    await rendered();
+    assert.strictEqual(labels.SELECTOR_STAGE, 'Selector stage: waiting for data');
+    assert.strictEqual(labels.POWERTRAIN_SELECTOR, 'Powertrain selector: P (0s ago)');
 
     app.emit('shutdown');
     assert.strictEqual(subscriptions[2].stops, 1);
@@ -292,11 +303,61 @@ async function vehicleSignalsTests() {
     assert.strictEqual(subscriptions.length, 4);
 }
 
+async function signalPollingTest() {
+    const stagedKit = path.join(app, 'kit/signals.js');
+    const filename = fs.existsSync(stagedKit) ? stagedKit : path.join(__dirname, '../kit/runtime/signals.js');
+    const module = { exports: {} };
+    let poll, pollCleared = false, complete, receive, reads = 0, stops = 0;
+    const published = [];
+    const proxy = {
+        init: () => Promise.resolve(),
+        isAvailable: () => true,
+        subscribeToAvailability() {},
+        subscribe({ onReceive }) { receive = onReceive; },
+        getValue() { reads++; return new Promise((resolve) => { complete = resolve; }); },
+        shutdown() { stops++; },
+    };
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+        module, __dirname: path.dirname(filename), setImmediate,
+        setInterval(fn) { poll = fn; return 23; },
+        clearInterval(timer) { assert.strictEqual(timer, 23); pollCleared = true; },
+        require(name) {
+            if (name === 'someip') return { buildProxy: () => Promise.resolve(proxy) };
+            if (name === 'fs') return { readFileSync: () => '{"fields":{"speed":{"getter":true}}}' };
+            return require(name);
+        },
+    }, { filename });
+    const sub = await module.exports.watch('fixture.Vehicle', '1', { speed: (value) => published.push(value) }, null, { pollMs: 2000 });
+    const flush = () => new Promise(setImmediate);
+    await flush();
+    poll();
+    poll();
+    await flush();
+    assert.strictEqual(reads, 1);
+    complete(0);
+    await flush();
+    assert.deepStrictEqual(published, [0]);
+    poll();
+    await flush();
+    assert.strictEqual(reads, 2);
+    await sub.shutdown();
+    await sub.shutdown();
+    assert(pollCleared);
+    assert.strictEqual(stops, 1);
+    complete(10);
+    receive(20);
+    poll();
+    await flush();
+    assert.strictEqual(reads, 2);
+    assert.deepStrictEqual(published, [0]);
+}
+
 async function main() {
     protocolTests();
     await transportTests();
     await screenTests();
     await vehicleSignalsTests();
+    await signalPollingTest();
     console.log('Fit Viewer XML, HTTP, and screen tests passed on Node ' + process.version);
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

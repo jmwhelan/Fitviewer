@@ -34,11 +34,11 @@ def package():
             if 'package/' + required not in names:
                 raise ValueError('Fit Viewer package is missing ' + required)
         proxies = json.load(archive.extractfile('package/manifest.json'))['proxies']
-        for interface, field, access in (
-            ('de.bmw.infrastructure.VehicleInformation', 'statusGearboxDrive', 's'),
-            ('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', 'rs'),
+        for interface, attributes in (
+            ('de.bmw.infrastructure.VehicleInformation', {'statusGearboxDrive': 's', 'DataPowerTrain2': 's'}),
+            ('de.bmw.infotainment.vehicle.Vehicle2', {'statusCarSpeed2': 'rs'}),
         ):
-            if proxies[interface] != {'instances': '1', 'attributes': {field: access}}:
+            if proxies[interface] != {'instances': '1', 'attributes': attributes}:
                 raise ValueError('Unexpected vehicle signal access for ' + interface)
 
     folder = DIST / 'fitviewer-usb'

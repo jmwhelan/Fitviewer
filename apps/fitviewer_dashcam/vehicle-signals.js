@@ -2,8 +2,8 @@
 
 const SCREEN = 'VEHICLE_SIGNALS';
 const GROUPS = [
-    ['de.bmw.infrastructure.VehicleInformation', 'statusGearboxDrive'],
-    ['de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2'],
+    ['de.bmw.infrastructure.VehicleInformation', ['statusGearboxDrive', 'DataPowerTrain2']],
+    ['de.bmw.infotainment.vehicle.Vehicle2', ['statusCarSpeed2'], { pollMs: 2000 }],
 ];
 
 function enumDisplay(value) {
@@ -37,38 +37,41 @@ function startVehicleSignals(ctx, now = monotonicMs) {
 
     function begin() {
         if (closed || active || !ui.isVisible(SCREEN) || !ui.hasFocus(SCREEN)) return;
-        const session = active = { samples: [], subs: [], failed: [], shown: {} };
-        function describe(i, value, time) {
+        const session = active = { samples: {}, subs: [], failed: [], shown: {} };
+        function describe(i, signal, property, format) {
             if (session.failed[i]) return 'unavailable';
-            if (!session.samples[i]) return 'waiting for data';
             const sub = session.subs[i];
             if (sub && sub.available === false) return 'provider unavailable';
-            return value + ' (' + Math.max(0, Math.floor((now() - time) / 1000)) + 's ago)';
+            const sample = session.samples[signal];
+            if (!sample) return 'waiting for data';
+            return format(sample.value && sample.value[property]) +
+                ' (' + Math.max(0, Math.floor((now() - sample.at) / 1000)) + 's ago)';
         }
         function render() {
             if (active !== session) return;
-            const gear = session.samples[0] || {};
-            const speed = session.samples[1] || {};
             const put = (id, value) => {
                 if (session.shown[id] === value) return;
                 session.shown[id] = value;
                 ui.text(id, value, 0, 'Text', { literal: true });
             };
-            put('SELECTOR_STAGE', 'Selector stage: ' + describe(0, enumDisplay(gear.value && gear.value.statusActualStageDrive), gear.at));
-            put('CURRENT_GEAR', 'Gear: ' + describe(0, enumDisplay(gear.value && gear.value.statusActualGearDrive), gear.at));
-            put('VEHICLE_SPEED', 'Speed: ' + describe(1, speedDisplay(speed.value && speed.value.speedVehicleCentreOfGravity), speed.at));
+            put('SELECTOR_STAGE', 'Selector stage: ' + describe(0, 'statusGearboxDrive', 'statusActualStageDrive', enumDisplay));
+            put('CURRENT_GEAR', 'Gear: ' + describe(0, 'statusGearboxDrive', 'statusActualGearDrive', enumDisplay));
+            put('POWERTRAIN_SELECTOR', 'Powertrain selector: ' + describe(0, 'DataPowerTrain2', 'statusGearSelectionDrive', enumDisplay));
+            put('VEHICLE_SPEED', 'Speed: ' + describe(1, 'statusCarSpeed2', 'speedVehicleCentreOfGravity', speedDisplay));
         }
         render();
         session.timer = setInterval(render, 1000);
         session.timer.unref();
-        GROUPS.forEach(([iface, field], i) => {
+        GROUPS.forEach(([iface, fields, options], i) => {
             Promise.resolve().then(() => {
                 if (active !== session) return null;
-                return ctx.signals.watch(iface, '1', {
-                    [field](value) {
-                        if (active === session) session.samples[i] = { value, at: now() };
-                    },
+                const handlers = {};
+                fields.forEach((field) => {
+                    handlers[field] = (value) => {
+                        if (active === session) session.samples[field] = { value, at: now() };
+                    };
                 });
+                return ctx.signals.watch(iface, '1', handlers, undefined, options);
             }).then((sub) => {
                 if (!sub) return;
                 if (active !== session) {

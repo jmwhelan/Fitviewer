@@ -1,6 +1,6 @@
 # Fit Viewer vehicle test plan
 
-The installed 0.1.2 build has already reached the camera and displayed its model. The next parked session can use the 0.1.3 USB update to observe vehicle signals and finish the connection check together.
+Camera reachability and model display passed with 0.1.2. The next parked session can use the 0.1.4 USB update to observe vehicle signals and finish the connection check together.
 
 ## Gate C host preparation
 
@@ -19,7 +19,7 @@ strings native/ytdec/build/target/ytdec | rg -x '/dev/shm/mgu-video-.*' | sort -
 
 The generated three-second test pattern produces 72 AVC frames. The helper uses RideTube's existing fragmented MP4 demuxer to create `video.h264` and `index.bin` and compares decoded pixels with FFmpeg. The C++ host test feeds that clip through RideTube's index reader, player and MGVF writer with a fake decoder. Its checks cover the held first frame, clock start, pause, resume, replay and EOF. The Docker target verifies the binary's x86-64 Linux ABI and checked imports. The two `strings` commands should show `/dev/shm/mgu-video-fitviewer` and `/dev/shm/mgu-video-ridetube`, respectively.
 
-This work prepares the input and decoder for a future package. Vehicle-side hardware decoding, screen attachment and safe playback eligibility remain separate acceptance checks. The 0.1.3 package contains a connection check and read-only diagnostic screen.
+This work prepares the input and decoder for a future package. Vehicle-side hardware decoding, screen attachment and safe playback eligibility remain separate acceptance checks. The 0.1.4 package contains a connection check and read-only diagnostic screen.
 
 ## Park signal to verify
 
@@ -27,16 +27,18 @@ RideTube's strict speed watcher checks freshness but still allows speeds up to 3
 
 The pinned RideTube simulator includes a separate `statusActualStageDrive` value. Treat that as a lead until the actual vehicle exposes a field that distinguishes Park, with known availability and freshness behavior. The eventual player needs positive parked evidence and must stop and hide on invalid or stale state, focus or visibility loss, renderer/IPC failure or shutdown. A stationary, video-free observation can establish the signal before enabling any playback.
 
+The 0.1.3 on-car photo showed both gearbox rows waiting for data while the last speed sample showed zero at age 18 seconds. Version 0.1.4 adds the separately reported `DataPowerTrain2.statusGearSelectionDrive` notification, which idrive7-apps describes as available on some cars that do not publish `statusGearboxDrive`. The diagnostic also requests the known speed getter every two seconds while visible and focused. An age indicates when Fit Viewer received a reply or notification. It does not establish when a controller measured it. [idrive7-apps signal handling](https://github.com/cauliflowermossgrape/idrive7-apps/blob/main/kit/runtime/car.js)
+
 ### Next parked session
 
-1. Install the 0.1.3 update following the [USB instructions](gate-b.md#build-or-copy-to-usb).
-2. With the car staying in Park, open **Fit Viewer → Vehicle signals**. Wait about ten seconds and send the three displayed lines, including any “waiting for data” or “unavailable” message. If you see values, report whether the sample ages keep increasing or reset. This first observation can be done with the selector left in Park the entire time.
+1. Install the 0.1.4 update following the [USB instructions](gate-b.md#build-or-copy-to-usb). If MGU Store refuses the update, capture its exact error. The package requires the unit's catalog to expose the declared powertrain notifier.
+2. With the car staying in Park, open **Fit Viewer → Vehicle signals**. Wait about ten seconds and send a photo of all four rows, including **Powertrain selector**. If you see values, report whether the ages keep increasing or reset. Keep the selector in Park throughout the check.
 3. In the same session, use **Check camera** after leaving the camera Wi-Fi, then after reconnecting. Expected results are **unreachable** or **timed out** while disconnected and **Camera reachable** with the model after reconnecting. Check that RideTube and normal iDrive still work after restoring the usual network.
 
 If the owner already has authorized shell access while parked, this read-only inventory can be grouped with the next visit. It prints only matching field names:
 
 ```sh
-grep -oE '"(statusGearboxDrive|statusActualGearDrive|statusActualStageDrive)"' /etc/oap/someip/someip-interfaces.json | sort -u
+grep -oE '"(statusGearboxDrive|statusActualGearDrive|statusActualStageDrive|DataPowerTrain2|statusGearSelectionDrive)"' /etc/oap/someip/someip-interfaces.json | sort -u
 ```
 
 Matching names establish that the catalog lists the fields. A separate observation still needs to verify which fields this app can read, their values, and how their providers report missing or stale data. A missing or unreadable catalog leaves that check open.

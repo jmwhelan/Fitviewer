@@ -56,12 +56,22 @@ async function watch(iface, instance, handlers, log, opts) {
     try {
         const cfg = loadConfig(iface);
         const p = await nativeTick(() => someip.buildProxy(cfg, String(instance)).then((px) => px.init().then(() => px)));
+        let stopped = false, pollTimer;
+        const pendingReads = new Set();
         res.proxy = p;
-        res.shutdown = () => Promise.resolve().then(() => p.shutdown && p.shutdown()).catch(() => {});
+        res.shutdown = () => {
+            if (stopped) return Promise.resolve();
+            stopped = true;
+            clearInterval(pollTimer);
+            return Promise.resolve().then(() => p.shutdown && p.shutdown()).catch(() => {});
+        };
         const fields = Object.keys(handlers || {});
         const fetchAll = () => fields.forEach((f) => {
-            if (cfg.fields && cfg.fields[f] && cfg.fields[f].getter) {
-                p.getValue(f, 3000).then((v) => handlers[f](v)).catch(() => {});
+            if (!stopped && !pendingReads.has(f) && cfg.fields && cfg.fields[f] && cfg.fields[f].getter) {
+                pendingReads.add(f);
+                Promise.resolve().then(() => stopped ? undefined : p.getValue(f, 3000))
+                    .then((v) => { if (!stopped) handlers[f](v); }).catch(() => {})
+                    .then(() => pendingReads.delete(f));
             }
         });
         await nativeTick(() => {
@@ -69,13 +79,16 @@ async function watch(iface, instance, handlers, log, opts) {
         });
         for (const f of fields) {
             try {
-                await nativeTick(() => p.subscribe({ name: f, onReceive: (v) => { try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); } } }));
+                await nativeTick(() => p.subscribe({ name: f, onReceive: (v) => {
+                    if (stopped) return;
+                    try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); }
+                } }));
             } catch (e) {
                 if (log) log.warn('subscribe ' + iface + '.' + f + ': ' + e);
             }
         }
         if (p.isAvailable && p.isAvailable()) { res.available = true; fetchAll(); }
-        if (opts && opts.pollMs) setInterval(() => { if (res.available) setImmediate(fetchAll); }, opts.pollMs);
+        if (opts && opts.pollMs) pollTimer = setInterval(() => { if (res.available) setImmediate(fetchAll); }, opts.pollMs);
     } catch (e) {
         res.error = String(e);
         if (log) log.warn('signals ' + iface + ': ' + e);

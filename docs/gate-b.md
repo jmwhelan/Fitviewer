@@ -1,6 +1,6 @@
 # Gate B on the BMW
 
-Fit Viewer 0.1.2 first confirmed that its own iDrive 7 app could reach the FITCAMX camera over manually selected Wi-Fi. Version 0.1.3 keeps that check and adds the [vehicle signal diagnostic](vehicle-test-plan.md). Pressing **Check camera** sends a read-only `3504` request to `192.168.1.254`. If the camera rejects it, Fit Viewer tries the read-only `3012` model query within the same five-second deadline. A camera protocol rejection establishes reachability. Model and firmware may remain unavailable. Socket errors include a short diagnostic code when available.
+Fit Viewer 0.1.2 first confirmed that its own iDrive 7 app could reach the FITCAMX camera over manually selected Wi-Fi. The 0.1.4 package keeps that check and includes the [vehicle signal diagnostic](vehicle-test-plan.md). Pressing **Check camera** sends a read-only `3504` request to `192.168.1.254`. If the camera rejects it, Fit Viewer tries the read-only `3012` model query within the same five-second deadline. A camera protocol rejection establishes reachability. Model and firmware may remain unavailable. Socket errors include a short diagnostic code when available.
 
 ## Build or copy to USB
 
@@ -16,11 +16,11 @@ docker run --rm --platform linux/amd64 --network none -v "$PWD:/w:ro" -w /w \
   node tools/test_fitviewer.js dist/fitviewer_dashcam/source/javascript
 ```
 
-On a USB stick you choose, make a folder named `mgu-repo/fitviewer` and copy both `catalog.json` and `fitviewer_dashcam@0.1.3.tgz` from `dist/fitviewer-usb/` into that folder. If you used this stick for an earlier build, replace its old `catalog.json`. The Store reads local catalogs from this layout. The host package expects the Store to provision the BMW SDK from a local donor during installation.
+On a USB stick you choose, make a folder named `mgu-repo/fitviewer` and copy both `catalog.json` and `fitviewer_dashcam@0.1.4.tgz` from `dist/fitviewer-usb/` into that folder. If you used this stick for an earlier build, replace its old `catalog.json`. The Store reads local catalogs from this layout. The host package expects the Store to provision the BMW SDK from a local donor during installation.
 
 ## Parked owner check
 
-1. With the vehicle safely parked, plug in the stick and open **MGU Store → USB**. Select **Fit Viewer 0.1.3** and approve the install or update when ready.
+1. With the vehicle safely parked, plug in the stick and open **MGU Store → USB**. Select **Fit Viewer 0.1.4** and approve the install or update when ready.
 2. Connect to the FITCAMX Wi-Fi using your existing MGU Store workflow. Open **Fit Viewer** and select **Check camera**. Expected result is **Camera reachable**, with a model and firmware if the reply contains recognized fields. Record the exact message and whether the fields appeared.
 3. Once you choose to disconnect from the camera network, try the check again. Expected result is an unreachable or timeout message within about five seconds, with the model and firmware cleared. Reconnect and check once more. During a check, navigating away should clear the result and cancel the pending request.
 4. Restore your usual network through the Store. Confirm that the OEM iDrive functions you normally use and RideTube still work. Remove **Fit Viewer** through the Store if you are ready to test uninstall, then verify that just the Fit Viewer tile is gone.
