@@ -28,10 +28,18 @@ def package():
             any('/oap-sdk' in path or 'jap_ridetube' in path or path.endswith(('.so', '.pyz')) for path in names)):
             raise ValueError('Unexpected Fit Viewer package contents')
         for required in ('javascript/app.js', 'javascript/camera.js', 'javascript/camera-xml.js',
-                         'javascript/connection-screen.js', 'node_modules/sax/lib/sax.js', 'node_modules/sax/LICENSE.md',
+                         'javascript/connection-screen.js', 'javascript/vehicle-signals.js',
+                         'node_modules/sax/lib/sax.js', 'node_modules/sax/LICENSE.md',
                          'rhmiData/uiDescriptions/ID7/application.xml', 'LICENSE', 'LICENSE.kit'):
             if 'package/' + required not in names:
                 raise ValueError('Fit Viewer package is missing ' + required)
+        proxies = json.load(archive.extractfile('package/manifest.json'))['proxies']
+        for interface, field, access in (
+            ('de.bmw.infrastructure.VehicleInformation', 'statusGearboxDrive', 's'),
+            ('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', 'rs'),
+        ):
+            if proxies[interface] != {'instances': '1', 'attributes': {field: access}}:
+                raise ValueError('Unexpected vehicle signal access for ' + interface)
 
     folder = DIST / 'fitviewer-usb'
     folder.mkdir(exist_ok=True)

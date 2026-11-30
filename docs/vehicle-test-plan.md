@@ -1,6 +1,6 @@
 # Fit Viewer vehicle test plan
 
-The installed 0.1.2 build has already reached the camera and displayed its model. Keep it installed until the next useful parked test session. Combine the outstanding connection checks with the next device work when practical.
+The installed 0.1.2 build has already reached the camera and displayed its model. The next parked session can use the 0.1.3 USB update to observe vehicle signals and finish the connection check together.
 
 ## Gate C host preparation
 
@@ -19,13 +19,19 @@ strings native/ytdec/build/target/ytdec | rg -x '/dev/shm/mgu-video-.*' | sort -
 
 The generated three-second test pattern produces 72 AVC frames. The helper uses RideTube's existing fragmented MP4 demuxer to create `video.h264` and `index.bin` and compares decoded pixels with FFmpeg. The C++ host test feeds that clip through RideTube's index reader, player and MGVF writer with a fake decoder. Its checks cover the held first frame, clock start, pause, resume, replay and EOF. The Docker target verifies the binary's x86-64 Linux ABI and checked imports. The two `strings` commands should show `/dev/shm/mgu-video-fitviewer` and `/dev/shm/mgu-video-ridetube`, respectively.
 
-This work prepares the input and decoder for a future package. Vehicle-side hardware decoding, screen attachment and safe playback eligibility remain separate acceptance checks. The installed app still exposes its camera connection check.
+This work prepares the input and decoder for a future package. Vehicle-side hardware decoding, screen attachment and safe playback eligibility remain separate acceptance checks. The 0.1.3 package contains a connection check and read-only diagnostic screen.
 
 ## Park signal to verify
 
 RideTube's strict speed watcher checks freshness but still allows speeds up to 3 km/h. The related idrive7-apps source documents `statusGearboxDrive.statusActualGearDrive` as an event-only gear field where one value means either Neutral or Park. Both signals are useful context and insufficient on their own. [idrive7-apps vehicle signal reference](https://github.com/cauliflowermossgrape/idrive7-apps/blob/main/README.md#7-vehicle-signals-reference)
 
 The pinned RideTube simulator includes a separate `statusActualStageDrive` value. Treat that as a lead until the actual vehicle exposes a field that distinguishes Park, with known availability and freshness behavior. The eventual player needs positive parked evidence and must stop and hide on invalid or stale state, focus or visibility loss, renderer/IPC failure or shutdown. A stationary, video-free observation can establish the signal before enabling any playback.
+
+### Next parked session
+
+1. Install the 0.1.3 update following the [USB instructions](gate-b.md#build-or-copy-to-usb).
+2. With the car staying in Park, open **Fit Viewer → Vehicle signals**. Wait about ten seconds and send the three displayed lines, including any “waiting for data” or “unavailable” message. If you see values, report whether the sample ages keep increasing or reset. This first observation can be done with the selector left in Park the entire time.
+3. In the same session, use **Check camera** after leaving the camera Wi-Fi, then after reconnecting. Expected results are **unreachable** or **timed out** while disconnected and **Camera reachable** with the model after reconnecting. Check that RideTube and normal iDrive still work after restoring the usual network.
 
 If the owner already has authorized shell access while parked, this read-only inventory can be grouped with the next visit. It prints only matching field names:
 

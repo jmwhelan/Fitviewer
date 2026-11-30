@@ -8,6 +8,7 @@ const app = path.resolve(process.argv[2] || path.join(__dirname, '../apps/fitvie
 const { createCamera } = require(path.join(app, 'camera'));
 const { parseIdentity, parseRecordings } = require(path.join(app, 'camera-xml'));
 const { start } = require(path.join(app, 'connection-screen'));
+const { startVehicleSignals } = require(path.join(app, 'vehicle-signals'));
 
 // Synthetic fixtures use the reply shapes documented by the pinned references.
 const identity = '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -225,10 +226,77 @@ async function screenTests() {
     assert.strictEqual(requests.length, 7);
 }
 
+async function vehicleSignalsTests() {
+    let changeVisibility, changeFocus, open;
+    let shown = false, focused = true, time = 1000;
+    const screen = 'VEHICLE_SIGNALS';
+    const labels = {};
+    const subscriptions = [];
+    const app = new EventEmitter();
+    const ui = {
+        text: (key, value) => { labels[key] = value; },
+        onClick: (key, handler) => { assert.strictEqual(key, 'OPEN_VEHICLE_SIGNALS'); open = handler; },
+        onVisible: (handler) => { changeVisibility = handler; },
+        onFocus: (handler) => { changeFocus = handler; },
+        isVisible: (name) => shown && name === screen,
+        hasFocus: () => focused,
+        open: (name) => { assert.strictEqual(name, screen); shown = true; changeVisibility(name, true); },
+    };
+    const signals = {
+        watch(iface, instance, handlers) {
+            assert.strictEqual(instance, '1');
+            const sub = { iface, handlers, available: true, stops: 0, shutdown() { this.stops++; } };
+            subscriptions.push(sub);
+            return Promise.resolve(sub);
+        },
+    };
+    const flush = () => new Promise(setImmediate);
+    const rendered = () => new Promise((resolve) => setTimeout(resolve, 1100));
+    startVehicleSignals({ app, ui, signals }, () => time);
+    await flush();
+    assert.strictEqual(subscriptions.length, 0);
+
+    open();
+    await flush();
+    assert.strictEqual(subscriptions.length, 2);
+    assert.strictEqual(labels.SELECTOR_STAGE, 'Selector stage: waiting for data');
+    const [gear, speed] = subscriptions;
+    gear.handlers.statusGearboxDrive({ statusActualStageDrive: 'P', statusActualGearDrive: 'N_OR_P' });
+    speed.handlers.statusCarSpeed2({ speedVehicleCentreOfGravity: 0 });
+    time += 3000;
+    await rendered();
+    assert.strictEqual(labels.SELECTOR_STAGE, 'Selector stage: P (3s ago)');
+    assert.strictEqual(labels.CURRENT_GEAR, 'Gear: N_OR_P (3s ago)');
+    assert.strictEqual(labels.VEHICLE_SPEED, 'Speed: 0.00 km/h (3s ago)');
+
+    gear.available = false;
+    speed.handlers.statusCarSpeed2({ speedVehicleCentreOfGravity: 65535 });
+    await rendered();
+    assert.strictEqual(labels.SELECTOR_STAGE, 'Selector stage: provider unavailable');
+    assert.strictEqual(labels.VEHICLE_SPEED, 'Speed: invalid or missing (0s ago)');
+
+    focused = false;
+    changeFocus(screen, false);
+    assert.strictEqual(gear.stops, 1);
+    assert.strictEqual(speed.stops, 1);
+    focused = true;
+    changeFocus(screen, true);
+    await flush();
+    assert.strictEqual(labels.SELECTOR_STAGE, 'Selector stage: waiting for data');
+
+    app.emit('shutdown');
+    assert.strictEqual(subscriptions[2].stops, 1);
+    assert.strictEqual(subscriptions[3].stops, 1);
+    open();
+    await flush();
+    assert.strictEqual(subscriptions.length, 4);
+}
+
 async function main() {
     protocolTests();
     await transportTests();
     await screenTests();
+    await vehicleSignalsTests();
     console.log('Fit Viewer XML, HTTP, and screen tests passed on Node ' + process.version);
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

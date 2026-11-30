@@ -6,7 +6,7 @@ Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and inte
 | --- | --- | --- |
 | A — source audit and decoder baseline | HOST PASS | Four pinned references, interface map, license inventory, host tests and Docker target check recorded below. |
 | B — camera HTTP from MGU app/service | IN PROGRESS | On-car install, app-context HTTP and camera model display passed with 0.1.2. Disconnect/reconnect behavior, coexistence and uninstall await [owner confirmation](gate-b.md). |
-| C — local clip and renderer | IN PROGRESS | Synthetic clip and player checks pass on the Mac. A distinct Fit Viewer decoder cross-build is prepared. Park evidence, packaging and actual rendering remain open. |
+| C — local clip and renderer | IN PROGRESS | Synthetic clip and decoder checks passed on the Mac. The 0.1.3 USB diagnostic is host-tested. Park evidence, playback packaging and vehicle rendering remain open. |
 | D — parked live preview | NOT STARTED | Requires a verified local playback path, actual stream codec and evidence that preview preserves recording. |
 | E — clips from the camera | NOT STARTED | Requires a verified camera path mapping, supported clip format and bounded download behavior. |
 
@@ -73,3 +73,5 @@ The [grouped vehicle test plan](vehicle-test-plan.md) gives host commands and co
 `make -C native/ytdec fitviewer-target target` cross-built both Linux x86-64 variants. The upstream ABI and 23 import checks passed for each. Binary string checks confirmed `/dev/shm/mgu-video-fitviewer` for Fit Viewer and `/dev/shm/mgu-video-ridetube` for the RideTube variant.
 
 The documented gear field combines Neutral and Park, and the pinned simulator's separate selector-stage field is an unverified lead. No playback permission is inferred from either. Gate C still needs an authoritative parked-state source and owner-observed GPU/renderer behavior on the BMW.
+
+The 0.1.3 **Vehicle signals** screen observes selector stage, gear and speed with sample age. It starts subscriptions only while shown and focused and closes them when leaving or shutting down. The package guard verified the gearbox subscription and speed read/subscribe flags without write permissions on those interfaces. Mock tests passed on the Mac and staged Linux AMD64 Node 8.16.2, including waiting/invalid data, provider loss, focus changes and cleanup. The [next parked session](vehicle-test-plan.md#next-parked-session) will establish what this BMW actually reports.
