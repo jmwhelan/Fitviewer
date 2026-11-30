@@ -200,10 +200,11 @@ struct Rig {
     int64_t now = 1000000;
     std::vector<int64_t> shown_pts;
 
-    explicit Rig(const std::string &d, VideoDecoder *other = nullptr, uint32_t rw = W, uint32_t rh = H) : dir(d)
+    explicit Rig(const std::string &d, VideoDecoder *other = nullptr, uint32_t rw = W, uint32_t rh = H,
+                 const std::string &output = "") : dir(d)
     {
         std::string err, warn;
-        bool ok = out.open((d + "/shm").c_str(), rw, rh, 3, &err, &warn);
+        bool ok = out.open((output.empty() ? d + "/shm" : output).c_str(), rw, rh, 3, &err, &warn);
         assert(ok);
         p = new Player(d, other ? other : &dec, &out, [this](const std::string &j) { events.push_back(j); },
                        [](const std::string &) {}, [] { return 0.0; });
@@ -624,10 +625,50 @@ void test_vp9()
     printf("  vp9 index, seek and codec failure ok\n");
 }
 
+void test_local_sample(const std::string &d)
+{
+    Index idx;
+    std::string err;
+    assert(idx.open(d + "/index.bin", &err));
+    assert(idx.codec == 0 && idx.w == 640 && idx.h == 360 && idx.fps_num == 24 && idx.fps_den == 1);
+    assert(idx.recs.size() == 72 && idx.recs[0].key && idx.recs[0].pts_ms == 0);
+
+    const std::string scratch = tmpdir(), output = scratch + "/shm";
+    {
+        Rig r(d, nullptr, W, H, output);
+        r.run(300);
+        assert(r.count("ready") == 1 && r.p->shown == 1 && r.out.seq() == 1);
+        r.clock(0);
+        r.run(500);
+        r.cmd("pause");
+        const uint64_t paused = r.p->shown;
+        assert(paused > 1);
+        r.run(400);
+        assert(r.p->shown == paused);
+        r.cmd("resume");
+        r.run(4000);
+        assert(!r.p->fatal && r.count("eof") == 1 && r.p->dropped == 0);
+        assert(r.p->shown == idx.recs.size() && r.out.seq() == r.p->shown);
+        r.cmd("seek 0");
+        r.run(300);
+        assert(!r.p->eof_sent && r.p->shown > idx.recs.size());
+    }
+    assert(unlink(output.c_str()) == 0 && rmdir(scratch.c_str()) == 0);
+    printf("  local sample: %zu indexed frames, fake decoder, pause/resume/replay and EOF ok\n", idx.recs.size());
+}
+
 }  // namespace
 
-int main()
+int main(int argc, char **argv)
 {
+    if (argc == 2) {
+        test_local_sample(argv[1]);
+        return 0;
+    }
+    if (argc != 1) {
+        fprintf(stderr, "Usage: %s [generated local sample directory]\n", argv[0]);
+        return 2;
+    }
     const Stream s = make_stream(300);
     test_nv12_and_mgvf(tmpdir());
     test_fit();

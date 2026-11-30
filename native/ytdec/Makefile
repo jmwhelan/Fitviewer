@@ -26,7 +26,7 @@ HOST_SRC = src/player.cpp src/index.cpp src/mgvf.cpp
 SRC = src/main.cpp src/decoder_msdk.cpp src/nal_reader.cpp $(HOST_SRC)
 HDR = $(wildcard src/*.h)
 
-.PHONY: all test target target-in-docker clean
+.PHONY: all test target fitviewer-target target-in-docker fitviewer-target-in-docker clean
 all: test
 
 test: $(BUILD)/host/nal_reader_test $(BUILD)/host/player_test
@@ -41,12 +41,13 @@ $(BUILD)/host/player_test: test/player_test.cpp $(HOST_SRC) $(HDR)
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -o $@ test/player_test.cpp $(HOST_SRC)
 
-target:
+target fitviewer-target:
 	$(DOCKER_IMAGE)
 	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -w /w $(IMAGE) \
-		make -s BUILD=$(BUILD) VERSION=$(VERSION) IMAGE=- target-in-docker
+		make -s BUILD=$(BUILD) VERSION=$(VERSION) IMAGE=- $@-in-docker
 
 target-in-docker: $(T)/ytdec
+fitviewer-target-in-docker: $(T)/fitviewer-ytdec
 
 $(T)/stub/libmfxhw64.so: abi/libmfx.symbols
 	mkdir -p $(@D)
@@ -66,9 +67,10 @@ $(T)/stub/libva-drm.so.1: abi/libva-drm.symbols
 STUBS = $(T)/stub/libmfxhw64.so $(T)/stub/libva.so.1 $(T)/stub/libva-drm.so.1
 
 # -DNDEBUG: no assert may abort (and dump) on the unit
-$(T)/ytdec: $(SRC) $(HDR) $(STUBS)
+$(T)/ytdec $(T)/fitviewer-ytdec: $(SRC) $(HDR) $(STUBS)
 	mkdir -p $(@D)
-	g++ $(CXXFLAGS) $(CPPFLAGS) -DNDEBUG -DYTDEC_VERSION='"$(VERSION)"' -pthread \
+	g++ $(CXXFLAGS) $(CPPFLAGS) $(if $(filter %/fitviewer-ytdec,$@),-DYTDEC_FITVIEWER) \
+		-DNDEBUG -DYTDEC_VERSION='"$(VERSION)"' -pthread \
 		-Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2 -o $@ $(SRC) $(STUBS) -ldl
 	$(PYTHON) tools/abi.py check $@ abi/libvsomeip3.so.3.symbols   # loader, glibc/libstdc++ limits
 	$(PYTHON) tools/woc_abi.py check-imports $@ --prefix MFX va dl -- \

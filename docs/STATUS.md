@@ -6,7 +6,7 @@ Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and inte
 | --- | --- | --- |
 | A — source audit and decoder baseline | HOST PASS | Four pinned references, interface map, license inventory, host tests and Docker target check recorded below. |
 | B — camera HTTP from MGU app/service | IN PROGRESS | On-car install, app-context HTTP and camera model display passed with 0.1.2. Disconnect/reconnect behavior, coexistence and uninstall await [owner confirmation](gate-b.md). |
-| C — local clip and renderer | NOT STARTED | Verify parked state, unique renderer file and decoder behavior on the actual unit. |
+| C — local clip and renderer | IN PROGRESS | Synthetic clip and player checks pass on the Mac. A distinct Fit Viewer decoder cross-build is prepared. Park evidence, packaging and actual rendering remain open. |
 | D — parked live preview | NOT STARTED | Requires a verified local playback path, actual stream codec and evidence that preview preserves recording. |
 | E — clips from the camera | NOT STARTED | Requires a verified camera path mapping, supported clip format and bounded download behavior. |
 
@@ -65,3 +65,11 @@ The 0.1.2 host and staged Linux AMD64 Node 8.16.2 tests passed, including fallba
 The owner's 0.1.2 photo shows “Camera reachable” and the model label `TY675SLA307A..20240902` as displayed on iDrive. This passes the connected camera check from the installed app. No separate firmware value was shown. The photo does not identify which request supplied the string or establish the meaning of its suffix.
 
 Remaining Gate B checks are the disconnected result, recovery after reconnecting, RideTube and normal iDrive coexistence, and removal of only the Fit Viewer app. Gate C starts with verifying a reliable parked-state interface for local clip playback.
+
+## Local playback preparation
+
+The [grouped vehicle test plan](vehicle-test-plan.md) gives host commands and combines the remaining owner checks where practical. The Mac prepared a 72-frame 640×360 H.264 sample using RideTube's demuxer. Upstream MGYI validation passed and FFmpeg decoded identical pixels from the original MP4 and the generated Annex-B stream. The existing decoder host suite passed, including the added generated-sample check with a fake decoder.
+
+`make -C native/ytdec fitviewer-target target` cross-built both Linux x86-64 variants. The upstream ABI and 23 import checks passed for each. Binary string checks confirmed `/dev/shm/mgu-video-fitviewer` for Fit Viewer and `/dev/shm/mgu-video-ridetube` for the RideTube variant.
+
+The documented gear field combines Neutral and Park, and the pinned simulator's separate selector-stage field is an unverified lead. No playback permission is inferred from either. Gate C still needs an authoritative parked-state source and owner-observed GPU/renderer behavior on the BMW.

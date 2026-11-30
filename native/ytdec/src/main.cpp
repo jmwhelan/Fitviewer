@@ -44,7 +44,11 @@ namespace {
 
 int g_log = 2;   /* log fd; stderr until --log opens */
 
+#ifdef YTDEC_FITVIEWER
+const char kShmPath[] = "/dev/shm/mgu-video-fitviewer";
+#else
 const char kShmPath[] = "/dev/shm/mgu-video-ridetube";
+#endif
 
 int64_t mono_ms()
 {
