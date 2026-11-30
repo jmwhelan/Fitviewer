@@ -4,7 +4,7 @@ Fit Viewer 0.1.2 first confirmed that its own iDrive 7 app could reach the FITCA
 
 ## Build or copy to USB
 
-The generated 0.1.4 catalog and package are in `dist/fitviewer-usb/`. The 0.2.0 [parked test plan](vehicle-test-plan.md) covers the current build and includes the camera recovery checks from this gate. To reproduce the 0.1.4 host checks, use the project root at revision `817d962`:
+The generated 0.1.4 catalog and package are in `dist/fitviewer-usb/`. The [parked test plan](vehicle-test-plan.md) covers the current build and includes the camera recovery checks from this gate. To reproduce the 0.1.4 host checks, use the project root at revision `817d962`:
 
 ```sh
 npm ci --ignore-scripts --no-fund

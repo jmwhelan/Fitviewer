@@ -6,7 +6,7 @@ Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and inte
 | --- | --- | --- |
 | A — source audit and decoder baseline | HOST PASS | Four pinned references, interface map, license inventory, host tests and Docker target check recorded below. |
 | B — camera HTTP from MGU app/service | IN PROGRESS | On-car install, app-context HTTP and camera model display passed with 0.1.2. Disconnect/reconnect behavior, coexistence and uninstall await [owner confirmation](gate-b.md). |
-| C — local clip and renderer | HOST PASS, BMW PENDING | 0.2.0 is staged for owner testing. The BMW has reported Park and zero speed. Recurring readings, the playback helper and actual rendering still need the [parked test](vehicle-test-plan.md). |
+| C — local clip and renderer | HOST PASS, BMW PENDING | The Store rejected the 0.2.0 USB update during file verification. A verified 0.2.1 USB bundle is staged for the [parked test](vehicle-test-plan.md). |
 | D — parked live preview | NOT STARTED | Requires a verified local playback path, actual stream codec and evidence that preview preserves recording. |
 | E — clips from the camera | NOT STARTED | Requires a verified camera path mapping, supported clip format and bounded download behavior. |
 
@@ -89,3 +89,11 @@ The owner's 0.1.4 on-car photo shows “Powertrain selector: P (0s ago)” and �
 - `node kit/tools/test_runtime.js`, `node kit/tools/test_life.js` and `node kit/tools/test_parked.js` passed. The shared runtime suite skipped its packaged RideTube translation fixture, which is unrelated to Fit Viewer.
 - `python3 tools/fitviewer_package.py` staged `dist/fitviewer-gate-c-usb`. FFmpeg matched decoded sample pixels. The pinned Store's catalog and artifact validators accepted both packages, and the archives matched the catalog's sizes and SHA-256 hashes. The [parked test plan](vehicle-test-plan.md) lists the build commands and USB files.
 - BMW acceptance remains manual. Verify recurring Park evidence, helper startup and permission behavior, hardware rendering and screen exit while parked. Combine that session with Gate B camera recovery and coexistence. Hold live integration until the local clip plays on the BMW.
+
+## Gate C USB retry with 0.2.1
+
+The owner's photo shows MGU Store found the 0.2.0 catalog on USB, reported “download does not match the catalog (size or sha256),” and still listed 0.1.4 installed. The Mac's final 0.2.0 catalog matches its two archives. The app archive was rebuilt under the same 0.2.0 filename during the prior development session. Mixed build files could explain the error, and the physical USB copy was unavailable for inspection.
+
+- 0.2.1 keeps Gate C's playback code and publishes the app and helper with new archive names in `dist/fitviewer-gate-c-usb-0.2.1.zip`. The packager refuses to replace a published USB release with different bytes under the same version.
+- The pinned Store USB reader discovered the extracted ZIP on simulated USB and returned the published size and SHA-256 for both entries. A same-size modified archive failed the checksum comparison. A separate packager check refused changed bytes and preserved the published release. Two rebuilds yielded the same ZIP SHA-256. `unzip -t`, the Mac app and broker tests, and the staged Linux AMD64 Node 8.16.2 app tests passed.
+- Owner verification on the BMW is pending. The 0.2.1 [parked test plan](vehicle-test-plan.md) includes the updated USB instructions.

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Stage the ID7 app and Gate C playback tool in an offline MGU Store catalog."""
 
+import filecmp
 import hashlib
 import json
 import shutil
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import zipfile
 from pathlib import Path
 
 
@@ -15,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP_ID = 'fitviewer_dashcam'
 DIST = ROOT / 'dist'
 TOOL = ROOT / 'native/fitviewer-local'
+USB_REPO = Path('mgu-repo/fitviewer')
 
 
 def artifact(source):
@@ -45,6 +48,51 @@ def package_tool(packer, decoder, folder):
         'version': tool['version'], 'mguHmi': tool['mguHmi'], 'requires': tool['requires'],
         'uninstallable': tool['uninstallable'], 'artifact': artifact(source),
     }
+
+
+def publish_usb(packer, decoder, app, source):
+    version = app['version']
+    destination = DIST / f'fitviewer-gate-c-usb-{version}'
+    zip_path = DIST / f'{destination.name}.zip'
+    with tempfile.TemporaryDirectory(prefix='fitviewer-usb-', dir=DIST) as directory:
+        stage = Path(directory) / 'usb'
+        folder = stage / USB_REPO
+        folder.mkdir(parents=True)
+        tool = package_tool(packer, decoder, folder)
+        app_archive = folder / source.name
+        shutil.copyfile(source, app_archive)
+        catalog = {
+            'schema': 2,
+            'components': [tool, {
+                'id': APP_ID, 'kind': 'app', 'title': app['title'], 'description': app['description'],
+                'version': version, 'uninstallable': True, 'mguHmi': app['mguHmi'],
+                'requires': {tool['id']: tool['version'], 'mgu-render': '0.6.11'},
+                'artifact': artifact(app_archive),
+            }],
+        }
+        catalog_path = folder / 'catalog.json'
+        catalog_path.write_text(json.dumps(catalog, indent=2) + '\n', encoding='utf-8')
+        files = [catalog_path, app_archive, folder / tool['artifact']['name']]
+
+        # A published version keeps the same name and bytes across USB copies.
+        already_published = destination.exists()
+        if already_published:
+            for file in files:
+                existing = destination / file.relative_to(stage)
+                if not existing.is_file() or not filecmp.cmp(file, existing, shallow=False):
+                    raise ValueError(f'USB release {version} differs from the existing release. Use a new version.')
+
+        archive = Path(directory) / 'usb.zip'
+        with zipfile.ZipFile(archive, 'w') as usb:
+            for file in files:
+                info = zipfile.ZipInfo(file.relative_to(stage).as_posix())
+                info.external_attr = 0o100644 << 16
+                usb.writestr(info, file.read_bytes())
+        if not already_published:
+            stage.rename(destination)
+        archive.replace(zip_path)
+    print('Offline catalog:', (destination / USB_REPO).relative_to(ROOT))
+    print('USB ZIP:', zip_path.relative_to(ROOT))
 
 
 def package():
@@ -81,21 +129,7 @@ def package():
             if proxies[interface] != {'instances': '1', 'attributes': attributes}:
                 raise ValueError('Unexpected vehicle signal access for ' + interface)
 
-    folder = DIST / 'fitviewer-gate-c-usb'
-    folder.mkdir(exist_ok=True)
-    tool = package_tool(packer, decoder, folder)
-    shutil.copyfile(source, folder / name)
-    catalog = {
-        'schema': 2,
-        'components': [tool, {
-            'id': APP_ID, 'kind': 'app', 'title': app['title'], 'description': app['description'],
-            'version': app['version'], 'uninstallable': True, 'mguHmi': app['mguHmi'],
-            'requires': {tool['id']: tool['version'], 'mgu-render': '0.6.11'},
-            'artifact': artifact(source),
-        }],
-    }
-    (folder / 'catalog.json').write_text(json.dumps(catalog, indent=2) + '\n', encoding='utf-8')
-    print('Offline catalog:', folder.relative_to(ROOT))
+    publish_usb(packer, decoder, app, source)
 
 
 if __name__ == '__main__':

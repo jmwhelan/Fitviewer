@@ -2,7 +2,7 @@
   "id": "fitviewer_dashcam",
   "title": "Fit Viewer",
   "description": "FITCAMX connection checks and a parked-only local playback test.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "vendor": "Fit Viewer",
   "license": "GPL-3.0-or-later",
   "loggingId": "OFVW",

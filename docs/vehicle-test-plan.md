@@ -2,9 +2,9 @@
 
 Camera reachability and model display passed with 0.1.2. The owner's 0.1.4 photo confirmed that the alternate selector feed reports `P` on this BMW. The remaining signal and camera checks can share a parked session.
 
-## Next parked session with Fit Viewer 0.2.0
+## Next parked session with Fit Viewer 0.2.1
 
-Copy `catalog.json`, `fitviewer_dashcam@0.2.0.tgz` and `fitviewer-local@0.2.0.tgz` from `dist/fitviewer-gate-c-usb/` to `mgu-repo/fitviewer/` on the USB stick. Replace the old catalog if present. The catalog selects the new archives by name and the previous 0.1.0 archive can stay on the drive. With the car securely in Park, use MGU Store to install or update Fit Viewer. The catalog declares the local playback helper and minimum versions of the shared Store tools. If the Store reports a missing dependency or requests an unexpected change, record the message before continuing.
+Open `dist/fitviewer-gate-c-usb-0.2.1.zip` on the Mac. Copy its `catalog.json`, `fitviewer_dashcam@0.2.1.tgz` and `fitviewer-local@0.2.1.tgz` together into `mgu-repo/fitviewer/` on the USB stick. Replace the old `catalog.json` and eject the USB stick in Finder. With the car securely in Park, open **MGU Store → USB** and update Fit Viewer to **0.2.1**. The catalog declares the local playback helper and minimum versions of the shared Store tools. If the Store reports a missing dependency or requests an unexpected change, record the message before continuing.
 
 1. Open **Fit Viewer → Vehicle signals**. Watch **Powertrain selector** and **Speed** for about ten seconds. The powertrain selector should stay at `P` and the speed at `0.00 km/h`, with both ages repeatedly returning to a low value. If either age keeps climbing or a signal is missing, record the screen and skip playback. The original selector and gear rows are optional diagnostics for this check.
 2. With the car still in Park, open **Local test clip**. Wait for **Press Play sample**, then select **Play sample**. If the screen keeps waiting for Park readings or reports a playback error, record that message. A normal run shows a silent moving test pattern for about three seconds and then **Sample finished**.
@@ -36,7 +36,7 @@ docker run --rm --platform linux/amd64 --network none -v "$PWD:/w:ro" -w /w \
 
 The generated three-second test pattern produces 72 AVC frames. The helper uses RideTube's existing fragmented MP4 demuxer to create `video.h264` and `index.bin` and compares decoded pixels with FFmpeg. The C++ host test feeds that clip through RideTube's index reader, player and MGVF writer with a fake decoder. Its checks cover the held first frame, clock start, pause, resume, replay and EOF. The Docker target verifies the binary's x86-64 Linux ABI and checked imports. The two `strings` commands should show `/dev/shm/mgu-video-fitviewer` and `/dev/shm/mgu-video-ridetube`, respectively.
 
-The packager expects the pinned sibling `mgu-store` checkout in [upstream.md](upstream.md) and the project dependencies installed with `npm ci --ignore-scripts --no-fund`. Fit Viewer 0.2.0 uses the native renderer and the separate local playback helper. Vehicle-side hardware decoding, screen attachment and sustained playback eligibility still need the parked test above.
+The packager expects the pinned sibling `mgu-store` checkout in [upstream.md](upstream.md) and the project dependencies installed with `npm ci --ignore-scripts --no-fund`. It publishes a versioned USB folder and a ZIP with the catalog and both archives. Fit Viewer uses the native renderer and the separate local playback helper. Vehicle-side hardware decoding, screen attachment and sustained playback eligibility still need the parked test above.
 
 ## Park signal to verify
 
@@ -46,14 +46,14 @@ The pinned RideTube simulator includes a separate `statusActualStageDrive` value
 
 The 0.1.3 on-car photo showed both gearbox rows waiting for data while the last speed sample showed zero at age 18 seconds. Version 0.1.4 adds the separately reported `DataPowerTrain2.statusGearSelectionDrive` notification, which idrive7-apps describes as available on some cars that do not publish `statusGearboxDrive`. The diagnostic also requests the known speed getter every two seconds while visible and focused. An age indicates when Fit Viewer received a reply or notification. It does not establish when a controller measured it. [idrive7-apps signal handling](https://github.com/cauliflowermossgrape/idrive7-apps/blob/main/kit/runtime/car.js)
 
-The BMW reported the alternate selector as `P` (0 seconds since receipt) and zero speed (1 second since receipt). The original gearbox fields still supplied no values in the photo. Fit Viewer 0.2.0 uses the alternate selector and the speed field. It observes both again when the sample page gains focus and withholds playback if confirmation stops. Host tests simulate that loss and verify decoder shutdown and video detachment.
+The BMW reported the alternate selector as `P` (0 seconds since receipt) and zero speed (1 second since receipt). The original gearbox fields still supplied no values in the photo. Fit Viewer uses the alternate selector and the speed field. It observes both again when the sample page gains focus and withholds playback if confirmation stops. Host tests simulate that loss and verify decoder shutdown and video detachment.
 
 ## Grouped owner checks
 
 | When | Gate | Vehicle evidence to collect |
 | --- | --- | --- |
 | Next parked session, using the installed build or a later approved candidate | B | Use the Store to leave the camera Wi-Fi, press **Check camera**, and confirm that unreachable or timeout replaces the model within about five seconds. Reconnect and confirm the model returns. Check normal iDrive and RideTube in the same session. |
-| Same parked session with 0.2.0 | C | Verify recurring Park and zero-speed reports, then try the synthetic sample, its controls and screen exit. |
+| Same parked session with 0.2.1 | C | Verify recurring Park and zero-speed reports, then try the synthetic sample, its controls and screen exit. |
 | After local playback passes on the vehicle | D and E | When those builds are ready, group RTSP codec/preview and SD-card checks in one session where practical. Confirm live stability, recovery after camera Wi-Fi loss and continuous recording. Verify real SD listings and supported clip playback, cancellation and cache cleanup. |
 | During the last planned test session where practical | Release | Verify update, rollback and uninstall alongside RideTube. Confirm removing Fit Viewer clears only its files. Capture Store and relevant component versions along with the results. |
 

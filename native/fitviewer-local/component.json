@@ -1,7 +1,7 @@
 {
   "id": "fitviewer-local",
   "kind": "tool",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "title": "Fit Viewer local playback",
   "description": "Socket-activated decoder for the bundled, silent Fit Viewer test clip.",
   "license": "GPL-3.0-or-later",
