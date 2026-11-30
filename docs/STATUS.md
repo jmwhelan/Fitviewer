@@ -6,7 +6,7 @@ Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and inte
 | --- | --- | --- |
 | A — source audit and decoder baseline | HOST PASS | Four pinned references, interface map, license inventory, host tests and Docker target check recorded below. |
 | B — camera HTTP from MGU app/service | IN PROGRESS | On-car install, app-context HTTP and camera model display passed with 0.1.2. Disconnect/reconnect behavior, coexistence and uninstall await [owner confirmation](gate-b.md). |
-| C — local clip and renderer | IN PROGRESS | Host clip and decoder checks passed. 0.1.3 received an aging zero-speed sample and no gearbox sample on the BMW. The 0.1.4 diagnostic adds a second selector feed. |
+| C — local clip and renderer | IN PROGRESS | Host clip and decoder checks passed. On the BMW, 0.1.4 showed fresh receipt of a Park selector value and a zero-speed sample. Signal continuity, playback lockout and actual rendering remain open. |
 | D — parked live preview | NOT STARTED | Requires a verified local playback path, actual stream codec and evidence that preview preserves recording. |
 | E — clips from the camera | NOT STARTED | Requires a verified camera path mapping, supported clip format and bounded download behavior. |
 
@@ -79,3 +79,5 @@ The 0.1.3 **Vehicle signals** screen observes selector stage, gear and speed wit
 The 0.1.3 on-car photo shows “Selector stage: waiting for data,” “Gear: waiting for data,” and “Speed: 0.00 km/h (18s ago).” The photo proves the app received a speed sample, with no usable Park evidence in that session. 0.1.4 observes `DataPowerTrain2.statusGearSelectionDrive` independently and polls the existing speed getter while the screen is active. The alternate selector field and its freshness on this BMW still need verification. The photo did not provide a Gate B disconnect/reconnect result.
 
 0.1.4 passed the Mac and staged AMD64 Node 8.16.2 tests, including alternate-feed display, polling deduplication, and suppression of reads and notifications after shutdown. The pinned Store catalog parser accepted the catalog, the archive hash matched, and the new powertrain access was verified as subscription-only.
+
+The owner's 0.1.4 on-car photo shows “Powertrain selector: P (0s ago)” and “Speed: 0.00 km/h (1s ago).” Both original gearbox rows still show “waiting for data.” This confirms the alternate selector feed can report a distinct `P` to Fit Viewer on this BMW. The ages measure receipt by the app. One snapshot leaves recurrence and provider-loss behavior unverified, so Gate C remains open.

@@ -1,6 +1,6 @@
 # Fit Viewer vehicle test plan
 
-Camera reachability and model display passed with 0.1.2. The next parked session can use the 0.1.4 USB update to observe vehicle signals and finish the connection check together.
+Camera reachability and model display passed with 0.1.2. The owner's 0.1.4 photo confirmed that the alternate selector feed reports `P` on this BMW. The remaining signal and camera checks can share a parked session.
 
 ## Gate C host preparation
 
@@ -29,11 +29,12 @@ The pinned RideTube simulator includes a separate `statusActualStageDrive` value
 
 The 0.1.3 on-car photo showed both gearbox rows waiting for data while the last speed sample showed zero at age 18 seconds. Version 0.1.4 adds the separately reported `DataPowerTrain2.statusGearSelectionDrive` notification, which idrive7-apps describes as available on some cars that do not publish `statusGearboxDrive`. The diagnostic also requests the known speed getter every two seconds while visible and focused. An age indicates when Fit Viewer received a reply or notification. It does not establish when a controller measured it. [idrive7-apps signal handling](https://github.com/cauliflowermossgrape/idrive7-apps/blob/main/kit/runtime/car.js)
 
+The BMW reported the alternate selector as `P` (0 seconds since receipt) and zero speed (1 second since receipt). The original gearbox fields still supplied no values in the photo. Use the alternate field as the candidate and verify that samples continue while parked. Before enabling playback, verify that loss of a fresh Park sample or of either provider revokes permission and clears the video.
+
 ### Next parked session
 
-1. Install the 0.1.4 update following the [USB instructions](gate-b.md#build-or-copy-to-usb). If MGU Store refuses the update, capture its exact error. The package requires the unit's catalog to expose the declared powertrain notifier.
-2. With the car staying in Park, open **Fit Viewer → Vehicle signals**. Wait about ten seconds and send a photo of all four rows, including **Powertrain selector**. If you see values, report whether the ages keep increasing or reset. Keep the selector in Park throughout the check.
-3. In the same session, use **Check camera** after leaving the camera Wi-Fi, then after reconnecting. Expected results are **unreachable** or **timed out** while disconnected and **Camera reachable** with the model after reconnecting. Check that RideTube and normal iDrive still work after restoring the usual network.
+1. With the car staying in Park, open **Fit Viewer → Vehicle signals** in the installed 0.1.4 build. If the sample ages were already observed during the photo session, that observation is sufficient for this step. Otherwise watch **Powertrain selector** for about ten seconds and note whether its age resets or keeps increasing.
+2. In the same session, use **Check camera** after leaving the camera Wi-Fi, then after reconnecting. Expected results are **unreachable** or **timed out** while disconnected and **Camera reachable** with the model after reconnecting. Check that RideTube and normal iDrive still work after restoring the usual network.
 
 If the owner already has authorized shell access while parked, this read-only inventory can be grouped with the next visit. It prints only matching field names:
 
