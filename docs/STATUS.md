@@ -5,7 +5,7 @@ Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and inte
 | Milestone | Status | Evidence or next condition |
 | --- | --- | --- |
 | A — source audit and decoder baseline | HOST PASS | Four pinned references, interface map, license inventory, host tests and Docker target check recorded below. |
-| B — camera HTTP from MGU app/service | IN PROGRESS | Installed and launched on the BMW. The 0.1.1 retest confirmed camera HTTP from the app UID. The camera rejected the initial information query. The 0.1.2 fallback and disconnect behavior await a [parked retest](gate-b.md). |
+| B — camera HTTP from MGU app/service | IN PROGRESS | On-car install, app-context HTTP and camera model display passed with 0.1.2. Disconnect/reconnect behavior, coexistence and uninstall await [owner confirmation](gate-b.md). |
 | C — local clip and renderer | NOT STARTED | Verify parked state, unique renderer file and decoder behavior on the actual unit. |
 | D — parked live preview | NOT STARTED | Requires a verified local playback path, actual stream codec and evidence that preview preserves recording. |
 | E — clips from the camera | NOT STARTED | Requires a verified camera path mapping, supported clip format and bounded download behavior. |
@@ -58,6 +58,10 @@ The 0.1.1 host tests passed with Node 24.19.0, and the staged package tests pass
 
 The owner's follow-up photo shows “Camera replied but rejected the information request.” This screen state requires an HTTP 200 response and a parsed camera `Function` reply with nonzero `Status` on the `3504` request. App-context HTTP reachability is verified. The exact camera status and model/firmware fields are still unknown.
 
-Version 0.1.2 tries `3012` on a camera protocol rejection of `3504`, with a single five-second budget across both requests. A reported `String` on the alternate query can populate the model. Firmware requires an explicit firmware/version field. The owner retest should capture the exact updated screen message and, if convenient, the disconnected result. Install coexistence and uninstall still need owner confirmation. Later gates need a reliable parked-state interface, MGU decoder/renderer compatibility, and recording continuity.
+Version 0.1.2 tries `3012` on a camera protocol rejection of `3504`, with a single five-second budget across both requests. A reported `String` on the alternate query can populate the model. Firmware requires an explicit firmware/version field.
 
 The 0.1.2 host and staged Linux AMD64 Node 8.16.2 tests passed, including fallback success, rejection, timeout, cancellation and the reachable-without-details screen. The pinned MGU Store parser accepted the 0.1.2 catalog and its recorded SHA-256 matched the archive.
+
+The owner's 0.1.2 photo shows “Camera reachable” and the model label `TY675SLA307A..20240902` as displayed on iDrive. This passes the connected camera check from the installed app. No separate firmware value was shown. The photo does not identify which request supplied the string or establish the meaning of its suffix.
+
+Remaining Gate B checks are the disconnected result, recovery after reconnecting, RideTube and normal iDrive coexistence, and removal of only the Fit Viewer app. Gate C starts with verifying a reliable parked-state interface for local clip playback.
