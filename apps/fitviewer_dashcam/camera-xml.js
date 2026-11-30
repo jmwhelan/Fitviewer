@@ -89,11 +89,12 @@ function label(node, names) {
     return null;
 }
 
-function parseIdentity(bytes) {
+function parseIdentity(bytes, command = 3504) {
     const root = parseDocument(bytes);
     if (root.name !== 'FUNCTION') invalid();
-    const acknowledged = checkReply(root, 3504);
-    const model = label(root, ['MODEL', 'PRODUCT', 'CHIPSET']);
+    const acknowledged = checkReply(root, command);
+    const model = label(root, ['MODEL', 'PRODUCT', 'CHIPSET']) ||
+        (command === 3012 ? label(root, ['STRING']) : null);
     const firmware = label(root, ['FIRMWARE', 'FIRMWAREVERSION', 'FWVERSION', 'VERSION']);
     if (!acknowledged && !model && !firmware) invalid();
     return { model, firmware };

@@ -1,11 +1,11 @@
 # Fit Viewer status
 
-Updated 2026-11-29. See [upstream.md](upstream.md) for source revisions and interface details.
+Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and interface details.
 
 | Milestone | Status | Evidence or next condition |
 | --- | --- | --- |
 | A — source audit and decoder baseline | HOST PASS | Four pinned references, interface map, license inventory, host tests and Docker target check recorded below. |
-| B — camera HTTP from MGU app/service | IN PROGRESS | 0.1.0 installed and opened on the BMW. The camera check reported a network failure. An updated 0.1.1 package declares Wi-Fi uplink access and awaits a [parked retest](gate-b.md). |
+| B — camera HTTP from MGU app/service | IN PROGRESS | Installed and launched on the BMW. The 0.1.1 retest confirmed camera HTTP from the app UID. The camera rejected the initial information query. The 0.1.2 fallback and disconnect behavior await a [parked retest](gate-b.md). |
 | C — local clip and renderer | NOT STARTED | Verify parked state, unique renderer file and decoder behavior on the actual unit. |
 | D — parked live preview | NOT STARTED | Requires a verified local playback path, actual stream codec and evidence that preview preserves recording. |
 | E — clips from the camera | NOT STARTED | Requires a verified camera path mapping, supported clip format and bounded download behavior. |
@@ -48,7 +48,7 @@ Full RideTube app, service package and release staging were outside this decoder
 - The pinned MGU Store catalog parser accepted the staged USB catalog. A repeat build produced the same archive SHA-256, `12c1e3592d587a2c3711cc7e2119e30c759219550f9f4b2ab929e2f7026dc454`.
 - The same staged-app tests passed in a network-isolated Linux AMD64 container with Node 8.16.2. The [Gate B guide](gate-b.md) has the reproducible commands and expected vehicle results.
 
-## Next device evidence
+## Gate B device evidence
 
 The owner's photo shows the 0.1.0 app running on iDrive 7. After **Check camera**, the UI displayed “Camera unreachable. Check the Wi-Fi connection and retry.” The code maps that message to a request/response network error. The exact socket error and MGU Store Wi-Fi state at the time are unknown.
 
@@ -56,4 +56,8 @@ The pinned MGU Store installer registers an app UID for the uplink if its packag
 
 The 0.1.1 host tests passed with Node 24.19.0, and the staged package tests passed with Linux AMD64 Node 8.16.2. The pinned MGU Store parser accepted the updated catalog and its recorded SHA-256 matched the archive.
 
-Gate B still requires a successful parked camera check from Fit Viewer's app UID. Obtain a redacted reply shape if the camera rejects `3504` or returns an unrecognized format. For subsequent gates, verify a reliable parked-state interface, MGU decoder/renderer compatibility, and recording continuity. Clip metadata parsing stays host-tested until a parked-only browsing path is available.
+The owner's follow-up photo shows “Camera replied but rejected the information request.” This screen state requires an HTTP 200 response and a parsed camera `Function` reply with nonzero `Status` on the `3504` request. App-context HTTP reachability is verified. The exact camera status and model/firmware fields are still unknown.
+
+Version 0.1.2 tries `3012` on a camera protocol rejection of `3504`, with a single five-second budget across both requests. A reported `String` on the alternate query can populate the model. Firmware requires an explicit firmware/version field. The owner retest should capture the exact updated screen message and, if convenient, the disconnected result. Install coexistence and uninstall still need owner confirmation. Later gates need a reliable parked-state interface, MGU decoder/renderer compatibility, and recording continuity.
+
+The 0.1.2 host and staged Linux AMD64 Node 8.16.2 tests passed, including fallback success, rejection, timeout, cancellation and the reachable-without-details screen. The pinned MGU Store parser accepted the 0.1.2 catalog and its recorded SHA-256 matched the archive.

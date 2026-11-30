@@ -13,6 +13,8 @@ const { start } = require(path.join(app, 'connection-screen'));
 const identity = '<?xml version="1.0" encoding="UTF-8"?>' +
     '<Function><Cmd>3504</Cmd><Status>0</Status><Model>Test Cam</Model><Firmware>V1</Firmware></Function>';
 const acknowledgement = '<Function><Cmd>3504</Cmd><Status>0</Status><String>opaque</String></Function>';
+const rejectedIdentity = '<Function><Cmd>3504</Cmd><Status>-21</Status></Function>';
+const alternateIdentity = '<Function><Cmd>3012</Cmd><Status>0</Status><String>Test Model</String></Function>';
 const record = (file, size) => '<ALLFile><File><FPATH>' + file +
     '</FPATH><SIZE>' + (size || 9000) + '</SIZE><TIME>2026/01/01 12:00:00</TIME><ATTR>32</ATTR></File></ALLFile>';
 const normalFile = 'A:\\CARDV\\Movie\\TEST &amp; 1.TS';
@@ -24,6 +26,8 @@ const code = (expected) => (error) => error.code === expected;
 function protocolTests() {
     assert.deepStrictEqual(parseIdentity(bytes(identity)), { model: 'Test Cam', firmware: 'V1' });
     assert.deepStrictEqual(parseIdentity(bytes(acknowledgement)), { model: null, firmware: null });
+    assert.deepStrictEqual(parseIdentity(bytes(alternateIdentity), 3012), { model: 'Test Model', firmware: null });
+    assert.throws(() => parseIdentity(bytes(alternateIdentity)), code('xml'));
     assert.deepStrictEqual(parseRecordings(bytes(listing)), [
         { path: '/CARDV/Movie/TEST%20%26%201.TS', size: 9000, time: '2026/01/01 12:00:00', attributes: 32 },
         { path: '/CARDV/EMR/TEST-2.TS', size: 9000, time: '2026/01/01 12:00:00', attributes: 32 },
@@ -90,9 +94,34 @@ async function transportTests() {
             ['GET', '/?custom=1&cmd=3015'],
         ]);
 
+        handle = (req, res) => res.end(req.url.endsWith('3504') ? rejectedIdentity : alternateIdentity);
+        assert.deepStrictEqual(await instance.probeIdentity().result, { model: 'Test Model', firmware: null });
+        assert.deepStrictEqual(seen.slice(-2), [['GET', '/?custom=1&cmd=3504'], ['GET', '/?custom=1&cmd=3012']]);
+
+        handle = (req, res) => res.end(req.url.endsWith('3504') ? rejectedIdentity
+            : '<Function><Cmd>3012</Cmd><Status>-21</Status></Function>');
+        assert.deepStrictEqual(await instance.probeIdentity().result, { model: null, firmware: null });
+
+        const short = createCamera({ host: '127.0.0.1', port, timeoutMs: 100 });
+        handle = (req, res) => { if (req.url.endsWith('3504')) res.end(rejectedIdentity); };
+        assert.deepStrictEqual(await short.probeIdentity().result, { model: null, firmware: null });
+        assert.strictEqual(seen[seen.length - 1][1], '/?custom=1&cmd=3012');
+
+        let fallbackStarted;
+        const waiting = new Promise((resolve) => { fallbackStarted = resolve; });
+        handle = (req, res) => {
+            if (req.url.endsWith('3504')) res.end(rejectedIdentity);
+            else fallbackStarted();
+        };
+        const fallback = instance.probeIdentity();
+        await Promise.race([waiting, fallback.result]);
+        fallback.cancel();
+        await rejects(fallback.result, 'cancelled');
+
+        const seenBeforeRedirect = seen.length;
         handle = (req, res) => { res.writeHead(302, { Location: 'http://127.0.0.1:' + port + '/redirect' }); res.end(); };
         await rejects(instance.probeIdentity().result, 'http');
-        assert.strictEqual(seen.length, 3);
+        assert.deepStrictEqual(seen.slice(seenBeforeRedirect), [['GET', '/?custom=1&cmd=3504']]);
         handle = (req, res) => { res.writeHead(200, { 'Content-Length': 70000 }); res.flushHeaders(); };
         await rejects(instance.probeIdentity().result, 'size');
         handle = (req, res) => { res.write('x'.repeat(70000)); res.end(); };
@@ -104,7 +133,6 @@ async function transportTests() {
         handle = (req, res) => res.destroy();
         await rejects(instance.probeIdentity().result, 'network', 'ECONNRESET');
         handle = () => {};
-        const short = createCamera({ host: '127.0.0.1', port, timeoutMs: 50 });
         await rejects(short.probeIdentity().result, 'timeout');
         const pending = instance.probeIdentity();
         pending.cancel();
@@ -184,12 +212,17 @@ async function screenTests() {
 
     shown = true;
     const sixth = click();
-    application.emit('shutdown');
-    assert(requests[5].cancelled);
-    requests[5].resolve({ model: 'Stale' });
+    requests[5].resolve({ model: null, firmware: null });
     await sixth;
+    assert.strictEqual(labels.CAMERA_STATUS, 'Camera reachable. Model and firmware unavailable.');
+
+    const seventh = click();
+    application.emit('shutdown');
+    assert(requests[6].cancelled);
+    requests[6].resolve({ model: 'Stale' });
+    await seventh;
     await click();
-    assert.strictEqual(requests.length, 6);
+    assert.strictEqual(requests.length, 7);
 }
 
 async function main() {

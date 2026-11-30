@@ -7,18 +7,19 @@ const { parseIdentity, parseRecordings, cameraError } = require('./camera-xml');
 const IDENTITY_LIMIT = 64 * 1024;
 const LIST_LIMIT = 4 * 1024 * 1024;
 const NETWORK_CODES = ['EACCES', 'EPERM', 'EHOSTUNREACH', 'ENETUNREACH', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'];
+const UNAVAILABLE_DETAILS = ['camera', 'xml', 'http', 'size', 'network', 'timeout'];
 
 function createCamera(options) {
     const { host = '192.168.1.254', port = 80, timeoutMs = 5000 } = options || {};
     if (typeof host !== 'string' || net.isIP(host) !== 4 || !Number.isInteger(port) || port < 1 || port > 65535 ||
         !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new Error('Invalid camera endpoint or timeout');
 
-    function get(command, limit, parse) {
+    function get(command, limit, parse, remainingMs = timeoutMs) {
         let cancel;
         const result = new Promise((resolve, reject) => {
             let req;
             let done = false;
-            const timer = setTimeout(() => fail('timeout'), timeoutMs);
+            const timer = setTimeout(() => fail('timeout'), remainingMs);
 
             function fail(code, cause) {
                 if (done) return;
@@ -62,8 +63,31 @@ function createCamera(options) {
         return { result, cancel };
     }
 
+    function probeIdentity() {
+        const started = process.hrtime();
+        const unavailable = { model: null, firmware: null };
+        let cancelled = false;
+        let pending = get(3504, IDENTITY_LIMIT, parseIdentity);
+        const result = pending.result.catch((err) => {
+            if (cancelled) throw cameraError('cancelled');
+            if (err.code !== 'camera') throw err;
+
+            // A camera status already establishes reachability. Try the alternate
+            // model query with whatever time remains from the original check.
+            const [seconds, nanoseconds] = process.hrtime(started);
+            const remaining = timeoutMs - Math.ceil(seconds * 1000 + nanoseconds / 1e6);
+            if (remaining <= 0) return unavailable;
+            pending = get(3012, IDENTITY_LIMIT, (bytes) => parseIdentity(bytes, 3012), remaining);
+            return pending.result.catch((fallbackError) => {
+                if (UNAVAILABLE_DETAILS.indexOf(fallbackError.code) !== -1) return unavailable;
+                throw fallbackError;
+            });
+        });
+        return { result, cancel: () => { cancelled = true; pending.cancel(); } };
+    }
+
     return {
-        probeIdentity: () => get(3504, IDENTITY_LIMIT, parseIdentity),
+        probeIdentity,
         listRecordings: () => get(3015, LIST_LIMIT, parseRecordings),
     };
 }
