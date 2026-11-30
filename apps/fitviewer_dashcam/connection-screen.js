@@ -38,7 +38,12 @@ function start(ctx, camera) {
             details(identity);
             status(identity.model || identity.firmware ? 'Camera reachable.' : 'Camera reachable. Model and firmware unavailable.');
         } catch (err) {
-            if (active === request) status(FAILED[err.code] || 'Camera check failed.');
+            if (active === request) {
+                const message = err.code === 'network' && err.networkCode
+                    ? 'Camera unreachable (' + err.networkCode + '). Check the camera Wi-Fi.'
+                    : FAILED[err.code] || 'Camera check failed.';
+                status(message);
+            }
         } finally {
             if (active === request) active = null;
         }

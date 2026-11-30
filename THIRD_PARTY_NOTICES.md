@@ -1,6 +1,6 @@
 # Third-party notices inventory
 
-This inventory covers Fit Viewer 0.1.0 and the pinned sources used for the project audit.
+This inventory covers the Fit Viewer Gate B packages and the pinned sources used for the project audit.
 
 | Component | License reported at the pinned revision | Planned use |
 | --- | --- | --- |

@@ -24,6 +24,7 @@ def package():
         names = set(archive.getnames())
         manifest = json.load(archive.extractfile('package/package.json'))
         if (manifest['name'] != APP_ID or manifest['version'] != app['version'] or manifest['mguHmi'] != ['ID7'] or
+            manifest.get('mguInternet') is not True or
             any('/oap-sdk' in path or 'jap_ridetube' in path or path.endswith(('.so', '.pyz')) for path in names)):
             raise ValueError('Unexpected Fit Viewer package contents')
         for required in ('javascript/app.js', 'javascript/camera.js', 'javascript/camera-xml.js',

@@ -53,9 +53,13 @@ function protocolTests() {
     }
 }
 
-async function rejects(promise, expected) {
+async function rejects(promise, expected, networkCode) {
     try { await promise; }
-    catch (error) { assert.strictEqual(error.code, expected); return; }
+    catch (error) {
+        assert.strictEqual(error.code, expected);
+        assert.strictEqual(error.networkCode, networkCode);
+        return;
+    }
     assert.fail('Expected ' + expected);
 }
 
@@ -98,7 +102,7 @@ async function transportTests() {
         handle = (req, res) => { res.writeHead(200, { 'Content-Encoding': 'gzip' }); res.end(identity); };
         await rejects(instance.probeIdentity().result, 'http');
         handle = (req, res) => res.destroy();
-        await rejects(instance.probeIdentity().result, 'network');
+        await rejects(instance.probeIdentity().result, 'network', 'ECONNRESET');
         handle = () => {};
         const short = createCamera({ host: '127.0.0.1', port, timeoutMs: 50 });
         await rejects(short.probeIdentity().result, 'timeout');
@@ -165,22 +169,27 @@ async function screenTests() {
     assert(/timed out/.test(labels.CAMERA_STATUS));
 
     const fourth = click();
+    requests[3].reject({ code: 'network', networkCode: 'EHOSTUNREACH' });
+    await fourth;
+    assert.strictEqual(labels.CAMERA_STATUS, 'Camera unreachable (EHOSTUNREACH). Check the camera Wi-Fi.');
+
+    const fifth = click();
     shown = false;
     visibleChange('MAIN', false);
-    assert(requests[3].cancelled);
-    requests[3].resolve({});
-    await fourth;
-    await click();
-    assert.strictEqual(requests.length, 4);
-
-    shown = true;
-    const fifth = click();
-    application.emit('shutdown');
     assert(requests[4].cancelled);
-    requests[4].resolve({ model: 'Stale' });
+    requests[4].resolve({});
     await fifth;
     await click();
     assert.strictEqual(requests.length, 5);
+
+    shown = true;
+    const sixth = click();
+    application.emit('shutdown');
+    assert(requests[5].cancelled);
+    requests[5].resolve({ model: 'Stale' });
+    await sixth;
+    await click();
+    assert.strictEqual(requests.length, 6);
 }
 
 async function main() {

@@ -2,12 +2,13 @@
   "id": "fitviewer_dashcam",
   "title": "Fit Viewer",
   "description": "Read-only connection check for a FITCAMX dashcam.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "vendor": "Fit Viewer",
   "license": "GPL-3.0-or-later",
   "loggingId": "OFVW",
   "iconGlyph": "FV",
   "mguHmi": ["ID7"],
+  "mguInternet": true,
   "npmDependencies": { "sax": "1.4.3" },
   "screens": [
     {

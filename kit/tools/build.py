@@ -458,6 +458,8 @@ def build(app_id, language='en', without_sdk=False):
         pkg['mguAppStartType'] = spec['startType']
     if spec.get('mguHmi'):
         pkg['mguHmi'] = spec['mguHmi']
+    if spec.get('mguInternet') is True:
+        pkg['mguInternet'] = True
     if dependencies:
         pkg['dependencies'] = spec['npmDependencies']
         pkg['bundleDependencies'] = sorted(dependencies)

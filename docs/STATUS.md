@@ -5,7 +5,7 @@ Updated 2026-11-29. See [upstream.md](upstream.md) for source revisions and inte
 | Milestone | Status | Evidence or next condition |
 | --- | --- | --- |
 | A — source audit and decoder baseline | HOST PASS | Four pinned references, interface map, license inventory, host tests and Docker target check recorded below. |
-| B — camera HTTP from MGU app/service | HOST PASS | Read-only client, native connection screen and offline ID7 package tested on the Mac and Linux Node 8.16.2. Awaiting [owner-operated verification](gate-b.md). |
+| B — camera HTTP from MGU app/service | IN PROGRESS | 0.1.0 installed and opened on the BMW. The camera check reported a network failure. An updated 0.1.1 package declares Wi-Fi uplink access and awaits a [parked retest](gate-b.md). |
 | C — local clip and renderer | NOT STARTED | Verify parked state, unique renderer file and decoder behavior on the actual unit. |
 | D — parked live preview | NOT STARTED | Requires a verified local playback path, actual stream codec and evidence that preview preserves recording. |
 | E — clips from the camera | NOT STARTED | Requires a verified camera path mapping, supported clip format and bounded download behavior. |
@@ -50,4 +50,10 @@ Full RideTube app, service package and release staging were outside this decoder
 
 ## Next device evidence
 
-Gate B requires an owner-approved parked install and a connection check from Fit Viewer's app UID. Obtain a redacted reply shape if the camera rejects `3504` or returns an unrecognized format. For subsequent gates, verify a reliable parked-state interface, MGU decoder/renderer compatibility, and recording continuity. Clip metadata parsing stays host-tested until a parked-only browsing path is available.
+The owner's photo shows the 0.1.0 app running on iDrive 7. After **Check camera**, the UI displayed “Camera unreachable. Check the Wi-Fi connection and retry.” The code maps that message to a request/response network error. The exact socket error and MGU Store Wi-Fi state at the time are unknown.
+
+The pinned MGU Store installer registers an app UID for the uplink if its package manifest sets `mguInternet: true`. The 0.1.0 manifest lacked this declaration. The 0.1.1 archive includes the flag, verified by extracting `package/package.json`. This is the Store's per-app route for reaching the selected Wi-Fi network, including the camera's local subnet. Fit Viewer continues to request the configured camera address directly. 0.1.1 also displays allowlisted socket error codes to help interpret the next vehicle result.
+
+The 0.1.1 host tests passed with Node 24.19.0, and the staged package tests passed with Linux AMD64 Node 8.16.2. The pinned MGU Store parser accepted the updated catalog and its recorded SHA-256 matched the archive.
+
+Gate B still requires a successful parked camera check from Fit Viewer's app UID. Obtain a redacted reply shape if the camera rejects `3504` or returns an unrecognized format. For subsequent gates, verify a reliable parked-state interface, MGU decoder/renderer compatibility, and recording continuity. Clip metadata parsing stays host-tested until a parked-only browsing path is available.
