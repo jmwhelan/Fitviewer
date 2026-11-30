@@ -11,6 +11,8 @@ const { createCamera } = require(path.join(app, 'camera'));
 const { parseIdentity, parseRecordings } = require(path.join(app, 'camera-xml'));
 const { start } = require(path.join(app, 'connection-screen'));
 const { startVehicleSignals } = require(path.join(app, 'vehicle-signals'));
+const { watchPark } = require(path.join(app, 'park-monitor'));
+const { startLocalSample } = require(path.join(app, 'local-sample'));
 
 // Synthetic fixtures use the reply shapes documented by the pinned references.
 const identity = '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -307,12 +309,13 @@ async function signalPollingTest() {
     const stagedKit = path.join(app, 'kit/signals.js');
     const filename = fs.existsSync(stagedKit) ? stagedKit : path.join(__dirname, '../kit/runtime/signals.js');
     const module = { exports: {} };
-    let poll, pollCleared = false, complete, receive, reads = 0, stops = 0;
+    let poll, pollCleared = false, complete, receive, availability, reads = 0, stops = 0;
     const published = [];
+    const available = [];
     const proxy = {
         init: () => Promise.resolve(),
         isAvailable: () => true,
-        subscribeToAvailability() {},
+        subscribeToAvailability(fn) { availability = fn; },
         subscribe({ onReceive }) { receive = onReceive; },
         getValue() { reads++; return new Promise((resolve) => { complete = resolve; }); },
         shutdown() { stops++; },
@@ -327,7 +330,8 @@ async function signalPollingTest() {
             return require(name);
         },
     }, { filename });
-    const sub = await module.exports.watch('fixture.Vehicle', '1', { speed: (value) => published.push(value) }, null, { pollMs: 2000 });
+    const sub = await module.exports.watch('fixture.Vehicle', '1', { speed: (value) => published.push(value) }, null,
+        { pollMs: 2000, onAvailability: (value) => available.push(value) });
     const flush = () => new Promise(setImmediate);
     await flush();
     poll();
@@ -340,6 +344,13 @@ async function signalPollingTest() {
     poll();
     await flush();
     assert.strictEqual(reads, 2);
+    availability(false);
+    availability(true);
+    complete(10);
+    await flush();
+    assert.deepStrictEqual(available, [true, false, true]);
+    assert.deepStrictEqual(published, [0]);
+    assert.strictEqual(reads, 3);
     await sub.shutdown();
     await sub.shutdown();
     assert(pollCleared);
@@ -348,8 +359,133 @@ async function signalPollingTest() {
     receive(20);
     poll();
     await flush();
-    assert.strictEqual(reads, 2);
+    assert.strictEqual(reads, 3);
     assert.deepStrictEqual(published, [0]);
+}
+
+async function parkMonitorTest() {
+    let now = 1000, stopped = 0;
+    const watches = [];
+    const signals = {
+        watch(iface, instance, handlers, log, options) {
+            assert.strictEqual(instance, '1');
+            watches.push({ handlers, options });
+            options.onAvailability(true);
+            return Promise.resolve({ available: true, shutdown() { stopped++; } });
+        },
+    };
+    const monitor = watchPark(signals, () => {}, () => now);
+    await new Promise(setImmediate);
+    const [gear, speed] = watches;
+    const selector = (value) => gear.handlers.DataPowerTrain2({ statusGearSelectionDrive: value });
+    const velocity = (value) => speed.handlers.statusCarSpeed2({ speedVehicleCentreOfGravity: value });
+    assert.strictEqual(monitor.evidence(), null);
+    selector('P');
+    velocity(0);
+    assert.strictEqual(monitor.evidence(), null);
+    now += 500;
+    selector('P');
+    velocity(0);
+    assert.deepStrictEqual(monitor.evidence(), { selector: 'P', selectorMs: now, speed: 0, speedMs: now });
+    selector('N');
+    assert.strictEqual(monitor.evidence(), null);
+    selector('P');
+    now += 500;
+    selector('P');
+    assert(monitor.evidence());
+    velocity(1);
+    assert.strictEqual(monitor.evidence(), null);
+    velocity(0);
+    now += 500;
+    velocity(0);
+    assert(monitor.evidence());
+    now += 2501;
+    assert.strictEqual(monitor.evidence(), null);
+    gear.options.onAvailability(false);
+    gear.options.onAvailability(true);
+    selector('P');
+    velocity(0);
+    assert.strictEqual(monitor.evidence(), null);
+    monitor.stop();
+    assert.strictEqual(monitor.evidence(), null);
+    assert.strictEqual(stopped, 2);
+}
+
+function localSampleTest() {
+    let shown = true, focused = true, render, attached = 0, dropped = 0, drawn = 0, signalChanged;
+    let evidence = null;
+    const commands = [], buttons = {}, sockets = [], app = new EventEmitter();
+    const connect = () => {
+        const s = new EventEmitter();
+        s.write = (line) => { commands.push(JSON.parse(line)); return true; };
+        s.destroy = () => { s.destroyed = true; s.emit('close'); };
+        sockets.push(s);
+        return s;
+    };
+    const cv = { clear() { return this; }, text() {}, video() { drawn++; } };
+    const gpu = {
+        native: true, ready: true, onScreen: true, info: { video: true },
+        video(id, p) { assert.strictEqual(p, '/dev/shm/mgu-video-fitviewer'); attached++; },
+        dropVideo() { dropped++; },
+    };
+    const ui = {
+        onClick: (id, fn) => { buttons[id] = fn; }, onVisible() {}, onFocus() {}, open() {}, image() {},
+        isVisible: () => shown, hasFocus: () => focused,
+    };
+    startLocalSample({ app, ui, display: { gpu }, canvas: () => cv, loop: (s, fps, fn) => { render = fn; } },
+        connect, (signals, changed) => {
+            signalChanged = changed;
+            return { evidence: () => evidence, stop() {} };
+        });
+    try {
+        buttons.SAMPLE_PLAY();
+        assert.strictEqual(sockets.length, 0);
+        evidence = { selector: 'P', selectorMs: 1, speed: 0, speedMs: 1 };
+        buttons.SAMPLE_PLAY();
+        sockets[0].emit('connect');
+        assert.strictEqual(commands[0].op, 'start');
+        render();
+        assert.strictEqual(drawn, 0);
+        sockets[0].emit('data', Buffer.from('{"event":"ready"}\n'));
+        render();
+        assert.strictEqual(drawn, 1);
+        assert.strictEqual(attached, 1);
+        buttons.SAMPLE_PAUSE();
+        assert.strictEqual(commands[1].op, 'pause');
+        sockets[0].emit('data', Buffer.from('{"event":"paused"}\n'));
+        buttons.SAMPLE_PAUSE();
+        assert.strictEqual(commands[2].op, 'resume');
+
+        evidence = null;
+        signalChanged();
+        assert(sockets[0].destroyed);
+        assert.strictEqual(dropped, 1);
+        render();
+        assert.strictEqual(drawn, 1);
+
+        evidence = { selector: 'P', selectorMs: 2, speed: 0, speedMs: 2 };
+        render();
+        assert.strictEqual(sockets.length, 1);
+        buttons.SAMPLE_PLAY();
+        sockets[1].emit('connect');
+        sockets[1].emit('data', Buffer.from('{"event":"ready"}\n'));
+        gpu.ready = false;
+        render();
+        assert(sockets[1].destroyed);
+
+        gpu.ready = true;
+        buttons.SAMPLE_PLAY();
+        sockets[2].emit('connect');
+        sockets[2].emit('data', Buffer.from('{"event":"ready"}\n'));
+        focused = false;
+        render();
+        assert(sockets[2].destroyed);
+        shown = false;
+        buttons.SAMPLE_PLAY();
+        assert.strictEqual(sockets.length, 3);
+    } finally {
+        app.emit('shutdown');
+    }
 }
 
 async function main() {
@@ -358,6 +494,8 @@ async function main() {
     await screenTests();
     await vehicleSignalsTests();
     await signalPollingTest();
+    await parkMonitorTest();
+    localSampleTest();
     console.log('Fit Viewer XML, HTTP, and screen tests passed on Node ' + process.version);
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

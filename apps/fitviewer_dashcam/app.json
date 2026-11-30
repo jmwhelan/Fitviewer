@@ -1,8 +1,8 @@
 {
   "id": "fitviewer_dashcam",
   "title": "Fit Viewer",
-  "description": "Read-only FITCAMX connection and vehicle signal checks.",
-  "version": "0.1.4",
+  "description": "FITCAMX connection checks and a parked-only local playback test.",
+  "version": "0.2.0",
   "vendor": "Fit Viewer",
   "license": "GPL-3.0-or-later",
   "loggingId": "OFVW",
@@ -24,7 +24,8 @@
         ["text", "CAMERA_STATUS", "Connect to the camera Wi-Fi, then check the camera."],
         ["text", "CAMERA_MODEL"],
         ["text", "CAMERA_FIRMWARE"],
-        ["button", "OPEN_VEHICLE_SIGNALS", "Vehicle signals"]
+        ["button", "OPEN_VEHICLE_SIGNALS", "Vehicle signals"],
+        ["button", "OPEN_LOCAL_SAMPLE", "Local test clip"]
       ]
     },
     {
@@ -36,6 +37,16 @@
         ["text", "CURRENT_GEAR", "Gear: waiting for data"],
         ["text", "POWERTRAIN_SELECTOR", "Powertrain selector: waiting for data"],
         ["text", "VEHICLE_SPEED", "Speed: waiting for data"]
+      ]
+    },
+    {
+      "name": "LOCAL_SAMPLE",
+      "kind": "canvas",
+      "title": "Local test clip",
+      "buttons": [
+        ["SAMPLE_PLAY", "Play sample"],
+        ["SAMPLE_PAUSE", "Pause / resume"],
+        ["SAMPLE_STOP", "Stop"]
       ]
     }
   ]

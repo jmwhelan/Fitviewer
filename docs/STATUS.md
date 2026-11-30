@@ -6,7 +6,7 @@ Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and inte
 | --- | --- | --- |
 | A — source audit and decoder baseline | HOST PASS | Four pinned references, interface map, license inventory, host tests and Docker target check recorded below. |
 | B — camera HTTP from MGU app/service | IN PROGRESS | On-car install, app-context HTTP and camera model display passed with 0.1.2. Disconnect/reconnect behavior, coexistence and uninstall await [owner confirmation](gate-b.md). |
-| C — local clip and renderer | IN PROGRESS | Host clip and decoder checks passed. On the BMW, 0.1.4 showed fresh receipt of a Park selector value and a zero-speed sample. Signal continuity, playback lockout and actual rendering remain open. |
+| C — local clip and renderer | HOST PASS, BMW PENDING | 0.2.0 is staged for owner testing. The BMW has reported Park and zero speed. Recurring readings, the playback helper and actual rendering still need the [parked test](vehicle-test-plan.md). |
 | D — parked live preview | NOT STARTED | Requires a verified local playback path, actual stream codec and evidence that preview preserves recording. |
 | E — clips from the camera | NOT STARTED | Requires a verified camera path mapping, supported clip format and bounded download behavior. |
 
@@ -81,3 +81,11 @@ The 0.1.3 on-car photo shows “Selector stage: waiting for data,” “Gear: wa
 0.1.4 passed the Mac and staged AMD64 Node 8.16.2 tests, including alternate-feed display, polling deduplication, and suppression of reads and notifications after shutdown. The pinned Store catalog parser accepted the catalog, the archive hash matched, and the new powertrain access was verified as subscription-only.
 
 The owner's 0.1.4 on-car photo shows “Powertrain selector: P (0s ago)” and “Speed: 0.00 km/h (1s ago).” Both original gearbox rows still show “waiting for data.” This confirms the alternate selector feed can report a distinct `P` to Fit Viewer on this BMW. The ages measure receipt by the app. One snapshot leaves recurrence and provider-loss behavior unverified, so Gate C remains open.
+
+## Gate C 0.2.0 host evidence
+
+- Fit Viewer requires recurring, recent `P` notifications and exact zero-speed readings from available providers before it offers the local sample. The app drops the video on missing evidence, lost focus or visibility, renderer/connection loss, or shutdown. The playback helper authenticates the app's local connection, drops privileges and limits itself to a bundled three-second silent clip. It stops the decoder when the app disconnects, confirmation expires or the session reaches its time limit.
+- `npm test` passed on macOS Node 24.19.0. The same tests passed against the staged build in Linux AMD64 Node 8.16.2, including pending reads across provider loss, stale signals, and video detachment. `python3 tools/test_fitviewer_broker.py` passed three tests using a simulated decoder, including heartbeat expiry, disconnect and blanking the frame visible through a held file descriptor.
+- `node kit/tools/test_runtime.js`, `node kit/tools/test_life.js` and `node kit/tools/test_parked.js` passed. The shared runtime suite skipped its packaged RideTube translation fixture, which is unrelated to Fit Viewer.
+- `python3 tools/fitviewer_package.py` staged `dist/fitviewer-gate-c-usb`. FFmpeg matched decoded sample pixels. The pinned Store's catalog and artifact validators accepted both packages, and the archives matched the catalog's sizes and SHA-256 hashes. The [parked test plan](vehicle-test-plan.md) lists the build commands and USB files.
+- BMW acceptance remains manual. Verify recurring Park evidence, helper startup and permission behavior, hardware rendering and screen exit while parked. Combine that session with Gate B camera recovery and coexistence. Hold live integration until the local clip plays on the BMW.

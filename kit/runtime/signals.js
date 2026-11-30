@@ -56,7 +56,7 @@ async function watch(iface, instance, handlers, log, opts) {
     try {
         const cfg = loadConfig(iface);
         const p = await nativeTick(() => someip.buildProxy(cfg, String(instance)).then((px) => px.init().then(() => px)));
-        let stopped = false, pollTimer;
+        let stopped = false, pollTimer, generation = 0;
         const pendingReads = new Set();
         res.proxy = p;
         res.shutdown = () => {
@@ -66,16 +66,25 @@ async function watch(iface, instance, handlers, log, opts) {
             return Promise.resolve().then(() => p.shutdown && p.shutdown()).catch(() => {});
         };
         const fields = Object.keys(handlers || {});
+        const availability = (value) => {
+            if (stopped) return;
+            if (!!value !== res.available) generation++;
+            res.available = !!value;
+            if (opts && opts.onAvailability) opts.onAvailability(res.available);
+            if (res.available) setImmediate(fetchAll);
+        };
         const fetchAll = () => fields.forEach((f) => {
-            if (!stopped && !pendingReads.has(f) && cfg.fields && cfg.fields[f] && cfg.fields[f].getter) {
+            if (!stopped && res.available && !pendingReads.has(f) && cfg.fields && cfg.fields[f] && cfg.fields[f].getter) {
+                const readGeneration = generation;
                 pendingReads.add(f);
-                Promise.resolve().then(() => stopped ? undefined : p.getValue(f, 3000))
-                    .then((v) => { if (!stopped) handlers[f](v); }).catch(() => {})
+                const current = () => !stopped && readGeneration === generation;
+                Promise.resolve().then(() => current() ? p.getValue(f, 3000) : undefined)
+                    .then((v) => { if (current()) handlers[f](v); }).catch(() => {})
                     .then(() => pendingReads.delete(f));
             }
         });
         await nativeTick(() => {
-            try { return p.subscribeToAvailability((a) => { res.available = !!a; if (a) setImmediate(fetchAll); }); } catch (e) { return null; /* older binding */ }
+            try { return p.subscribeToAvailability(availability); } catch (e) { return null; /* older binding */ }
         });
         for (const f of fields) {
             try {
@@ -87,7 +96,7 @@ async function watch(iface, instance, handlers, log, opts) {
                 if (log) log.warn('subscribe ' + iface + '.' + f + ': ' + e);
             }
         }
-        if (p.isAvailable && p.isAvailable()) { res.available = true; fetchAll(); }
+        if (p.isAvailable && p.isAvailable()) availability(true);
         if (opts && opts.pollMs) pollTimer = setInterval(() => { if (res.available) setImmediate(fetchAll); }, opts.pollMs);
     } catch (e) {
         res.error = String(e);

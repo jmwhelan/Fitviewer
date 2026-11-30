@@ -1,0 +1,16 @@
+[Unit]
+Description=Fit Viewer local playback session
+PartOf=fitviewer-local.socket
+
+[Service]
+ExecStart=/var/opt/mgu-python/current/bin/python3 -I /var/opt/fitviewer-local/current/broker.py
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_READ_SEARCH
+ProtectHome=yes
+PrivateTmp=yes
+RuntimeMaxSec=35s
+TimeoutStopSec=2s
+LimitCORE=1

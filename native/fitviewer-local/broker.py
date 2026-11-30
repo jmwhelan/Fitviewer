@@ -1,0 +1,230 @@
+"""Serve one authenticated, bounded local sample session on a systemd socket."""
+
+import grp
+import json
+import os
+import pwd
+import selectors
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import time
+from pathlib import Path
+
+
+APP_ID = 'fitviewer_dashcam'
+APP_ROOT = '/var/opt/public/oap'
+MANAGER_UID = 12201
+FRAME_FILE = '/dev/shm/mgu-video-fitviewer'
+MAX_AGE_MS = 2500
+HEARTBEAT_MS = 800
+MAX_SESSION_MS = 30000
+SIZE = (640, 360)
+HEADER = struct.Struct('<16I')
+
+
+def mono_ms():
+    return time.monotonic_ns() // 1_000_000
+
+
+def app_uid(root):
+    dflags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(root, dflags)
+    try:
+        for name in ('oap_12201', 'security', 'uids.txt'):
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK if name == 'uids.txt' else dflags
+            next_fd = os.open(name, flags, dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+            info = os.fstat(fd)
+            kind = stat.S_ISREG if name == 'uids.txt' else stat.S_ISDIR
+            # MainApp's standard home is group writable to its own private group.
+            writable_by_others = info.st_mode & (0o002 if info.st_gid == MANAGER_UID else 0o022)
+            if info.st_uid not in (0, MANAGER_UID) or writable_by_others or not kind(info.st_mode):
+                raise ValueError('untrusted app identity file')
+        with os.fdopen(os.dup(fd), 'rb') as registry:
+            data = registry.read(65537)
+        if len(data) > 65536:
+            raise ValueError('oversized app identity file')
+        pairs = [s.strip().split(b'=', 1) for s in data.splitlines()]
+        matches = [x[0].strip() for x in pairs if len(x) == 2 and x[1].strip() == APP_ID.encode()]
+        if len(matches) != 1 or not matches[0].isdigit() or not MANAGER_UID < int(matches[0]) < 65534:
+            raise ValueError('Fit Viewer app identity unavailable')
+        uid = int(matches[0])
+        if sum(len(x) == 2 and x[0].strip().isdigit() and int(x[0].strip()) == uid for x in pairs) != 1:
+            raise ValueError('ambiguous app identity')
+        return uid
+    finally:
+        os.close(fd)
+
+
+def drop_privileges():
+    user = pwd.getpwnam('nobody')
+    os.setgroups([grp.getgrnam('video').gr_gid])
+    os.setgid(user.pw_gid)
+    os.setuid(user.pw_uid)
+    os.umask(0o077)
+
+
+def valid_evidence(msg, at):
+    if msg.get('selector') != 'P' or type(msg.get('speed')) is not int or msg['speed'] != 0:
+        return False
+    return all(type(msg.get(k)) is int and 0 <= at - msg[k] <= MAX_AGE_MS
+               for k in ('selectorMs', 'speedMs'))
+
+
+def blank_frame(path):
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1:
+            return
+        data = os.pread(fd, HEADER.size, 0)
+        if len(data) == HEADER.size:
+            magic, version, w, h, seq, slot, slots, _, _, fmt, *_ = HEADER.unpack(data)
+            pixels = w * h
+            length = pixels * 3 // 2
+            if (magic == 0x4656474d and version == 1 and (w, h) == SIZE and
+                    slots == 3 and slot < slots and fmt == 0 and st.st_size == HEADER.size + slots * length):
+                nxt = (slot + 1) % slots
+                black = bytes([16]) * pixels + bytes([128]) * (pixels // 2)
+                if os.pwrite(fd, black, HEADER.size + nxt * length) != length:
+                    raise OSError('short blank-frame write')
+                # Publish to the renderer's held descriptor before unlinking.
+                if os.pwrite(fd, struct.pack('<II', (seq + 1) & 0xffffffff, nxt), 16) != 8:
+                    raise OSError('short blank-frame header write')
+        current = os.lstat(path)
+        if (current.st_dev, current.st_ino) == (st.st_dev, st.st_ino):
+            os.unlink(path)
+    finally:
+        os.close(fd)
+
+
+def serve(conn, decoder, sample, frame_file=FRAME_FILE):
+    child = None
+    ready = paused = False
+    pending = {'client': b'', 'decoder': b''}
+    started = mono_ms()
+    lease_until = selector_until = speed_until = started + 2000
+    result = 'stopped'
+
+    def send(event):
+        conn.sendall((json.dumps({'event': event}) + '\n').encode('ascii'))
+
+    def command(s):
+        if not child or os.write(child.stdin.fileno(), s) != len(s):
+            raise OSError('decoder command failed')
+
+    try:
+        conn.setblocking(False)
+        with selectors.DefaultSelector() as wait:
+            wait.register(conn, selectors.EVENT_READ, 'client')
+            while True:
+                at = mono_ms()
+                deadline = min(lease_until, selector_until, speed_until, started + MAX_SESSION_MS)
+                if at >= deadline:
+                    result = 'locked'
+                    return
+                for key, _ in wait.select(min(0.1, (deadline - at) / 1000)):
+                    source = key.data
+                    raw = conn.recv(512) if source == 'client' else os.read(child.stdout.fileno(), 4096)
+                    if not raw:
+                        if source == 'decoder':
+                            result = 'decoder_failed'
+                        return
+                    pending[source] += raw
+                    limit = 512 if source == 'client' else 8192
+                    if len(pending[source]) > limit:
+                        raise ValueError('oversized message')
+                    while b'\n' in pending[source]:
+                        line, pending[source] = pending[source].split(b'\n', 1)
+                        msg = json.loads(line)
+                        if not isinstance(msg, dict):
+                            raise ValueError('invalid message')
+                        now = mono_ms()
+                        if now >= min(lease_until, selector_until, speed_until, started + MAX_SESSION_MS):
+                            result = 'locked'
+                            return
+                        if source == 'decoder':
+                            event = msg.get('ev')
+                            if event == 'ready' and not ready:
+                                ready = True
+                                command(f'clock 0 {now}\n'.encode('ascii'))
+                                send('ready')
+                            elif event in ('eof', 'error'):
+                                result = 'ended' if event == 'eof' else 'decoder_failed'
+                                return
+                            continue
+                        op = msg.get('op')
+                        if op == 'stop':
+                            return
+                        if not valid_evidence(msg, now):
+                            result = 'locked'
+                            return
+                        if op == 'start' and child is None:
+                            blank_frame(frame_file)
+                            child = subprocess.Popen(
+                                [decoder, '--dir', sample, '--rect', '640x360'],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                env={'PATH': '/usr/bin:/bin'},
+                            )
+                            os.set_blocking(child.stdin.fileno(), False)
+                            wait.register(child.stdout, selectors.EVENT_READ, 'decoder')
+                        elif op == 'pause' and ready and not paused:
+                            command(b'pause\n')
+                            paused = True
+                            send('paused')
+                        elif op == 'resume' and ready and paused:
+                            command(b'resume\n')
+                            paused = False
+                            send('resumed')
+                        elif op != 'lease' or child is None:
+                            raise ValueError('invalid command')
+                        lease_until = now + HEARTBEAT_MS
+                        selector_until = msg['selectorMs'] + MAX_AGE_MS
+                        speed_until = msg['speedMs'] + MAX_AGE_MS
+    except (OSError, ValueError, RecursionError):
+        result = 'decoder_failed'
+    finally:
+        try:
+            if child is not None:
+                if child.poll() is None:
+                    child.kill()
+                child.wait(timeout=1)
+                child.stdin.close()
+                child.stdout.close()
+                blank_frame(frame_file)
+        finally:
+            try:
+                send(result)
+            except OSError:
+                pass
+
+
+def main():
+    # Read only the authenticated local socket and fixed registry before
+    # permanently switching to the decoder's unprivileged identity.
+    with socket.fromfd(0, socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        try:
+            _, uid, _ = struct.unpack('3i', conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+            if uid != app_uid(APP_ROOT):
+                return
+            drop_privileges()
+        except (OSError, KeyError, ValueError):
+            print('Fit Viewer playback: app authorization or GPU group unavailable', flush=True)
+            return
+        def stop_session(*_):
+            raise SystemExit()
+
+        signal.signal(signal.SIGTERM, stop_session)
+        here = Path(__file__).resolve().parent
+        serve(conn, str(here / 'fitviewer-ytdec'), str(here / 'sample'))
+
+
+if __name__ == '__main__':
+    main()
