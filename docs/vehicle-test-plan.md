@@ -1,17 +1,16 @@
 # Fit Viewer vehicle test plan
 
-Camera reachability and model display passed with 0.1.2. The owner's 0.1.4 photo confirmed that the alternate selector feed reports `P` on this BMW. The remaining signal and camera checks can share a parked session.
+Camera reachability and model display passed with 0.1.2. The owner's 0.1.4 photo confirmed that the alternate selector feed reports `P`. The 0.2.1 photo shows the BMW rendering the bundled local test clip.
 
-## Next parked session with Fit Viewer 0.2.1
+## Next parked session with Fit Viewer 0.2.2
 
-Open `dist/fitviewer-gate-c-usb-0.2.1.zip` on the Mac. Copy its `catalog.json`, `fitviewer_dashcam@0.2.1.tgz` and `fitviewer-local@0.2.1.tgz` together into `mgu-repo/fitviewer/` on the USB stick. Replace the old `catalog.json` and eject the USB stick in Finder. With the car securely in Park, open **MGU Store → USB** and update Fit Viewer to **0.2.1**. The catalog declares the local playback helper and minimum versions of the shared Store tools. If the Store reports a missing dependency or requests an unexpected change, record the message before continuing.
+Open `dist/fitviewer-gate-c-usb-0.2.2.zip` on the Mac. Copy its `catalog.json`, `fitviewer_dashcam@0.2.2.tgz` and `fitviewer-local@0.2.1.tgz` together into `mgu-repo/fitviewer/` on the USB stick. Replace the old `catalog.json` and eject the USB stick in Finder. With the car securely in Park, open **MGU Store → USB** and update Fit Viewer to **0.2.2**. The 0.2.1 playback helper can remain installed.
 
-1. Open **Fit Viewer → Vehicle signals**. Watch **Powertrain selector** and **Speed** for about ten seconds. The powertrain selector should stay at `P` and the speed at `0.00 km/h`, with both ages repeatedly returning to a low value. If either age keeps climbing or a signal is missing, record the screen and skip playback. The original selector and gear rows are optional diagnostics for this check.
-2. With the car still in Park, open **Local test clip**. Wait for **Press Play sample**, then select **Play sample**. If the screen keeps waiting for Park readings or reports a playback error, record that message. A normal run shows a silent moving test pattern for about three seconds and then **Sample finished**.
-3. Play again, use **Pause / resume** to check that the picture freezes and continues, and press **Stop** to check that the picture clears. Play again and use the iDrive Home or Back control while the clip is playing. The picture should clear as the screen closes. Returning to the test page should require a new press of **Play sample**. Keep the car in Park throughout.
-4. In the same session, use **Check camera** after leaving the camera Wi-Fi, then after reconnecting. Expect **unreachable** or **timed out** while disconnected and **Camera reachable** with the model after reconnecting. Confirm normal iDrive and RideTube after restoring your usual Wi-Fi setup.
+1. Connect to the camera Wi-Fi. Open **Fit Viewer → Camera checks** and choose **Run checks** after fresh Park readings arrive. Send a photo of **Live format** and **SD recordings**, including any error text. The app requests stream metadata and counts validated SD entries. The display contains no filenames or footage. If it stays on **Waiting for fresh Park and zero-speed readings**, check whether both ages keep resetting on **Vehicle signals** while parked.
+2. For the remaining local-player check, use **Pause / resume** and **Stop** on the test clip. Replay and press iDrive Home or Back while it plays. The picture should clear as the screen closes. Returning to the test page should require a new press of **Play sample**. Keep the car in Park throughout.
+3. If camera recovery is still unchecked, use **Check camera** after leaving the camera Wi-Fi, then after reconnecting. Expect **unreachable** or **timed out** while disconnected and **Camera reachable** with the model after reconnecting. Confirm normal iDrive and RideTube after restoring your usual Wi-Fi setup. Check that the camera resumes or continues recording on your normal setup.
 
-Report the signal recurrence, whether the pattern appeared, any screen messages and whether the picture cleared on exit. A real-hardware pass opens Gate D for live preview and the playback work in Gate E.
+The announced video format guides decoder selection. A successful format check establishes that the camera answers a metadata query from the BMW. Recording continuity during actual preview remains a separate gate.
 
 ## Gate C host preparation
 
@@ -53,8 +52,8 @@ The BMW reported the alternate selector as `P` (0 seconds since receipt) and zer
 | When | Gate | Vehicle evidence to collect |
 | --- | --- | --- |
 | Next parked session, using the installed build or a later approved candidate | B | Use the Store to leave the camera Wi-Fi, press **Check camera**, and confirm that unreachable or timeout replaces the model within about five seconds. Reconnect and confirm the model returns. Check normal iDrive and RideTube in the same session. |
-| Same parked session with 0.2.1 | C | Verify recurring Park and zero-speed reports, then try the synthetic sample, its controls and screen exit. |
-| After local playback passes on the vehicle | D and E | When those builds are ready, group RTSP codec/preview and SD-card checks in one session where practical. Confirm live stability, recovery after camera Wi-Fi loss and continuous recording. Verify real SD listings and supported clip playback, cancellation and cache cleanup. |
+| Same parked session with 0.2.2 | C | Confirm the sample controls and screen exit. Inspect both readings on the diagnostic page if the app stays locked while parked. |
+| Same parked session with 0.2.2, then a later preview and playback build | D and E | First report the advertised stream format and SD count. Later confirm live stability, recovery after camera Wi-Fi loss and continuous recording. Verify real SD listing and supported clip playback, cancellation and cache cleanup. |
 | During the last planned test session where practical | Release | Verify update, rollback and uninstall alongside RideTube. Confirm removing Fit Viewer clears only its files. Capture Store and relevant component versions along with the results. |
 
-Leave live RTSP integration until the local clip pipeline is demonstrated on the BMW. Any vehicle installation remains an explicit owner action.
+Require evidence of continuous recording on this camera before enabling live preview. Any vehicle installation remains an explicit owner action.

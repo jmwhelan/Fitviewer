@@ -3,16 +3,18 @@
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
+const net = require('net');
 const path = require('path');
 const vm = require('vm');
 const EventEmitter = require('events');
 const app = path.resolve(process.argv[2] || path.join(__dirname, '../apps/fitviewer_dashcam'));
 const { createCamera } = require(path.join(app, 'camera'));
-const { parseIdentity, parseRecordings } = require(path.join(app, 'camera-xml'));
+const { parseIdentity, parseRecordings, parseStreamEndpoint } = require(path.join(app, 'camera-xml'));
 const { start } = require(path.join(app, 'connection-screen'));
 const { startVehicleSignals } = require(path.join(app, 'vehicle-signals'));
 const { watchPark } = require(path.join(app, 'park-monitor'));
 const { startLocalSample } = require(path.join(app, 'local-sample'));
+const { startCameraChecks } = require(path.join(app, 'camera-checks'));
 
 // Synthetic fixtures use the reply shapes documented by the pinned references.
 const identity = '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -27,12 +29,20 @@ const emergencyFile = 'A:\\CARDV\\EMR\\TEST-2.TS';
 const listing = '<LIST>' + record(normalFile) + record(emergencyFile) + '</LIST>';
 const bytes = (value) => Buffer.from(value, 'utf8');
 const code = (expected) => (error) => error.code === expected;
+const endpoint = (uri) => '<Function><Cmd>2019</Cmd><Status>0</Status><MovieLiveViewLink>' + uri + '</MovieLiveViewLink></Function>';
 
 function protocolTests() {
     assert.deepStrictEqual(parseIdentity(bytes(identity)), { model: 'Test Cam', firmware: 'V1' });
     assert.deepStrictEqual(parseIdentity(bytes(acknowledgement)), { model: null, firmware: null });
     assert.deepStrictEqual(parseIdentity(bytes(alternateIdentity), 3012), { model: 'Test Model', firmware: null });
     assert.throws(() => parseIdentity(bytes(alternateIdentity)), code('xml'));
+    const uri = 'rtsp://127.0.0.1/xxx.mov';
+    assert.deepStrictEqual(parseStreamEndpoint(bytes(endpoint(uri)), '127.0.0.1'), { host: '127.0.0.1', port: 554, uri });
+    assert.throws(() => parseStreamEndpoint(bytes(endpoint('')), '127.0.0.1'), code('noEndpoint'));
+    for (const unsafe of ['rtsp://127.0.0.2/xxx.mov', 'rtsp://user@127.0.0.1/xxx.mov', 'rtsp://127.0.0.1:65536/xxx.mov',
+        'rtsp://127.0.0.1/../xxx.mov', 'rtsp://127.0.0.1/x\r\ny', 'rtsp://127.0.0.1/%2e/xxx.mov']) {
+        assert.throws(() => parseStreamEndpoint(bytes(endpoint(unsafe)), '127.0.0.1'), code('endpoint'));
+    }
     assert.deepStrictEqual(parseRecordings(bytes(listing)), [
         { path: '/CARDV/Movie/TEST%20%26%201.TS', size: 9000, time: '2026/01/01 12:00:00', attributes: 32 },
         { path: '/CARDV/EMR/TEST-2.TS', size: 9000, time: '2026/01/01 12:00:00', attributes: 32 },
@@ -148,6 +158,132 @@ async function transportTests() {
         await new Promise((resolve) => server.close(resolve));
     }
     assert.throws(() => createCamera({ host: 'host.test' }), /Invalid camera endpoint/);
+}
+
+async function streamFormatTests() {
+    const observed = [];
+    let reply, rtspConnected;
+    const rtspSockets = new Set();
+    const rtsp = net.createServer((socket) => {
+        rtspSockets.add(socket);
+        socket.on('close', () => rtspSockets.delete(socket));
+        let received = '';
+        socket.on('data', (chunk) => {
+            received += chunk;
+            if (!received.endsWith('\r\n\r\n')) return;
+            observed.push(received);
+            if (reply) {
+                socket.write(reply.slice(0, 11));
+                setImmediate(() => socket.end(reply.slice(11)));
+            }
+            if (rtspConnected) rtspConnected();
+        });
+    });
+    const httpSeen = [];
+    const httpServer = http.createServer((req, res) => {
+        httpSeen.push(req.url);
+        res.end(endpoint('rtsp://127.0.0.1:' + rtsp.address().port + '/xxx.mov'));
+    });
+    const start = (server) => new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', resolve);
+    });
+    await start(rtsp);
+    await start(httpServer);
+    const camera = createCamera({ host: '127.0.0.1', port: httpServer.address().port, timeoutMs: 500 });
+    const sdp = 'v=0\r\nm=video 0 RTP/AVP 96\r\na=rtpmap:96 H265/90000\r\n' +
+        'm=audio 0 RTP/AVP 97\r\na=rtpmap:97 H264/90000\r\n';
+    const describeReply = (body) => 'RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-Type: application/sdp\r\nContent-Length: ' +
+        body.length + '\r\n\r\n' + body;
+    try {
+        reply = describeReply(sdp);
+        assert.strictEqual(await camera.probeStreamFormat().result, 'H.265 (HEVC)');
+        reply = describeReply(sdp.replace('96 H265', '96 H264'));
+        assert.strictEqual(await camera.probeStreamFormat().result, 'H.264');
+        reply = describeReply(sdp.replace('96 H265', '98 H265'));
+        assert.strictEqual(await camera.probeStreamFormat().result, null);
+        reply = describeReply(sdp).replace('CSeq: 1', 'CSeq: 2');
+        await rejects(camera.probeStreamFormat().result, 'rtsp');
+        reply = describeReply(sdp).slice(0, -4);
+        await rejects(camera.probeStreamFormat().result, 'rtsp');
+        reply = describeReply(sdp).replace('Length: ' + sdp.length, 'Length: 20000');
+        await rejects(camera.probeStreamFormat().result, 'size');
+        reply = null;
+        const waiting = new Promise((resolve) => { rtspConnected = resolve; });
+        const pending = camera.probeStreamFormat();
+        await Promise.race([waiting, pending.result]);
+        pending.cancel();
+        await rejects(pending.result, 'cancelled');
+        assert.strictEqual(observed.length, 7);
+        assert(observed.every((data) => /^DESCRIBE rtsp:\/\/127\.0\.0\.1:\d+\/xxx\.mov RTSP\/1\.0\r\nCSeq: 1\r\nAccept: application\/sdp\r\n\r\n$/.test(data)));
+        assert.deepStrictEqual(httpSeen, Array(7).fill('/?custom=1&cmd=2019'));
+    } finally {
+        for (const socket of rtspSockets) socket.destroy();
+        await new Promise((resolve) => rtsp.close(resolve));
+        await new Promise((resolve) => httpServer.close(resolve));
+    }
+}
+
+async function cameraChecksTest() {
+    let visible = false, evidence = null, changed, stopped = 0, visibility, open;
+    const buttons = {}, labels = {};
+    const application = new EventEmitter();
+    const ui = {
+        onClick: (id, fn) => { buttons[id] = fn; },
+        onVisible: (fn) => { visibility = fn; },
+        onFocus() {}, isVisible: () => visible, hasFocus: () => true,
+        text: (id, value) => { labels[id] = value; },
+        open: (name) => { open = name; },
+    };
+    const codec = [];
+    let listings = 0;
+    const camera = {
+        probeStreamFormat() {
+            const request = {};
+            request.result = new Promise((resolve) => { request.resolve = resolve; });
+            request.cancel = () => { request.cancelled = true; };
+            codec.push(request);
+            return request;
+        },
+        listRecordings() { listings++; return { result: Promise.resolve([{}]), cancel() {} }; },
+    };
+    startCameraChecks({ app: application, ui }, camera, (signals, update) => {
+        changed = update;
+        return { evidence: () => evidence, stop: () => { stopped++; } };
+    });
+    try {
+        buttons.OPEN_CAMERA_CHECKS();
+        assert.strictEqual(open, 'CAMERA_CHECKS');
+        visible = true;
+        visibility(open);
+        await buttons.RUN_CAMERA_CHECKS();
+        assert.strictEqual(codec.length, 0);
+        evidence = {};
+        changed();
+        const first = buttons.RUN_CAMERA_CHECKS();
+        await buttons.RUN_CAMERA_CHECKS();
+        assert.strictEqual(codec.length, 1);
+        evidence = null;
+        changed();
+        assert(codec[0].cancelled);
+        codec[0].resolve('H.264');
+        await first;
+        assert.strictEqual(labels.CHECKS_CODEC, '');
+        assert.strictEqual(listings, 0);
+        evidence = {};
+        changed();
+        const next = buttons.RUN_CAMERA_CHECKS();
+        codec[1].resolve('H.265 (HEVC)');
+        await next;
+        assert.strictEqual(labels.CHECKS_CODEC, 'Live format: H.265 (HEVC)');
+        assert.strictEqual(labels.CHECKS_SD, 'SD recordings: 1');
+        visible = false;
+        visibility(open);
+        assert.strictEqual(stopped, 1);
+        assert.strictEqual(labels.CHECKS_SD, '');
+    } finally {
+        application.emit('shutdown');
+    }
 }
 
 async function screenTests() {
@@ -491,7 +627,9 @@ function localSampleTest() {
 async function main() {
     protocolTests();
     await transportTests();
+    await streamFormatTests();
     await screenTests();
+    await cameraChecksTest();
     await vehicleSignalsTests();
     await signalPollingTest();
     await parkMonitorTest();

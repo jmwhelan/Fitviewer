@@ -58,4 +58,6 @@ FitCamXtra documents mapping a DOS-style path such as `A:\Novatek\MOVIE\clip.MP4
 
 Gen5W reports recording pauses on some preview paths. FitCamXtra reported H.265 live playback on its unit even when `2015` was refused. These results leave both recording continuity and codec compatibility open for the owner's camera. Keep preview control `2015`, channel switching `3028`, keepalive `3016` and recording control `2001` outside the first client. Prove the local clip pipeline before live RTSP.
 
+After the local clip rendered on the BMW, Fit Viewer 0.2.2 added the `2019` query and a bounded RTSP `DESCRIBE` request. FitCamXtra's `FitCamXtra/Platform/RTSPClient.swift` uses `DESCRIBE` before `SETUP` and `PLAY` to read SDP video payload mappings. Fit Viewer stops after the description and reports recognized codecs from advertised video payloads. The owner camera can advertise a format without delivering video or proving recording continuity. [RTSP DESCRIBE specification](https://www.rfc-editor.org/rfc/rfc2326.html#section-10.2)
+
 Sources: FitCamXtra `docs/{FIRMWARE_API,GUESSWORK}.md`, `FitCamXtra/Core/Camera/{CameraCommand,CameraClient}.swift` and `FitCamXtra/Core/Files/FileListParser.swift`; Gen5W `AGENT_GUIDE.md`, `app/src/fitcamx/app/{WifiBridge,CameraClient,ClipItem,XmlListParser}.java` and `tests/FitcamUnitTests.java`.

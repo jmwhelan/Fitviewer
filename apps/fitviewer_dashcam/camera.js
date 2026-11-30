@@ -2,7 +2,8 @@
 
 const http = require('http');
 const net = require('net');
-const { parseIdentity, parseRecordings, cameraError } = require('./camera-xml');
+const { parseIdentity, parseRecordings, parseStreamEndpoint, cameraError } = require('./camera-xml');
+const { describe } = require('./rtsp-description');
 
 const IDENTITY_LIMIT = 64 * 1024;
 const LIST_LIMIT = 4 * 1024 * 1024;
@@ -86,8 +87,20 @@ function createCamera(options) {
         return { result, cancel: () => { cancelled = true; pending.cancel(); } };
     }
 
+    function probeStreamFormat() {
+        let cancelled = false;
+        let pending = get(2019, IDENTITY_LIMIT, (bytes) => parseStreamEndpoint(bytes, host));
+        const result = pending.result.then((endpoint) => {
+            if (cancelled) throw cameraError('cancelled');
+            pending = describe(endpoint, timeoutMs);
+            return pending.result;
+        });
+        return { result, cancel: () => { cancelled = true; pending.cancel(); } };
+    }
+
     return {
         probeIdentity,
+        probeStreamFormat,
         listRecordings: () => get(3015, LIST_LIMIT, parseRecordings),
     };
 }

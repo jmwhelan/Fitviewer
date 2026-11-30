@@ -1,8 +1,8 @@
 {
   "id": "fitviewer_dashcam",
   "title": "Fit Viewer",
-  "description": "FITCAMX connection checks and a parked-only local playback test.",
-  "version": "0.2.1",
+  "description": "FITCAMX connection and media checks with a parked-only local playback test.",
+  "version": "0.2.2",
   "vendor": "Fit Viewer",
   "license": "GPL-3.0-or-later",
   "loggingId": "OFVW",
@@ -25,7 +25,8 @@
         ["text", "CAMERA_MODEL"],
         ["text", "CAMERA_FIRMWARE"],
         ["button", "OPEN_VEHICLE_SIGNALS", "Vehicle signals"],
-        ["button", "OPEN_LOCAL_SAMPLE", "Local test clip"]
+        ["button", "OPEN_LOCAL_SAMPLE", "Local test clip"],
+        ["button", "OPEN_CAMERA_CHECKS", "Camera checks"]
       ]
     },
     {
@@ -47,6 +48,17 @@
         ["SAMPLE_PLAY", "Play sample"],
         ["SAMPLE_PAUSE", "Pause / resume"],
         ["SAMPLE_STOP", "Stop"]
+      ]
+    },
+    {
+      "name": "CAMERA_CHECKS",
+      "kind": "menu",
+      "title": "Camera checks",
+      "items": [
+        ["button", "RUN_CAMERA_CHECKS", "Run checks"],
+        ["text", "CHECKS_STATUS", "Waiting for fresh Park and zero-speed readings."],
+        ["text", "CHECKS_CODEC"],
+        ["text", "CHECKS_SD"]
       ]
     }
   ]

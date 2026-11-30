@@ -100,6 +100,21 @@ function parseIdentity(bytes, command = 3504) {
     return { model, firmware };
 }
 
+function parseStreamEndpoint(bytes, host) {
+    const root = parseDocument(bytes);
+    if (root.name !== 'FUNCTION') invalid();
+    checkReply(root, 2019);
+    const fields = ['MOVIELIVEVIEWLINK', 'LIVEVIEWLINK', 'STREAMURL', 'URL', 'STRING', 'VALUE'];
+    const value = fields.map((name) => field(root, name)).find((item) => item);
+    if (!value) throw cameraError('noEndpoint');
+    const match = /^rtsp:\/\/([0-9.]+)(?::([1-9][0-9]{0,4}))?(\/[A-Za-z0-9._~/-]+)$/.exec(value);
+    if (!match || match[1] !== host || Number(match[2]) > 65535 || match[3].length > 240 ||
+        match[3].slice(1).split('/').some((segment) => !segment || segment === '.' || segment === '..')) {
+        throw cameraError('endpoint');
+    }
+    return { host, port: Number(match[2] || 554), uri: value };
+}
+
 function recordingPath(raw) {
     if (typeof raw !== 'string' || !/^[a-z]:[\\/]/i.test(raw) || raw.length > 1024) throw cameraError('path');
     const parts = raw.slice(3).split(/[\\/]/);
@@ -144,4 +159,4 @@ function parseRecordings(bytes) {
     return records;
 }
 
-module.exports = { cameraError, parseIdentity, parseRecordings };
+module.exports = { cameraError, parseIdentity, parseRecordings, parseStreamEndpoint };

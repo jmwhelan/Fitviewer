@@ -6,9 +6,9 @@ Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and inte
 | --- | --- | --- |
 | A — source audit and decoder baseline | HOST PASS | Four pinned references, interface map, license inventory, host tests and Docker target check recorded below. |
 | B — camera HTTP from MGU app/service | IN PROGRESS | On-car install, app-context HTTP and camera model display passed with 0.1.2. Disconnect/reconnect behavior, coexistence and uninstall await [owner confirmation](gate-b.md). |
-| C — local clip and renderer | HOST PASS, BMW PENDING | The Store rejected the 0.2.0 USB update during file verification. A verified 0.2.1 USB bundle is staged for the [parked test](vehicle-test-plan.md). |
-| D — parked live preview | NOT STARTED | Requires a verified local playback path, actual stream codec and evidence that preview preserves recording. |
-| E — clips from the camera | NOT STARTED | Requires a verified camera path mapping, supported clip format and bounded download behavior. |
+| C — local clip and renderer | RENDERING DEVICE PASS | The owner's 0.2.1 photo shows the bundled clip rendering on the BMW. Controls, exit, cleanup and coexistence are still open. |
+| D — parked live preview | IN PROGRESS | 0.2.2 adds a parked check for the advertised stream format. Actual preview and recording continuity remain open. |
+| E — clips from the camera | IN PROGRESS | 0.2.2 can count valid SD recordings while parked. Device list compatibility, clip format and download/playback remain open. |
 
 ## Reproduce the baseline
 
@@ -97,3 +97,12 @@ The owner's photo shows MGU Store found the 0.2.0 catalog on USB, reported “do
 - 0.2.1 keeps Gate C's playback code and publishes the app and helper with new archive names in `dist/fitviewer-gate-c-usb-0.2.1.zip`. The packager refuses to replace a published USB release with different bytes under the same version.
 - The pinned Store USB reader discovered the extracted ZIP on simulated USB and returned the published size and SHA-256 for both entries. A same-size modified archive failed the checksum comparison. A separate packager check refused changed bytes and preserved the published release. Two rebuilds yielded the same ZIP SHA-256. `unzip -t`, the Mac app and broker tests, and the staged Linux AMD64 Node 8.16.2 app tests passed.
 - Owner verification on the BMW is pending. The 0.2.1 [parked test plan](vehicle-test-plan.md) includes the updated USB instructions.
+
+## BMW local playback and 0.2.2 camera checks
+
+The owner's photo after the 0.2.1 update shows the test pattern with its embedded timestamp and the **Playing local test clip** status. This demonstrates the bundled AVC input path, decoder output and renderer attachment on the BMW. The photo captures one point in playback. Full playback, pause/resume, stop, exit, behavior after signal loss, resource cleanup, decoder logs and RideTube coexistence remain unobserved on the BMW.
+
+- **Camera checks** uses the same Park and zero-speed evidence as the local player. It queries the stream address with `2019`, validates the same-camera RTSP endpoint and requests only `DESCRIBE`. It also requests `3015` and shows the number of validated SD entries. Neither check displays or stores clip names or changes camera settings. Park or screen loss cancels requests and clears the rows.
+- `npm test` passed on Mac Node 24.19.0 and against the staged 0.2.2 app in Linux AMD64 Node 8.16.2. Fake-camera tests check accepted and rejected endpoints, H.264 and H.265 announcements, truncated/oversized metadata handling, cancellation, exact request methods and the screen's Park lockout. The existing Python broker tests also passed.
+- `python3 tools/fitviewer_package.py`, ZIP integrity checks, and the pinned Store USB reader verified `dist/fitviewer-gate-c-usb-0.2.2.zip`. Its playback helper is byte-identical to the 0.2.1 package.
+- The next on-car evidence is the exact **Live format** and **SD recordings** output. `DESCRIBE` can describe an idle server and cannot establish either media delivery or uninterrupted recording. FITCAMX support reports that Wi-Fi use can pause recording, so a future preview still needs a controlled continuity check on this camera. [FITCAMX recording support](https://support.fitcamx.com/hc/en-us/articles/25981104923931-Why-does-it-sometimes-miss-lose-parts-of-the-video)
