@@ -14,6 +14,7 @@ const { start } = require(path.join(app, 'connection-screen'));
 const { startVehicleSignals } = require(path.join(app, 'vehicle-signals'));
 const { watchPark } = require(path.join(app, 'park-monitor'));
 const { startLocalSample } = require(path.join(app, 'local-sample'));
+const { startPassengerViewing } = require(path.join(app, 'passenger-viewing'));
 const { startCameraChecks } = require(path.join(app, 'camera-checks'));
 const { startRecordings } = require(path.join(app, 'recordings'));
 const { startWifiScreen } = require(path.join(app, 'wifi-screen'));
@@ -549,9 +550,64 @@ async function parkMonitorTest() {
     assert.strictEqual(stopped, 2);
 }
 
+function passengerViewingTest() {
+    const app = new EventEmitter();
+    const rhmi = new EventEmitter();
+    const buttons = {};
+    let top = 'MAIN', focused = true, visibleChanged, label, status;
+    const ui = {
+        rhmi,
+        onClick: (id, fn) => { buttons[id] = fn; },
+        onVisible: (fn) => { visibleChanged = fn; },
+        isVisible: (name) => top === name,
+        hasFocus: () => focused,
+        topScreen: () => top,
+        open: (name) => { top = name; visibleChanged(name, true); },
+        text: (id, text) => { label = text; },
+        enabled() {},
+    };
+    const passenger = startPassengerViewing({ app, ui }, () => 1000);
+    passenger.onChange(() => { status = passenger.evidence(); });
+    assert.strictEqual(passenger.evidence(), null);
+    buttons.PASSENGER_ENABLE();
+    assert.strictEqual(passenger.evidence(), null);
+    buttons.OPEN_PASSENGER_VIEWING();
+    assert.strictEqual(label, 'Off');
+    focused = false;
+    buttons.PASSENGER_ENABLE();
+    assert.strictEqual(passenger.evidence(), null);
+    focused = true;
+    buttons.PASSENGER_ENABLE();
+    assert.strictEqual(label, 'On for this session');
+    assert(/^[a-f0-9]{24}$/.test(status.passengerSession));
+    assert.strictEqual(status.passengerMs, 1000);
+    top = 'RECORDINGS';
+    assert.deepStrictEqual(passenger.evidence(), status);
+    top = null;
+    assert.strictEqual(passenger.evidence(), null);
+    app.emit('changeVisibility', { visible: false });
+    top = 'MAIN';
+    app.emit('entryPointExecute');
+    buttons.OPEN_PASSENGER_VIEWING();
+    assert.strictEqual(passenger.evidence(), null);
+    assert.strictEqual(label, 'Off');
+    buttons.PASSENGER_ENABLE();
+    app.emit('entryPointExecute');
+    assert.strictEqual(passenger.evidence(), null);
+    buttons.PASSENGER_ENABLE();
+    buttons.PASSENGER_DISABLE();
+    assert.strictEqual(status, null);
+    buttons.PASSENGER_ENABLE();
+    rhmi.emit('applicationStackChanged', {});
+    assert.strictEqual(status, null);
+    buttons.PASSENGER_ENABLE();
+    app.emit('shutdown');
+    assert.strictEqual(status, null);
+}
+
 function localSampleTest() {
     let shown = true, focused = true, render, attached = 0, dropped = 0, drawn = 0, signalChanged;
-    let evidence = null;
+    let evidence = null, grant = null, grantChanged;
     const commands = [], buttons = {}, sockets = [], app = new EventEmitter();
     const connect = () => {
         const s = new EventEmitter();
@@ -574,6 +630,9 @@ function localSampleTest() {
         connect, (signals, changed) => {
             signalChanged = changed;
             return { evidence: () => evidence, stop() {} };
+        }, undefined, {
+            evidence: () => grant,
+            onChange: (fn) => { grantChanged = fn; },
         });
     try {
         buttons.SAMPLE_PLAY();
@@ -621,6 +680,24 @@ function localSampleTest() {
         shown = false;
         buttons.SAMPLE_PLAY();
         assert.strictEqual(sockets.length, 3);
+
+        shown = focused = true;
+        evidence = null;
+        grant = { passengerSession: 'a'.repeat(24), passengerMs: 123 };
+        grantChanged();
+        buttons.SAMPLE_PLAY();
+        sockets[3].emit('connect');
+        assert.deepStrictEqual(commands[commands.length - 1], Object.assign({ op: 'start', mode: 'sample' }, grant));
+        sockets[3].emit('data', Buffer.from('{"event":"ready"}\n'));
+        const previouslyDrawn = drawn;
+        render();
+        assert.strictEqual(drawn, previouslyDrawn + 1);
+        evidence = { selector: 'P', selectorMs: 3, speed: 0, speedMs: 3 };
+        grant = null;
+        grantChanged();
+        assert(sockets[3].destroyed);
+        render();
+        assert.strictEqual(drawn, previouslyDrawn + 1);
     } finally {
         app.emit('shutdown');
     }
@@ -630,6 +707,7 @@ async function recordingsTest() {
     const application = new EventEmitter();
     const actions = {}, labels = {}, rows = {};
     let shown = false, evidence = null, updatePark, changeVisibility, requested = 0, selection;
+    let grant = null, grantChanged, listingRequest, cancelled = false;
     const ui = {
         onClick: (id, action) => { actions[id] = action; },
         onVisible: (action) => { changeVisibility = action; },
@@ -644,6 +722,7 @@ async function recordingsTest() {
     const camera = {
         listRecordings() {
             requested++;
+            if (listingRequest) return { result: listingRequest, cancel() { cancelled = true; } };
             return { result: Promise.resolve(clips), cancel() {} };
         },
     };
@@ -651,7 +730,7 @@ async function recordingsTest() {
     startRecordings({ app: application, ui }, camera, playback, (signals, changed) => {
         updatePark = changed;
         return { evidence: () => evidence, stop() {} };
-    });
+    }, { evidence: () => grant, onChange: (fn) => { grantChanged = fn; } });
     try {
         actions.OPEN_RECORDINGS();
         await actions.RECORDINGS_REFRESH();
@@ -672,6 +751,22 @@ async function recordingsTest() {
         selection = null;
         actions.RECORDING_0();
         assert.strictEqual(selection, null);
+
+        grant = { passengerSession: 'a'.repeat(24), passengerMs: 123 };
+        grantChanged();
+        await actions.RECORDINGS_REFRESH();
+        actions.RECORDING_0();
+        assert.deepStrictEqual(selection, ['recording', '/CARDV/Movie/clip0.mp4']);
+
+        let resolveListing;
+        listingRequest = new Promise((resolve) => { resolveListing = resolve; });
+        const refresh = actions.RECORDINGS_REFRESH();
+        grant = null;
+        grantChanged();
+        assert(cancelled);
+        resolveListing(clips);
+        await refresh;
+        assert.strictEqual(rows.RECORDING_0, false);
     } finally {
         application.emit('shutdown');
     }
@@ -761,6 +856,7 @@ async function main() {
     await vehicleSignalsTests();
     await signalPollingTest();
     await parkMonitorTest();
+    passengerViewingTest();
     localSampleTest();
     console.log('Fit Viewer XML, HTTP, and screen tests passed on Node ' + process.version);
 }

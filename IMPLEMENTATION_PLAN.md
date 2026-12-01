@@ -3,7 +3,7 @@
 ## 1. Objective and current state
 Create `fitcamx-mgu`, a native iDrive 7 application distributed through MGU Store. The owner has a rooted 2020 BMW X3, working MGU Store, working RideTube playback, working FITCAMX HTTP API and RTSP on an external client, and successful MGU Wi-Fi association with the camera. These are user-reported tests, not automated results. Direct MGU application-context camera requests and integrated decoding remain untested.
 
-MVP: manual Wi-Fi association; connection status and camera information; parked-only live view; recording list and parked-only playback. Later: front/rear selection, emergency filter, thumbnails, USB export, optional automatic Wi-Fi handover. No recording deletion, firmware updates, or replacement of OEM camera functions.
+MVP covers Wi-Fi association, camera status, live preview, and browsing and playing recordings. Fit Viewer defaults to Park for viewing. The BMW app offers an explicit passenger setting for the current app session. Later work includes front/rear selection, emergency filtering, thumbnails, and USB export. No recording deletion, firmware updates, or replacement of OEM camera functions.
 
 ## 2. Mac mini setup
 Install Xcode command line tools if absent (`xcode-select --install`), Git, a code editor, Docker Desktop or a compatible Docker engine, and FFmpeg/ffprobe for host-side diagnostics. Homebrew is optional; if already installed, `brew install git ffmpeg` is sufficient for those two tools. Install Codex using current official instructions at https://developers.openai.com/codex/ and authenticate interactively; do not store credentials in this repo.
@@ -63,10 +63,10 @@ FITCAMX Wi-Fi (manual MGU Store connection initially)
                                        |
                                   mgu-render
                                        |
-                             parked-only UI surface
+                           Fit Viewer UI surface
 ```
 
-The daemon owns network sessions and decoder lifecycle. UI sends typed requests through a minimal local IPC interface. Camera client is independent of the MGU platform. A platform adapter enforces authoritative parked-state gating and visibility. Do not trust a UI toggle alone for safety. Use existing renderer/platform contracts, not imaginary replacements.
+The daemon owns network sessions and decoder lifecycle. UI sends typed requests through a minimal local IPC interface. The camera client is independent of the MGU platform. Use authoritative Park and visibility signals for default viewing and keep the existing renderer and platform display controls active for every session.
 
 Proposed conceptual layout (adapt to actual upstream tree):
 
@@ -147,6 +147,12 @@ Show paginated normal/emergency clips, date/time, size and camera label when con
 
 Gate E: browse real SD card, play supported clips, graceful unsupported-format handling, cancel downloads, emergency list works, no camera recording loss, all temporary files cleaned.
 
+### Passenger viewing on iDrive (v0.3.2)
+
+Add **Fit Viewer → Passenger viewing → Enable for this session** on the BMW. It starts Off each time Fit Viewer opens. While enabled, it allows live preview, SD recording browsing and playback, and the local test clip without Fit Viewer's Park check. Fit Viewer cannot identify who is using the shared screen. BMW and renderer visibility controls still apply, and Wi-Fi switching and parked diagnostics continue requiring Park.
+
+Keep permission in memory and clear it on explicit turn-off, app exit or reopening, and shutdown. Closing or covering the playback view stops playback. Authenticate and renew playback with a short-lived permission tied to that app session. Stop and clear playback on loss of visibility, renderer, connection, or permission. Verify non-P behavior in simulation and verify the setting, reset, and playback controls on the BMW while parked.
+
 ## 9. Phase 5 — Connectivity and release (v0.4–v1.0)
 Keep manual MGU Store Wi-Fi as default until robust. Inspect mgu-uplink public interfaces; do not guess DBus/IPC or modify global networking. Investigate whether FITCAMX association and wireless CarPlay can coexist on actual hardware; do not assume separate bands imply concurrent operation. If not, design an explicit opt-in handover with prior state snapshot, bounded timeout, restore on exit/crash/ignition and manual fallback. Avoid changing default route or DNS unless required and approved. Camera station mode is optional research only.
 
@@ -161,6 +167,7 @@ Package using actual upstream MGU Store manifests/release tools. Pin compatible 
 | Decoder ABI and package contents | Limited | Required | Required |
 | GPU decode and renderer | Not provable | Not provable | Required |
 | Parked-state fail closed | Simulated | Compile | Required safe validation |
+| Passenger viewing opt-in, revocation and reset | Simulated | Package check | Parked UI smoke test |
 | Recording continuity | Not provable | N/A | Required |
 | RideTube coexistence, CarPlay recovery | Simulated where possible | N/A | Required |
 | Install/update/uninstall | Manifest checks | Required | Required |

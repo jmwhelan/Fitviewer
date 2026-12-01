@@ -30,6 +30,17 @@ class BrokerTest(unittest.TestCase):
                       {'speedMs': 10001}, {'selectorMs': 7499}, {'selectorMs': None}):
             self.assertFalse(broker.valid_evidence(dict(good, **patch), 10000))
 
+    def test_passenger_authorization(self):
+        grant = 'a' * 24
+        at = 10000
+        proof = {'passengerSession': grant, 'passengerMs': at - 1}
+        self.assertEqual(broker.playback_authorization(proof, at), (grant, at - 1 + broker.HEARTBEAT_MS))
+        self.assertFalse(broker.valid_evidence(proof, at))
+        for patch in ({'passengerSession': grant[:-1]}, {'passengerSession': 'g' * 24},
+                      {'passengerMs': True}, {'passengerMs': at + 1},
+                      {'passengerMs': at - broker.HEARTBEAT_MS}, {'selector': 'P'}):
+            self.assertIsNone(broker.playback_authorization(dict(proof, **patch), at))
+
     def test_blanking_renderer_descriptor(self):
         with tempfile.TemporaryDirectory() as d:
             frame = Path(d) / 'video'
@@ -86,9 +97,12 @@ class BrokerTest(unittest.TestCase):
             client.settimeout(3)
             with client:
                 with client.makefile('rb') as incoming:
-                    def send(op, **extra):
+                    def send(op, grant=None, **extra):
                         at = broker.mono_ms()
-                        msg = dict(op=op, selector='P', selectorMs=at, speed=0, speedMs=at)
+                        if grant:
+                            msg = dict(op=op, passengerSession=grant, passengerMs=at)
+                        else:
+                            msg = dict(op=op, selector='P', selectorMs=at, speed=0, speedMs=at)
                         msg.update(extra)
                         client.sendall((json.dumps(msg) + '\n').encode())
                     def event():
@@ -104,7 +118,9 @@ class BrokerTest(unittest.TestCase):
                         self.assertEqual(event(), 'ready')
                         self.assertEqual(event(), 'recording_unconfirmed')
                     else:
-                        if case == 'recording':
+                        if case.startswith('passenger_'):
+                            send('start', grant='a' * 24)
+                        elif case == 'recording':
                             send('start', mode='recording', target='/CARDV/Movie/a.mp4')
                         else:
                             send('start')
@@ -120,6 +136,19 @@ class BrokerTest(unittest.TestCase):
                             self.assertEqual(event(), 'locked')
                         elif case == 'silence':
                             self.assertEqual(event(), 'locked')
+                        elif case == 'passenger_revoked':
+                            send('pause', grant='a' * 24)
+                            self.assertEqual(event(), 'paused')
+                            send('lease', grant='b' * 24)
+                            self.assertEqual(event(), 'locked')
+                        elif case == 'passenger_switch_to_park':
+                            send('lease')
+                            self.assertEqual(event(), 'locked')
+                        elif case == 'passenger_silence':
+                            self.assertEqual(event(), 'locked')
+                        elif case == 'park_switch_to_passenger':
+                            send('lease', grant='a' * 24)
+                            self.assertEqual(event(), 'locked')
                         else:
                             client.shutdown(socket.SHUT_RDWR)
             worker.join(3)
@@ -134,7 +163,8 @@ class BrokerTest(unittest.TestCase):
                 self.assertEqual(written[1:], ['pause', 'resume'])
 
     def test_session_lifecycle(self):
-        for case in ('refuse', 'finish', 'lock', 'silence', 'disconnect', 'recording', 'recording_unconfirmed', 'live_stale'):
+        for case in ('refuse', 'finish', 'lock', 'silence', 'disconnect', 'recording', 'recording_unconfirmed', 'live_stale',
+                     'passenger_revoked', 'passenger_switch_to_park', 'passenger_silence', 'park_switch_to_passenger'):
             with self.subTest(case=case):
                 self.exercise(case)
 

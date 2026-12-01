@@ -1,7 +1,7 @@
 # AGENTS.md — FITCAMX for BMW MGU
 
 ## Mission
-Build an independently installable MGU Store application for a rooted BMW iDrive 7 MGU that connects to a FITCAMX dashcam over Wi-Fi, displays live video while safely parked, browses SD-card recordings, plays clips and eventually exports them. Prefer adapting proven RideTube infrastructure over rebuilding multimedia support.
+Build an independently installable MGU Store application for a rooted BMW iDrive 7 MGU that connects to a FITCAMX dashcam over Wi-Fi, displays live video, browses SD-card recordings, plays clips and eventually exports them. Viewing defaults to Park. Prefer adapting proven RideTube infrastructure over rebuilding multimedia support.
 
 ## Owner's environment and evidence
 - Vehicle: 2020 BMW X3 xDrive30i (G01), iDrive 7, rooted MGU; MGU Store installed.
@@ -35,7 +35,7 @@ Start with RideTube's `native/ytdec`, daemon, application, release scripts and b
 - Do not require a phone, cloud backend or internet during normal camera use.
 
 ## Safety and operational boundaries (mandatory)
-- Video and clip browsing are parked-only. Reuse and audit upstream authoritative vehicle-state gating. Unknown, stale or unavailable state must deny viewing. Stop playback and hide the surface on departure from safe parked state, loss of visibility, shutdown or IPC failure. Do not bypass OEM restrictions or spoof vehicle state. Test fail-closed behavior.
+- Video and clip browsing require Park by default. Reuse and audit authoritative vehicle-state gating. Without passenger consent for the current app session, unknown, stale or unavailable state must deny viewing and departure from safe Park must stop playback. The owner approved a session-only **Passenger viewing** setting in Fit Viewer on the BMW. It can waive Fit Viewer's Park check for viewing only after explicit enablement each time the app opens. Stop passenger playback when its permission expires or is revoked. Always stop playback and hide the surface on loss of visibility, shutdown or IPC failure. Do not bypass OEM restrictions or spoof vehicle state. Test fail-closed behavior. Wi-Fi switching and parked diagnostics retain their Park requirement.
 - Never modify factory firmware, coding, vehicle bus messages, OEM camera services, reversing camera, parking assistance or safety systems. No flashing, persistence changes outside application packaging, or unattended vehicle deployment.
 - Keep recording intact by default. Some FITCAMX firmware may pause recording during preview; verify behavior on the owner's camera. If preview would interrupt recording, refuse by default; any future opt-in requires a clear warning, explicit parked-user consent and verified recording restoration. No formatting, deletion, firmware updates or undocumented write commands in initial releases.
 - Run services with least privilege; use existing approved platform integration only. No broad root helpers or arbitrary shell-command IPC. Treat camera data as untrusted: bound XML size, reject traversal, validate URLs/hosts, sanitize names, enforce disk quotas, and avoid XML external entities.

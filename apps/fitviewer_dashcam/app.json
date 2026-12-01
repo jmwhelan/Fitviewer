@@ -1,8 +1,8 @@
 {
   "id": "fitviewer_dashcam",
   "title": "Fit Viewer",
-  "description": "FITCAMX dashcam live preview and SD recordings for use while parked.",
-  "version": "0.3.1",
+  "description": "FITCAMX live preview and SD recordings with a session-only passenger setting.",
+  "version": "0.3.2",
   "vendor": "Fit Viewer",
   "license": "GPL-3.0-or-later",
   "loggingId": "OFVW",
@@ -22,6 +22,7 @@
       "items": [
         ["button", "OPEN_LIVE_PREVIEW", "Live preview"],
         ["button", "OPEN_RECORDINGS", "Recordings"],
+        ["button", "OPEN_PASSENGER_VIEWING", "Passenger viewing"],
         ["button", "OPEN_WIFI", "Wi-Fi"],
         ["button", "CHECK_CAMERA", "Check camera"],
         ["text", "CAMERA_STATUS", "Connect to the camera Wi-Fi, then check the camera."],
@@ -30,6 +31,17 @@
         ["button", "OPEN_VEHICLE_SIGNALS", "Vehicle signals"],
         ["button", "OPEN_LOCAL_SAMPLE", "Local test clip"],
         ["button", "OPEN_CAMERA_CHECKS", "Camera checks"]
+      ]
+    },
+    {
+      "name": "PASSENGER_VIEWING",
+      "kind": "menu",
+      "title": "Passenger viewing",
+      "items": [
+        ["text", "PASSENGER_STATUS", "Off"],
+        ["text", "PASSENGER_NOTICE", "Enable only for a passenger. Video may be visible outside Park."],
+        ["button", "PASSENGER_ENABLE", "Enable for this session"],
+        ["button", "PASSENGER_DISABLE", "Turn off"]
       ]
     },
     {

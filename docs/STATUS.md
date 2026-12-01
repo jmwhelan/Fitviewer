@@ -10,6 +10,7 @@ Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and inte
 | D — parked live preview | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.0 receives H.264 over RTSP/TCP and stops when its recording proof expires. Real preview and continuous recording are unverified. |
 | E — clips from the camera | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.0 browses and plays supported H.264 recordings while parked. Real list, codec, download and playback checks are deferred. |
 | In-app Wi-Fi | HOST AND SIMULATION PASS, BMW PENDING | 0.3.1 pairs the saved dashcam Wi-Fi and switches to it or back on explicit request while parked. Real handover and wireless projection coexistence remain unverified. |
+| In-app passenger viewing | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.2 adds a session-only setting on iDrive for live preview, recording browsing and playback. It starts Off each time Fit Viewer opens. |
 
 ## Reproduce the baseline
 
@@ -131,3 +132,12 @@ The owner's photo after the 0.2.1 update shows the test pattern with its embedde
   ```
 
 - `python3 tools/fitviewer_package.py` built `dist/fitviewer-usb-0.3.1.zip`. ZIP integrity, the pinned MGU Store USB reader, both artifact validators and both catalog hashes passed. The real BMW check is in the [vehicle test plan](vehicle-test-plan.md).
+
+## 0.3.2 in-app passenger viewing
+
+The BMW app grants permission only after **Enable for this session**. The app clears it on exit, relaunch, shutdown or **Turn off**. The playback helper checks and expires the permission independently. Default viewing, Wi-Fi switching and parked diagnostics still use the Park check. The viewer continues to respect iDrive and renderer visibility.
+
+- `npm test` passed on host Node 24. The same suite passed against the packaged scripts on Docker Node 8.16.2. Simulated tests cover explicit enablement, foreground visibility, reset at reopen, playback permission changes, and cancellation of recording-list requests.
+- `python3 tools/test_fitviewer_broker.py` and `python3 tools/test_fitviewer_wifi.py` passed. Simulated playback expires when renewals stop and closes if the permission changes. Passenger permission cannot satisfy the Wi-Fi helper's Park check.
+- `python3 tools/fitviewer_package.py` built `dist/fitviewer-usb-0.3.2.zip`. ZIP integrity, MGU Store USB discovery, catalog byte counts and SHA-256 hashes, and both artifact validators passed on the host.
+- BMW testing is deferred. The [vehicle test plan](vehicle-test-plan.md) groups the parked UI check with the remaining camera and connectivity checks.

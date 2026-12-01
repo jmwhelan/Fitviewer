@@ -16,9 +16,9 @@ function label(clip) {
     return emergency + date + file + size;
 }
 
-function startRecordings(ctx, camera, playback, observePark = watchPark) {
+function startRecordings(ctx, camera, playback, observePark = watchPark, passengerViewing) {
     const { ui } = ctx;
-    let park = null, timer = null, pending = null, allowed = false;
+    let park = null, timer = null, pending = null, allowed = false, grant = null;
     let visibleApp = true, closed = false, clips = [], page = 0;
     const text = (id, value) => ui.text(id, value, 0, 'Text', { literal: true });
     const status = (value) => text('RECORDINGS_STATUS', value);
@@ -44,9 +44,12 @@ function startRecordings(ctx, camera, playback, observePark = watchPark) {
             park = null;
             clearInterval(timer);
         }
-        const safe = !!(park && park.evidence());
-        if (allowed !== safe) {
+        const passengerEvidence = visible && passengerViewing && passengerViewing.evidence();
+        const next = passengerEvidence ? passengerEvidence.passengerSession : null;
+        const safe = !!(passengerEvidence || (park && park.evidence()));
+        if (allowed !== safe || grant !== next) {
             allowed = safe;
+            grant = next;
             if (pending) pending.cancel();
             pending = null;
             clips = [];
@@ -96,6 +99,8 @@ function startRecordings(ctx, camera, playback, observePark = watchPark) {
     ui.onVisible((name) => { if (name === SCREEN) sync(); });
     ui.onFocus((name) => { if (name === SCREEN) sync(); });
     if (ui.onTop) ui.onTop(sync);
+    if (passengerViewing) passengerViewing.onChange(sync);
+    ctx.app.on('entryPointExecute', () => { visibleApp = true; sync(); });
     ctx.app.on('changeVisibility', (event) => {
         if (event && typeof event.visible === 'boolean') visibleApp = event.visible;
         sync();

@@ -2,6 +2,16 @@
 
 Camera reachability and model display passed with 0.1.2. The owner's 0.1.4 photo confirmed that the alternate selector feed reports `P`. The 0.2.1 photo shows the BMW rendering the bundled local test clip.
 
+## Passenger viewing with Fit Viewer 0.3.2
+
+Copy the three matching files from `dist/fitviewer-usb-0.3.2/mgu-repo/fitviewer/` to the same folder on USB and replace the old catalog. While parked, update **Fit Viewer** in **MGU Store → USB**. If the playback helper shows as pending, check again after the head unit's next start.
+
+1. Open **Fit Viewer → Passenger viewing** and confirm it says **Off**. Choose **Enable for this session** and confirm it says **On for this session**.
+2. Go back to the Fit Viewer menu, select **Local test clip → Play**, and confirm the picture clears when you leave the player. Return to **Passenger viewing** and confirm the setting is still On. Choose **Turn off** and confirm it says Off.
+3. Enable it again, use iDrive Home, and reopen Fit Viewer. Confirm **Passenger viewing** says **Off**. This checks the reset while parked. The host tests exercise missing Park readings with the setting on and off.
+
+Version 0.3.2 includes the Wi-Fi and camera features from 0.3.1 and 0.3.0. The checks below can be done with the newer build on the same parked visit.
+
 ## In-app Wi-Fi with Fit Viewer 0.3.1
 
 Copy the three files in `dist/fitviewer-usb-0.3.1/mgu-repo/fitviewer/` to the same folder on USB, replacing its catalog. Update **Fit Viewer** in **MGU Store → USB** while parked. If the Store marks the tool pending, the new socket becomes available after the head unit's next start.

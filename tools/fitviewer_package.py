@@ -128,7 +128,7 @@ def package():
                          'javascript/connection-screen.js', 'javascript/vehicle-signals.js',
                          'javascript/local-sample.js', 'javascript/park-monitor.js',
                          'javascript/camera-checks.js', 'javascript/rtsp-description.js',
-                         'javascript/recordings.js', 'javascript/wifi-screen.js',
+                         'javascript/recordings.js', 'javascript/wifi-screen.js', 'javascript/passenger-viewing.js',
                          'node_modules/sax/lib/sax.js', 'node_modules/sax/LICENSE.md',
                          'rhmiData/uiDescriptions/ID7/application.xml', 'LICENSE', 'LICENSE.kit'):
             if 'package/' + required not in names:

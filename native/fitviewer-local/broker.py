@@ -3,6 +3,7 @@
 import grp
 import json
 import os
+import re
 import selectors
 import shutil
 import signal
@@ -76,6 +77,19 @@ def valid_evidence(msg, at):
                for k in ('selectorMs', 'speedMs'))
 
 
+def playback_authorization(msg, at):
+    if 'passengerSession' in msg or 'passengerMs' in msg:
+        grant = msg.get('passengerSession')
+        timestamp = msg.get('passengerMs')
+        if (isinstance(grant, str) and re.fullmatch(r'[0-9a-f]{24}', grant) and
+                type(timestamp) is int and 0 <= at - timestamp < HEARTBEAT_MS and
+                not {'selector', 'selectorMs', 'speed', 'speedMs'}.intersection(msg)):
+            return grant, timestamp + HEARTBEAT_MS
+    elif valid_evidence(msg, at):
+        return '', min(msg['selectorMs'], msg['speedMs']) + MAX_AGE_MS
+    return None
+
+
 def blank_frame(path):
     try:
         fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -114,7 +128,8 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
     ready = paused = False
     pending = {'client': b'', 'decoder': b''}
     started = mono_ms()
-    lease_until = selector_until = speed_until = started + 2000
+    lease_until = evidence_until = started + 2000
+    authority = None
     result = 'stopped'
 
     def start_decoder(directory, wait):
@@ -139,7 +154,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
             wait.register(conn, selectors.EVENT_READ, 'client')
             while True:
                 at = mono_ms()
-                deadline = min(lease_until, selector_until, speed_until, started + MAX_SESSION_MS)
+                deadline = min(lease_until, evidence_until, started + MAX_SESSION_MS)
                 if at >= deadline:
                     result = 'locked'
                     return
@@ -186,7 +201,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                         if not isinstance(msg, dict):
                             raise ValueError('invalid message')
                         now = mono_ms()
-                        if now >= min(lease_until, selector_until, speed_until, started + MAX_SESSION_MS):
+                        if now >= min(lease_until, evidence_until, started + MAX_SESSION_MS):
                             result = 'locked'
                             return
                         if source == 'decoder':
@@ -202,7 +217,8 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                         op = msg.get('op')
                         if op == 'stop':
                             return
-                        if not valid_evidence(msg, now):
+                        authorization = playback_authorization(msg, now)
+                        if not authorization or (authority is not None and authority != authorization[0]):
                             result = 'locked'
                             return
                         if op == 'start' and mode is None:
@@ -232,8 +248,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                         elif op != 'lease' or mode is None:
                             raise ValueError('invalid command')
                         lease_until = now + HEARTBEAT_MS
-                        selector_until = msg['selectorMs'] + MAX_AGE_MS
-                        speed_until = msg['speedMs'] + MAX_AGE_MS
+                        authority, evidence_until = authorization
     except (OSError, ValueError, RecursionError):
         result = 'decoder_failed'
     finally:
