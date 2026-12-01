@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage the ID7 app and Gate C playback tool in an offline MGU Store catalog."""
+"""Stage the ID7 app and playback tool in an offline MGU Store catalog."""
 
 import filecmp
 import hashlib
@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 APP_ID = 'fitviewer_dashcam'
 DIST = ROOT / 'dist'
 TOOL = ROOT / 'native/fitviewer-local'
+MEDIA = TOOL / 'build/fitviewer-media'
+FFMPEG_LICENSE = TOOL / 'build/ffmpeg-7.1.5/COPYING.LGPLv2.1'
 USB_REPO = Path('mgu-repo/fitviewer')
 
 
@@ -31,14 +33,17 @@ def package_tool(packer, decoder, folder):
     with tempfile.TemporaryDirectory(prefix='fitviewer-tool-') as directory:
         stage = Path(directory)
         for source in (TOOL / 'component.json', TOOL / 'broker.py', TOOL / 'fitviewer-local.socket',
-                       TOOL / 'fitviewer-local@.service', ROOT / 'LICENSE', ROOT / 'THIRD_PARTY_LICENSES', decoder):
+                       TOOL / 'fitviewer-local@.service', TOOL / 'media_job.py', ROOT / 'LICENSE',
+                       ROOT / 'THIRD_PARTY_LICENSES', decoder, MEDIA):
             shutil.copyfile(source, stage / source.name)
+        shutil.copyfile(FFMPEG_LICENSE, stage / 'FFmpeg-LICENSE')
         subprocess.run([sys.executable, str(ROOT / 'tools/fitviewer_local_sample.py'), str(stage / 'sample')], check=True)
         subprocess.run(['node', str(packer), 'artifact', str(stage), '--out', str(folder)], check=True)
     tool = json.loads((TOOL / 'component.json').read_text(encoding='utf-8'))
     source = folder / f"{tool['id']}@{tool['version']}.tgz"
     expected = {'component.json', 'files/broker.py', 'files/fitviewer-ytdec', 'files/sample/video.h264',
                 'files/sample/index.bin', 'files/LICENSE', 'files/THIRD_PARTY_LICENSES',
+                'files/media_job.py', 'files/fitviewer-media', 'files/FFmpeg-LICENSE',
                 'units/fitviewer-local.socket', 'units/fitviewer-local@.service'}
     with tarfile.open(source, 'r:gz') as archive:
         if {item.name for item in archive.getmembers() if item.isfile()} != expected:
@@ -52,7 +57,7 @@ def package_tool(packer, decoder, folder):
 
 def publish_usb(packer, decoder, app, source):
     version = app['version']
-    destination = DIST / f'fitviewer-gate-c-usb-{version}'
+    destination = DIST / f'fitviewer-usb-{version}'
     zip_path = DIST / f'{destination.name}.zip'
     with tempfile.TemporaryDirectory(prefix='fitviewer-usb-', dir=DIST) as directory:
         stage = Path(directory) / 'usb'
@@ -98,11 +103,14 @@ def publish_usb(packer, decoder, app, source):
 def package():
     decoder = ROOT / 'native/ytdec/build/target/fitviewer-ytdec'
     packer = ROOT.parent / 'mgu-store/deploy/hu'
-    if not decoder.is_file() or not packer.is_file():
-        raise ValueError('Run make -C native/ytdec fitviewer-target and check the pinned sibling mgu-store checkout')
-    header = decoder.read_bytes()[:20]
-    if header[:6] != b'\x7fELF\x02\x01' or header[18:20] != b'\x3e\x00':
-        raise ValueError('Expected x86-64 ELF decoder')
+    if not decoder.is_file() or not packer.is_file() or not MEDIA.is_file() or not FFMPEG_LICENSE.is_file():
+        raise ValueError('Build both native targets and check the pinned sibling mgu-store checkout')
+    for binary in (decoder, MEDIA):
+        header = binary.read_bytes()[:20]
+        if header[:6] != b'\x7fELF\x02\x01' or header[18:20] != b'\x3e\x00':
+            raise ValueError('Expected x86-64 ELF executable: ' + binary.name)
+    if b'/dev/shm/mgu-video-fitviewer-media\0' not in decoder.read_bytes():
+        raise ValueError('Rebuild the Fit Viewer decoder with the current frame path')
     app = json.loads((ROOT / 'apps' / APP_ID / 'app.json').read_text(encoding='utf-8'))
     subprocess.run([sys.executable, str(ROOT / 'kit/tools/build.py'), '--without-sdk', APP_ID], check=True)
     name = f"{APP_ID}@{app['version']}.tgz"
@@ -118,6 +126,7 @@ def package():
                          'javascript/connection-screen.js', 'javascript/vehicle-signals.js',
                          'javascript/local-sample.js', 'javascript/park-monitor.js',
                          'javascript/camera-checks.js', 'javascript/rtsp-description.js',
+                         'javascript/recordings.js',
                          'node_modules/sax/lib/sax.js', 'node_modules/sax/LICENSE.md',
                          'rhmiData/uiDescriptions/ID7/application.xml', 'LICENSE', 'LICENSE.kit'):
             if 'package/' + required not in names:

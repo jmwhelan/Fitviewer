@@ -7,8 +7,8 @@ Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and inte
 | A — source audit and decoder baseline | HOST PASS | Four pinned references, interface map, license inventory, host tests and Docker target check recorded below. |
 | B — camera HTTP from MGU app/service | IN PROGRESS | On-car install, app-context HTTP and camera model display passed with 0.1.2. Disconnect/reconnect behavior, coexistence and uninstall await [owner confirmation](gate-b.md). |
 | C — local clip and renderer | RENDERING DEVICE PASS | The owner's 0.2.1 photo shows the bundled clip rendering on the BMW. Controls, exit, cleanup and coexistence are still open. |
-| D — parked live preview | IN PROGRESS | 0.2.2 adds a parked check for the advertised stream format. Actual preview and recording continuity remain open. |
-| E — clips from the camera | IN PROGRESS | 0.2.2 can count valid SD recordings while parked. Device list compatibility, clip format and download/playback remain open. |
+| D — parked live preview | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.0 receives H.264 over RTSP/TCP and stops when its recording proof expires. Real preview and continuous recording are unverified. |
+| E — clips from the camera | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.0 browses and plays supported H.264 recordings while parked. Real list, codec, download and playback checks are deferred. |
 
 ## Reproduce the baseline
 
@@ -106,3 +106,11 @@ The owner's photo after the 0.2.1 update shows the test pattern with its embedde
 - `npm test` passed on Mac Node 24.19.0 and against the staged 0.2.2 app in Linux AMD64 Node 8.16.2. Fake-camera tests check accepted and rejected endpoints, H.264 and H.265 announcements, truncated/oversized metadata handling, cancellation, exact request methods and the screen's Park lockout. The existing Python broker tests also passed.
 - `python3 tools/fitviewer_package.py`, ZIP integrity checks, and the pinned Store USB reader verified `dist/fitviewer-gate-c-usb-0.2.2.zip`. Its playback helper is byte-identical to the 0.2.1 package.
 - The next on-car evidence is the exact **Live format** and **SD recordings** output. `DESCRIBE` can describe an idle server and cannot establish either media delivery or uninterrupted recording. FITCAMX support reports that Wi-Fi use can pause recording, so a future preview still needs a controlled continuity check on this camera. [FITCAMX recording support](https://support.fitcamx.com/hc/en-us/articles/25981104923931-Why-does-it-sometimes-miss-lose-parts-of-the-video)
+
+## 0.3.0 playback candidate
+
+- The recording browser paginates validated SD entries and drops the listing on Park or visibility loss. The authenticated playback helper changes permanently to the Fit Viewer UID and opens the GPU with the `video` group. The decoder uses a new Fit Viewer frame path so 0.2.x rollback can keep its permissions and files.
+- For recordings, the worker downloads a single selected MP4, MOV or MPEG-TS file from the camera without redirects. It checks available space and caps acquisition and the prepared video at 256 MiB each. The broker clears the frame and its temporary directory when the session ends. The stream reader supports silent H.264 up to 1920×1080 at 60 fps.
+- Live preview checks the advertised codec first and uses RTSP interleaved over TCP. It waits for active recording in the camera's `3014` status, rechecks during preview and tracks freshness independently in the broker. Missing, inactive or stale confirmation shuts down preview. It performs no camera recording-control commands. Sessions are limited by fresh Park and app heartbeats, available space and time.
+- `npm test`, `python3 tools/test_fitviewer_broker.py`, `make -C native/ytdec test` and the Docker native ABI checks cover the host logic and executable format. Synthetic H.264 MP4 and MPEG-TS each produced 72 valid records and matched decoded pixel hashes. An isolated simulated RTSP server verified the native TCP handshake and live index publication. The [vehicle test plan](vehicle-test-plan.md) records the deferred BMW checks.
+- The staged app passed in Node 8.16.2. `python3 tools/fitviewer_package.py` built the 0.3.0 USB ZIP and the pinned Store USB reader and artifact validator accepted both archives after extraction, including their catalog hashes. The owner deferred real-camera testing, so 0.3.0 is an installation candidate with host and simulation results.

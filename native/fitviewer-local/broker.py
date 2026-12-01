@@ -3,13 +3,15 @@
 import grp
 import json
 import os
-import pwd
 import selectors
+import shutil
 import signal
 import socket
 import stat
 import struct
 import subprocess
+import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -17,10 +19,10 @@ from pathlib import Path
 APP_ID = 'fitviewer_dashcam'
 APP_ROOT = '/var/opt/public/oap'
 MANAGER_UID = 12201
-FRAME_FILE = '/dev/shm/mgu-video-fitviewer'
+FRAME_FILE = '/dev/shm/mgu-video-fitviewer-media'
 MAX_AGE_MS = 2500
 HEARTBEAT_MS = 800
-MAX_SESSION_MS = 30000
+MAX_SESSION_MS = 610000
 SIZE = (640, 360)
 HEADER = struct.Struct('<16I')
 
@@ -60,11 +62,10 @@ def app_uid(root):
         os.close(fd)
 
 
-def drop_privileges():
-    user = pwd.getpwnam('nobody')
+def drop_privileges(uid):
     os.setgroups([grp.getgrnam('video').gr_gid])
-    os.setgid(user.pw_gid)
-    os.setuid(user.pw_uid)
+    os.setgid(uid)
+    os.setuid(uid)
     os.umask(0o077)
 
 
@@ -105,13 +106,25 @@ def blank_frame(path):
         os.close(fd)
 
 
-def serve(conn, decoder, sample, frame_file=FRAME_FILE):
+def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None):
     child = None
+    job = None
+    temporary = None
+    mode = None
     ready = paused = False
     pending = {'client': b'', 'decoder': b''}
     started = mono_ms()
     lease_until = selector_until = speed_until = started + 2000
     result = 'stopped'
+
+    def start_decoder(directory, wait):
+        nonlocal child
+        child = subprocess.Popen(
+            [decoder, '--dir', directory, '--rect', '640x360'],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, env={'PATH': '/usr/bin:/bin'},
+        )
+        os.set_blocking(child.stdin.fileno(), False)
+        wait.register(child.stdout, selectors.EVENT_READ, 'decoder')
 
     def send(event):
         conn.sendall((json.dumps({'event': event}) + '\n').encode('ascii'))
@@ -130,15 +143,41 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE):
                 if at >= deadline:
                     result = 'locked'
                     return
+                if job:
+                    status = job.poll()
+                    if status is not None:
+                        if status or mode == 'live':
+                            result = {3: 'unsupported', 4: 'recording_unconfirmed', 5: 'too_large'}.get(status, 'media_failed')
+                            return
+                        start_decoder(temporary.name, wait)
+                        job = None
+                    elif mode == 'live':
+                        directory = Path(temporary.name)
+                        try:
+                            with (directory / 'recording-confirmed').open('rb') as source:
+                                confirmed = int(source.read(24))
+                            if not 0 <= mono_ms() - confirmed <= 3500:
+                                result = 'recording_unconfirmed'
+                                return
+                            if child is None:
+                                # Count is published after a complete packet and index record.
+                                with (directory / 'index.bin').open('rb') as source:
+                                    source.seek(16)
+                                    if int.from_bytes(source.read(4), 'little') >= 12:
+                                        start_decoder(temporary.name, wait)
+                        except FileNotFoundError:
+                            if child is not None:
+                                result = 'recording_unconfirmed'
+                                return
                 for key, _ in wait.select(min(0.1, (deadline - at) / 1000)):
                     source = key.data
-                    raw = conn.recv(512) if source == 'client' else os.read(child.stdout.fileno(), 4096)
+                    raw = conn.recv(4096) if source == 'client' else os.read(child.stdout.fileno(), 4096)
                     if not raw:
                         if source == 'decoder':
                             result = 'decoder_failed'
                         return
                     pending[source] += raw
-                    limit = 512 if source == 'client' else 8192
+                    limit = 4096 if source == 'client' else 8192
                     if len(pending[source]) > limit:
                         raise ValueError('oversized message')
                     while b'\n' in pending[source]:
@@ -166,16 +205,23 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE):
                         if not valid_evidence(msg, now):
                             result = 'locked'
                             return
-                        if op == 'start' and child is None:
+                        if op == 'start' and mode is None:
+                            mode = msg.get('mode', 'sample')
                             blank_frame(frame_file)
-                            child = subprocess.Popen(
-                                [decoder, '--dir', sample, '--rect', '640x360'],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                env={'PATH': '/usr/bin:/bin'},
-                            )
-                            os.set_blocking(child.stdin.fileno(), False)
-                            wait.register(child.stdout, selectors.EVENT_READ, 'decoder')
-                        elif op == 'pause' and ready and not paused:
+                            if mode == 'sample':
+                                start_decoder(sample, wait)
+                            elif mode in ('recording', 'live') and worker and cache:
+                                target = msg.get('target')
+                                if not isinstance(target, str) or not target or len(target) > 2048 or '\0' in target:
+                                    raise ValueError('invalid media')
+                                temporary = tempfile.TemporaryDirectory(prefix='fitviewer-media-', dir=cache)
+                                job = subprocess.Popen(
+                                    [sys.executable, '-I', worker, mode, target, temporary.name],
+                                    stdin=subprocess.DEVNULL, start_new_session=True, env={'PATH': '/usr/bin:/bin'},
+                                )
+                            else:
+                                raise ValueError('invalid mode')
+                        elif op == 'pause' and mode != 'live' and ready and not paused:
                             command(b'pause\n')
                             paused = True
                             send('paused')
@@ -183,7 +229,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE):
                             command(b'resume\n')
                             paused = False
                             send('resumed')
-                        elif op != 'lease' or child is None:
+                        elif op != 'lease' or mode is None:
                             raise ValueError('invalid command')
                         lease_until = now + HEARTBEAT_MS
                         selector_until = msg['selectorMs'] + MAX_AGE_MS
@@ -200,6 +246,22 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE):
                 child.stdout.close()
                 blank_frame(frame_file)
         finally:
+            if job is not None:
+                try:
+                    os.killpg(job.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    job.wait(timeout=0.4)
+                except subprocess.TimeoutExpired:
+                    pass
+                try:
+                    os.killpg(job.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                job.wait(timeout=1)
+            if temporary:
+                temporary.cleanup()
             try:
                 send(result)
             except OSError:
@@ -214,7 +276,7 @@ def main():
             _, uid, _ = struct.unpack('3i', conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
             if uid != app_uid(APP_ROOT):
                 return
-            drop_privileges()
+            drop_privileges(uid)
         except (OSError, KeyError, ValueError):
             print('Fit Viewer playback: app authorization or GPU group unavailable', flush=True)
             return
@@ -223,7 +285,15 @@ def main():
 
         signal.signal(signal.SIGTERM, stop_session)
         here = Path(__file__).resolve().parent
-        serve(conn, str(here / 'fitviewer-ytdec'), str(here / 'sample'))
+        cache = Path(APP_ROOT) / f'oap_{uid}' / 'data'
+        if cache.is_dir() and cache.stat().st_uid == uid:
+            for stale in cache.glob('fitviewer-media-*'):
+                if not stale.is_symlink() and stale.is_dir() and stale.stat().st_uid == uid:
+                    shutil.rmtree(stale)
+        else:
+            cache = None
+        serve(conn, str(here / 'fitviewer-ytdec'), str(here / 'sample'),
+              worker=str(here / 'media_job.py'), cache=cache)
 
 
 if __name__ == '__main__':

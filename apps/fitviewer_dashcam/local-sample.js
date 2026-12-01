@@ -5,33 +5,42 @@ const { watchPark } = require('./park-monitor');
 
 const SCREEN = 'LOCAL_SAMPLE';
 const SOCKET = '/run/fitviewer-local.sock';
-const VIDEO_PATH = '/dev/shm/mgu-video-fitviewer';
+const VIDEO_PATH = '/dev/shm/mgu-video-fitviewer-media';
 const VIDEO_ID = 1;
 const LOCKED = 'Waiting for fresh Park and zero-speed readings.';
 const NO_RENDERER = 'The local test requires the MGU Store renderer.';
 const TERMINAL = {
-    ended: 'Sample finished. Press Play sample to replay.',
+    ended: 'Sample finished. Select Play to replay.',
     locked: LOCKED,
     stopped: 'Stopped.',
     decoder_failed: 'The local decoder stopped with an error.',
+    unsupported: 'This video format is unsupported. Try an H.264 recording up to 1080p.',
+    recording_unconfirmed: 'Preview stopped because recording could not be confirmed.',
+    too_large: 'This recording exceeds the cache limit or available space.',
+    media_failed: 'The camera video could not be read. Check the camera Wi-Fi.',
 };
 
-function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), observePark = watchPark) {
+function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), observePark = watchPark, camera) {
     const { ui } = ctx;
     let park = null;
     let session = null;
     let closed = false;
     let appForeground = true;
     let status = '';
+    let selection = { mode: 'sample' };
+    let lookup = null;
 
     function visible() {
-        return !closed && appForeground && ui.isVisible(SCREEN) && ui.hasFocus(SCREEN);
+        return !closed && appForeground && ui.isVisible(SCREEN) && ui.hasFocus(SCREEN) &&
+            (!ui.topScreen || ui.topScreen() === SCREEN);
     }
     function renderer() {
         const gpu = ctx.display && ctx.display.gpu;
         return gpu && gpu.native && gpu.ready && gpu.onScreen === true && gpu.info && gpu.info.video ? gpu : null;
     }
     function stop(message) {
+        if (lookup) lookup.cancel();
+        lookup = null;
         const previous = session;
         session = null;
         if (previous) {
@@ -43,7 +52,10 @@ function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), obs
     }
     function sync() {
         if (!visible()) {
-            if (park) park.stop();
+            if (park) {
+                park.stop();
+                selection = { mode: 'sample' };
+            }
             park = null;
             stop('');
             return null;
@@ -51,11 +63,11 @@ function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), obs
         if (!park) park = observePark(ctx.signals, sync);
         const evidence = park.evidence();
         const gpu = renderer();
-        if (session && (!evidence || session.gpu !== gpu)) stop(!evidence ? LOCKED : NO_RENDERER);
+        if ((session || lookup) && (!evidence || !gpu || (session && session.gpu !== gpu))) stop(!evidence ? LOCKED : NO_RENDERER);
         return evidence;
     }
-    function write(current, op, evidence) {
-        if (!current.socket.write(JSON.stringify(Object.assign({ op }, evidence)) + '\n')) {
+    function write(current, op, evidence, extra) {
+        if (!current.socket.write(JSON.stringify(Object.assign({ op }, evidence, extra)) + '\n')) {
             stop('Playback service connection stalled.');
         }
     }
@@ -66,11 +78,18 @@ function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), obs
     }, 200);
     timer.unref();
 
-    ui.onClick('OPEN_LOCAL_SAMPLE', () => ui.open(SCREEN));
+    function open(mode, target) {
+        stop('');
+        selection = { mode, target };
+        if (ui.visible) ui.visible('SAMPLE_PAUSE', mode !== 'live');
+        ui.open(SCREEN);
+    }
+    ui.onClick('OPEN_LOCAL_SAMPLE', () => open('sample'));
+    ui.onClick('OPEN_LIVE_PREVIEW', () => open('live'));
     ui.onClick('SAMPLE_STOP', () => stop('Stopped.'));
     ui.onClick('SAMPLE_PAUSE', () => {
         const evidence = sync();
-        if (session && session.ready && !session.pending) {
+        if (selection.mode !== 'live' && session && session.ready && !session.pending) {
             session.pending = true;
             write(session, session.paused ? 'resume' : 'pause', evidence);
         }
@@ -78,18 +97,39 @@ function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), obs
     ui.onClick('SAMPLE_PLAY', () => {
         const evidence = sync();
         const gpu = renderer();
-        if (!visible() || session || !evidence || !gpu) return;
+        if (!visible() || session || lookup || !evidence || !gpu) return;
+        if (selection.mode !== 'live') return start(gpu, selection);
+        const request = lookup = camera.streamDetails();
+        status = 'Checking the live video format…';
+        request.result.then(({ endpoint, format }) => {
+            sync();
+            if (lookup !== request) return;
+            lookup = null;
+            if (format !== 'H.264') {
+                status = 'Live preview needs an H.264 camera stream.';
+                return;
+            }
+            start(gpu, { mode: 'live', target: endpoint.uri });
+        }, () => {
+            if (lookup !== request) return;
+            lookup = null;
+            status = 'Live stream information unavailable.';
+        });
+    });
+    function start(gpu, playback) {
+        const isSample = playback.mode === 'sample';
         const socket = connect();
         const current = session = { socket, gpu, buf: '', connected: false, ready: false, paused: false, pending: false };
-        status = 'Starting the local decoder…';
+        status = isSample ? 'Starting the local decoder…' :
+            playback.mode === 'live' ? 'Confirming recording and opening the stream…' : 'Downloading and preparing the recording…';
         current.connectTimer = setTimeout(() => {
             if (session === current && !current.ready) stop('The local decoder did not start.');
-        }, 4000);
+        }, isSample ? 4000 : playback.mode === 'live' ? 20000 : 110000);
         socket.on('connect', () => {
             const initial = sync();
             if (session !== current) return;
             current.connected = true;
-            write(current, 'start', initial);
+            write(current, 'start', initial, playback);
         });
         socket.on('data', (chunk) => {
             sync();
@@ -105,21 +145,23 @@ function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), obs
                 if (event === 'ready' && !current.ready) {
                     clearTimeout(current.connectTimer);
                     current.ready = true;
-                    status = 'Playing local test clip.';
+                    status = isSample ? 'Playing local test clip.' : playback.mode === 'live' ? 'Live preview.' : 'Playing recording.';
                 } else if (current.ready && current.pending && (event === 'paused' || event === 'resumed')) {
                     current.pending = false;
                     current.paused = event === 'paused';
-                    status = current.paused ? 'Paused.' : 'Playing local test clip.';
-                } else if (Object.prototype.hasOwnProperty.call(TERMINAL, event)) stop(TERMINAL[event]);
+                    status = current.paused ? 'Paused.' : isSample ? 'Playing local test clip.' : 'Playing recording.';
+                } else if (event === 'ended' && !isSample) stop('Recording finished.');
+                else if (Object.prototype.hasOwnProperty.call(TERMINAL, event)) stop(TERMINAL[event]);
                 else stop('Invalid playback service reply.');
             }
         });
         const lost = () => { if (session === current) stop('Local playback service disconnected.'); };
         socket.on('error', lost);
         socket.on('close', lost);
-    });
+    }
     ui.onVisible((name) => { if (name === SCREEN) sync(); });
     ui.onFocus((name) => { if (name === SCREEN) sync(); });
+    if (ui.onTop) ui.onTop(sync);
     ctx.app.on('changeVisibility', (event) => {
         if (event && typeof event.visible === 'boolean') appForeground = event.visible;
         sync();
@@ -134,10 +176,12 @@ function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), obs
             gpu.video(VIDEO_ID, VIDEO_PATH);
             cv.video(VIDEO_ID, 480, 42, 640, 360, 0);
         }
-        const message = !evidence ? LOCKED : !gpu ? NO_RENDERER : status || 'Press Play sample.';
+        const message = !evidence ? LOCKED : !gpu ? NO_RENDERER : status ||
+            (selection.mode === 'sample' ? 'Select Play to start the test clip.' : selection.mode === 'live' ? 'Select Play to start live preview.' : 'Select Play to open the recording.');
         cv.text(message, 100, 426, 26, '#ffffff');
         return ui.image('LOCAL_SAMPLE_GFX', cv);
     });
+    return { open };
 }
 
 module.exports = { startLocalSample };

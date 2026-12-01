@@ -1,6 +1,7 @@
 """Exercise the local playback broker against a simulated decoder and socket."""
 
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('broker', ROOT / 'native/fitviewer-local/broker.py')
 broker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(broker)
+media_spec = importlib.util.spec_from_file_location('media_job', ROOT / 'native/fitviewer-local/media_job.py')
+media_job = importlib.util.module_from_spec(media_spec)
+media_spec.loader.exec_module(media_job)
 
 
 class BrokerTest(unittest.TestCase):
@@ -46,6 +50,20 @@ class BrokerTest(unittest.TestCase):
             decoder = root / 'fake-decoder'
             frame = root / 'frame'
             commands = root / 'commands'
+            fake_job = root / 'fake_job.py'
+            fake_job.write_text('import sys, time\n'
+                                'from pathlib import Path\n'
+                                'if sys.argv[1] == "live":\n'
+                                '    if not sys.argv[2].endswith("/stale"): sys.exit(4)\n'
+                                '    proof = Path(sys.argv[3], "recording-confirmed")\n'
+                                '    proof.write_text(str(time.monotonic_ns() // 1000000))\n'
+                                '    Path(sys.argv[3], "index.bin").write_bytes(bytes(16) + bytes([12, 0, 0, 0]))\n'
+                                '    time.sleep(0.3)\n'
+                                '    fresh = proof.with_suffix(".part")\n'
+                                '    fresh.write_text(str(time.monotonic_ns() // 1000000 - 5000))\n'
+                                '    fresh.replace(proof)\n'
+                                '    time.sleep(10)\n'
+                                'Path(sys.argv[3], "video.h264").write_bytes(b"prepare")\n')
             decoder.write_text(f'#!{sys.executable}\n'
                                'import json, sys\n'
                                f'with open({str(commands)!r}, "w", buffering=1) as log:\n'
@@ -60,7 +78,7 @@ class BrokerTest(unittest.TestCase):
             def server():
                 try:
                     with service:
-                        broker.serve(service, str(decoder), d, str(frame))
+                        broker.serve(service, str(decoder), d, str(frame), str(fake_job), root)
                 except Exception as exc:
                     errors.append(exc)
             worker = threading.Thread(target=server, daemon=True)
@@ -78,8 +96,18 @@ class BrokerTest(unittest.TestCase):
                     if case == 'refuse':
                         send('start', selector='N')
                         self.assertEqual(event(), 'locked')
+                    elif case == 'recording_unconfirmed':
+                        send('start', mode='live', target='rtsp://192.168.1.254/xxx.mov')
+                        self.assertEqual(event(), 'recording_unconfirmed')
+                    elif case == 'live_stale':
+                        send('start', mode='live', target='rtsp://192.168.1.254/stale')
+                        self.assertEqual(event(), 'ready')
+                        self.assertEqual(event(), 'recording_unconfirmed')
                     else:
-                        send('start')
+                        if case == 'recording':
+                            send('start', mode='recording', target='/CARDV/Movie/a.mp4')
+                        else:
+                            send('start')
                         self.assertEqual(event(), 'ready')
                         if case == 'finish':
                             send('pause')
@@ -97,6 +125,7 @@ class BrokerTest(unittest.TestCase):
             worker.join(3)
             self.assertFalse(worker.is_alive())
             self.assertEqual(errors, [])
+            self.assertEqual(list(root.glob('fitviewer-media-*')), [])
             if case == 'refuse':
                 self.assertFalse(commands.exists())
             elif case == 'finish':
@@ -105,9 +134,49 @@ class BrokerTest(unittest.TestCase):
                 self.assertEqual(written[1:], ['pause', 'resume'])
 
     def test_session_lifecycle(self):
-        for case in ('refuse', 'finish', 'lock', 'silence', 'disconnect'):
+        for case in ('refuse', 'finish', 'lock', 'silence', 'disconnect', 'recording', 'recording_unconfirmed', 'live_stale'):
             with self.subTest(case=case):
                 self.exercise(case)
+
+    def test_camera_download_and_recording_status(self):
+        def response(data, status=200, headers=None, request_path=None):
+            class Response(io.BytesIO):
+                def getheader(self, name, default=None):
+                    return (headers or {}).get(name, default)
+            class Connection:
+                def __init__(conn, host, timeout):
+                    self.assertEqual(host, media_job.HOST)
+                def request(conn, method, path, **kwargs):
+                    self.assertEqual(method, 'GET')
+                    if request_path is not None:
+                        self.assertEqual(path, request_path)
+                def getresponse(conn):
+                    result = Response(data)
+                    result.status = status
+                    return result
+                def close(conn):
+                    pass
+            return Connection
+        path = '/CARDV/Movie/test%20clip.mp4'
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / 'clip'
+            media_job.download(path, output, response(b'clip', headers={'Content-Length': '4'}, request_path=path))
+            self.assertEqual(output.read_bytes(), b'clip')
+            with self.assertRaises(ValueError):
+                media_job.download(path, output, response(b'', status=302))
+        for path in ('/CARDV/Movie/%2E%2E/a.mp4', '/CARDV/Movie/a%2fb.mp4', 'http://elsewhere/a.mp4',
+                     '/CARDV/Movie/a.mp4?play=1', '/CARDV/Movie/a.tmp'):
+            self.assertFalse(media_job.safe_recording(path))
+        self.assertTrue(media_job.safe_live('rtsp://192.168.1.254:554/xxx.mov'))
+        self.assertFalse(media_job.safe_live('rtsp://192.168.1.250/xxx.mov'))
+        result = response(b'<Function><Cmd>2016</Cmd><Status>1</Status></Function>',
+                          request_path='/?custom=1&cmd=3014')
+        self.assertTrue(media_job.recording_active(result))
+        for xml in (b'<Function><Cmd>2016</Cmd><Status>0</Status></Function>',
+                    b'<Function><Cmd>2016</Cmd><Status>1</Status><Cmd>2016</Cmd></Function>',
+                    b'<Function><Cmd>3014</Cmd><Status>0</Status></Function>',
+                    b'<!DOCTYPE Function><Function><Cmd>2016</Cmd><Status>1</Status></Function>'):
+            self.assertFalse(media_job.recording_active(response(xml)))
 
 
 if __name__ == '__main__':

@@ -1,0 +1,106 @@
+"""Exercise the native RTSP receiver against a synthetic camera inside Docker."""
+
+import base64
+import fcntl
+import pathlib
+import re
+import socket
+import struct
+import subprocess
+import tempfile
+import threading
+import time
+
+HOST = '192.168.1.254'
+SIOCSIFADDR = 0x8916
+WITH_LOADER = ['/lib64/ld-linux-x86-64.so.2', '/work/fitviewer-media']
+with socket.socket() as device:
+    address = struct.pack('16sH2x4s8x', b'lo:0', socket.AF_INET, socket.inet_aton(HOST))
+    fcntl.ioctl(device, SIOCSIFADDR, address)
+
+def nals(path):
+    return [nal for nal in re.split(rb'\x00\x00\x00?\x01', pathlib.Path(path).read_bytes()) if nal]
+
+sets = nals('/work/media-tests/mp4/video.h264')
+sps = next(nal for nal in sets if nal[0] & 31 == 7)
+pps = next(nal for nal in sets if nal[0] & 31 == 8)
+groups = []
+for nal in nals('/work/media-tests/live.h264'):
+    if nal[0] & 31 == 9:
+        groups.append([])
+    groups[-1].append(nal)
+assert len(groups) == 72
+listener = socket.socket()
+listener.bind((HOST, 0))
+listener.listen(1)
+url = 'rtsp://{}:{}/preview'.format(HOST, listener.getsockname()[1])
+sdp = ('v=0\r\no=- 1 1 IN IP4 {}\r\ns=Fit Viewer Test\r\nt=0 0\r\na=control:*\r\n'
+       'm=video 0 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\na=fmtp:96 packetization-mode=1;sprop-parameter-sets={},{}\r\n'
+       'a=control:trackID=0\r\n').format(HOST, base64.b64encode(sps).decode(), base64.b64encode(pps).decode()).encode()
+seen, errors = [], []
+
+def server():
+    try:
+        with listener.accept()[0] as conn:
+            conn.settimeout(15)
+            commands = conn.makefile('rb')
+            while True:
+                req = commands.readline()
+                if not req:
+                    return
+                verb = req.split()[0].decode()
+                seen.append(verb)
+                headers = {}
+                while True:
+                    line = commands.readline()
+                    if line == b'\r\n':
+                        break
+                    if not line:
+                        return
+                    key, value = line.split(b':', 1)
+                    headers[key.lower()] = value.strip()
+                extra, body = '', b''
+                if verb == 'OPTIONS':
+                    extra = 'Public: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN\r\n'
+                elif verb == 'DESCRIBE':
+                    extra = 'Content-Type: application/sdp\r\nContent-Base: {}/\r\nContent-Length: {}\r\n'.format(url, len(sdp))
+                    body = sdp
+                elif verb == 'SETUP':
+                    assert b'RTP/AVP/TCP' in headers[b'transport']
+                    extra = 'Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\nSession: 12345\r\n'
+                elif verb == 'PLAY':
+                    extra = 'Session: 12345\r\nRTP-Info: url={}/trackID=0;seq=1;rtptime=0\r\n'.format(url)
+                conn.sendall(b'RTSP/1.0 200 OK\r\nCSeq: ' + headers[b'cseq'] + b'\r\n' + extra.encode() + b'\r\n' + body)
+                if verb == 'PLAY':
+                    seq = 1
+                    for i, group in enumerate(groups):
+                        for j, nal in enumerate(group):
+                            packet = struct.pack('!BBHII', 0x80, 0x80 | 96 if j == len(group)-1 else 96, seq, i*3750, 0x12345678) + nal
+                            conn.sendall(b'$\x00' + struct.pack('!H', len(packet)) + packet)
+                            seq += 1
+    except (BrokenPipeError, ConnectionResetError):
+        pass
+    except Exception as error:
+        errors.append(error)
+
+thread = threading.Thread(target=server, daemon=True)
+thread.start()
+with tempfile.TemporaryDirectory() as target:
+    process = subprocess.Popen(WITH_LOADER + ['live', url, target])
+    try:
+        index = pathlib.Path(target, 'index.bin')
+        frames = 0
+        due = time.monotonic() + 15
+        while frames < 12 and process.poll() is None and time.monotonic() < due:
+            if index.exists():
+                frames = int.from_bytes(index.read_bytes()[16:20], 'little')
+            time.sleep(0.04)
+        assert frames >= 12, (frames, process.poll(), seen, errors)
+        assert pathlib.Path(target, 'video.h264.part').stat().st_size > 0
+        assert seen[:4] == ['OPTIONS', 'DESCRIBE', 'SETUP', 'PLAY'], seen
+        print('RTSP over TCP produced {} indexed frames from the simulated camera'.format(frames))
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=3)
+listener.close()

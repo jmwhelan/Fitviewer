@@ -2,7 +2,18 @@
 
 Camera reachability and model display passed with 0.1.2. The owner's 0.1.4 photo confirmed that the alternate selector feed reports `P`. The 0.2.1 photo shows the BMW rendering the bundled local test clip.
 
-## Next parked session with Fit Viewer 0.2.2
+## Next parked session with Fit Viewer 0.3.0
+
+Copy all three files from `dist/fitviewer-usb-0.3.0/mgu-repo/fitviewer/` to `mgu-repo/fitviewer/` on the USB stick and replace the catalog. The same files are in `dist/fitviewer-usb-0.3.0.zip`. With the car parked, update Fit Viewer in **MGU Store → USB**. The app and its playback helper are both version 0.3.0.
+
+1. Connect through MGU Store to the FITCAMX Wi-Fi. On **Camera checks**, run the metadata and SD count check if the camera format is unknown.
+2. Open **Recordings → Refresh**, pick a clip, then select **Play**. The candidate plays silent H.264 video up to 1080p from MP4, MOV or MPEG-TS files. It reads one selected recording at a time with a 256 MiB download limit. Confirm Pause, Resume, Stop and exit with Back or Home. An unsupported or oversized clip should leave the screen clear.
+3. Open **Live preview → Play** while parked. The candidate requires an advertised H.264 stream and a fresh recording-active reply from the camera. It closes preview if that reply becomes inactive or unavailable. Verify that the camera kept writing usable SD footage across the preview, including clip boundaries. A status reply alone does not establish continuous footage.
+4. Run the disconnect/reconnect check and confirm normal iDrive and RideTube after restoring the usual Wi-Fi. Verify update, rollback and uninstall in a separate planned session if needed.
+
+The media work is verified with synthetic inputs. Tests on the real camera and BMW are deferred. Some FITCAMX setups pause recording while connected to Wi-Fi. Verify normal recording after the session. [FITCAMX recording support](https://support.fitcamx.com/hc/en-us/articles/25981104923931-Why-does-it-sometimes-miss-lose-parts-of-the-video)
+
+## Earlier 0.2.2 camera checks
 
 Open `dist/fitviewer-gate-c-usb-0.2.2.zip` on the Mac. Copy its `catalog.json`, `fitviewer_dashcam@0.2.2.tgz` and `fitviewer-local@0.2.1.tgz` together into `mgu-repo/fitviewer/` on the USB stick. Replace the old `catalog.json` and eject the USB stick in Finder. With the car securely in Park, open **MGU Store → USB** and update Fit Viewer to **0.2.2**. The 0.2.1 playback helper can remain installed.
 
@@ -22,6 +33,7 @@ python3 tools/fitviewer_local_sample.py "$sample_dir/clip"
 make -C native/ytdec test
 native/ytdec/build/host/player_test "$sample_dir/clip"
 make -C native/ytdec fitviewer-target target
+make -C native/fitviewer-local target
 file native/ytdec/build/target/fitviewer-ytdec
 strings native/ytdec/build/target/fitviewer-ytdec | rg -x '/dev/shm/mgu-video-.*' | sort -u
 strings native/ytdec/build/target/ytdec | rg -x '/dev/shm/mgu-video-.*' | sort -u
@@ -33,7 +45,26 @@ docker run --rm --platform linux/amd64 --network none -v "$PWD:/w:ro" -w /w \
   node tools/test_fitviewer.js dist/fitviewer_dashcam/source/javascript
 ```
 
-The generated three-second test pattern produces 72 AVC frames. The helper uses RideTube's existing fragmented MP4 demuxer to create `video.h264` and `index.bin` and compares decoded pixels with FFmpeg. The C++ host test feeds that clip through RideTube's index reader, player and MGVF writer with a fake decoder. Its checks cover the held first frame, clock start, pause, resume, replay and EOF. The Docker target verifies the binary's x86-64 Linux ABI and checked imports. The two `strings` commands should show `/dev/shm/mgu-video-fitviewer` and `/dev/shm/mgu-video-ridetube`, respectively.
+To reproduce the live transport simulation with Docker, create synthetic media in the ignored native build folder:
+
+```sh
+test_media=native/fitviewer-local/build/media-tests
+mkdir -p "$test_media/mp4"
+ffmpeg -f lavfi -i testsrc2=size=160x96:rate=24 -t 3 -an -c:v libx264 -threads 1 \
+  -g 24 -bf 2 -pix_fmt yuv420p "$test_media/recording.mp4"
+ffmpeg -i "$test_media/recording.mp4" -c copy -bsf:v h264_metadata=aud=insert -f h264 "$test_media/live.h264"
+image="ytdec-build:$(cksum < native/ytdec/docker/Dockerfile | cut -d' ' -f1)"
+docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
+  -v "$PWD/native/fitviewer-local/build:/work" "$image" \
+  /lib64/ld-linux-x86-64.so.2 /work/fitviewer-media recording /work/media-tests/recording.mp4 /work/media-tests/mp4
+docker run --rm --platform linux/amd64 --network none --cap-add NET_ADMIN \
+  -v "$PWD/native/fitviewer-local/build:/work:ro" -v "$PWD/tools:/tests:ro" "$image" \
+  python3 /tests/test_fitviewer_rtsp.py
+```
+
+The fixture assigns the camera IP inside the isolated container. The test expects the production receiver to request TCP media and publish at least 12 indexed frames. Use a clean test fixture folder when rerunning preparation because the native media tool refuses to overwrite an existing output.
+
+The generated three-second test pattern produces 72 AVC frames. The helper uses RideTube's existing fragmented MP4 demuxer to create `video.h264` and `index.bin` and compares decoded pixels with FFmpeg. The C++ host test feeds that clip through RideTube's index reader, player and MGVF writer with a fake decoder. Its checks cover the held first frame, clock start, pause, resume, replay and EOF. The Docker targets verify the x86-64 Linux ABI and decoder imports. The two `strings` commands should show `/dev/shm/mgu-video-fitviewer-media` and `/dev/shm/mgu-video-ridetube`, respectively.
 
 The packager expects the pinned sibling `mgu-store` checkout in [upstream.md](upstream.md) and the project dependencies installed with `npm ci --ignore-scripts --no-fund`. It publishes a versioned USB folder and a ZIP with the catalog and both archives. Fit Viewer uses the native renderer and the separate local playback helper. Vehicle-side hardware decoding, screen attachment and sustained playback eligibility still need the parked test above.
 
@@ -52,8 +83,8 @@ The BMW reported the alternate selector as `P` (0 seconds since receipt) and zer
 | When | Gate | Vehicle evidence to collect |
 | --- | --- | --- |
 | Next parked session, using the installed build or a later approved candidate | B | Use the Store to leave the camera Wi-Fi, press **Check camera**, and confirm that unreachable or timeout replaces the model within about five seconds. Reconnect and confirm the model returns. Check normal iDrive and RideTube in the same session. |
-| Same parked session with 0.2.2 | C | Confirm the sample controls and screen exit. Inspect both readings on the diagnostic page if the app stays locked while parked. |
-| Same parked session with 0.2.2, then a later preview and playback build | D and E | First report the advertised stream format and SD count. Later confirm live stability, recovery after camera Wi-Fi loss and continuous recording. Verify real SD listing and supported clip playback, cancellation and cache cleanup. |
+| Parked with 0.3.0 | C | Confirm the sample controls and screen exit. Inspect both readings on the diagnostic page if the app stays locked while parked. |
+| Parked with 0.3.0 | D and E | Confirm recording continuity in preview and verify real SD listing, supported clip playback, cancellation and cache cleanup. |
 | During the last planned test session where practical | Release | Verify update, rollback and uninstall alongside RideTube. Confirm removing Fit Viewer clears only its files. Capture Store and relevant component versions along with the results. |
 
-Require evidence of continuous recording on this camera before enabling live preview. Any vehicle installation remains an explicit owner action.
+The candidate requires the camera to report active recording before and during live preview. Confirm continuous SD footage on the real camera before relying on preview. Any vehicle installation remains an explicit owner action.

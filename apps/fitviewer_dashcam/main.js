@@ -6,11 +6,13 @@ const { start } = require('./connection-screen');
 const { startVehicleSignals } = require('./vehicle-signals');
 const { startLocalSample } = require('./local-sample');
 const { startCameraChecks } = require('./camera-checks');
+const { startRecordings } = require('./recordings');
 
 mgu.run({ start(ctx) {
     const camera = createCamera(ctx.spec.config);
     start(ctx, camera);
     startVehicleSignals(ctx);
-    startLocalSample(ctx);
+    const playback = startLocalSample(ctx, undefined, undefined, camera);
+    startRecordings(ctx, camera, playback);
     startCameraChecks(ctx, camera);
 } });

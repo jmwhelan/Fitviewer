@@ -1,0 +1,186 @@
+#define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#include <libavcodec/bsf.h>
+#include <libavformat/avformat.h>
+#include <libavutil/intreadwrite.h>
+#include <libavutil/time.h>
+
+#define MAX_BYTES (256 * 1024 * 1024)
+#define MAX_FRAME (4 * 1024 * 1024)
+#define MAX_FRAMES 36000
+#define MAX_PTS 610000
+
+/* The linked RTSP client can follow server redirects and track URLs. Enforce
+ * the camera address at the actual connect, including those requests. */
+static int network_allowed;
+static volatile sig_atomic_t stopping;
+
+static void stop(int signo)
+{
+    (void)signo;
+    stopping = 1;
+}
+
+int connect(int fd, const struct sockaddr *addr, socklen_t len)
+{
+    if (!network_allowed || len < sizeof(struct sockaddr_in) ||
+        addr->sa_family != AF_INET ||
+        ((const struct sockaddr_in *)addr)->sin_addr.s_addr != htonl(0xc0a801fe)) {
+        errno = EACCES;
+        return -1;
+    }
+    return syscall(SYS_connect, fd, addr, len);
+}
+
+struct output {
+    int video, index;
+    uint32_t count;
+    uint64_t offset;
+    int64_t base;
+    int have_base;
+    AVRational time_base;
+    AVRational frame_rate;
+};
+
+static int write_all(int fd, const uint8_t *data, size_t length)
+{
+    while (length) {
+        ssize_t n = write(fd, data, length);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return -1;
+        data += n;
+        length -= n;
+    }
+    return 0;
+}
+
+static int append(struct output *out, const AVPacket *packet)
+{
+    int key = !!(packet->flags & AV_PKT_FLAG_KEY);
+    if (!out->count && !key) return 0;
+    int64_t stamp = packet->pts == AV_NOPTS_VALUE ? packet->dts : packet->pts;
+    int64_t elapsed = av_rescale_q(out->count, av_inv_q(out->frame_rate), (AVRational){1, 1000});
+    if (stamp != AV_NOPTS_VALUE) {
+        int64_t at = av_rescale_q(stamp, out->time_base, (AVRational){1, 1000});
+        if (at < -INT64_C(10000000000000) || at > INT64_C(10000000000000)) return -1;
+        if (!out->have_base) {
+            out->base = at - elapsed;
+            out->have_base = 1;
+        }
+        elapsed = at - out->base;
+    }
+    if (elapsed > MAX_PTS || elapsed < -1000 || packet->size <= 0 || packet->size > MAX_FRAME ||
+        out->count >= MAX_FRAMES || out->offset + packet->size > MAX_BYTES)
+        return -1;
+    uint8_t record[17] = {0}, count[4];
+    AV_WL32(record, elapsed > 0 ? elapsed : 0);
+    AV_WL64(record + 4, out->offset);
+    AV_WL32(record + 12, packet->size);
+    record[16] = key;
+    AV_WL32(count, out->count + 1);
+    if (write_all(out->video, packet->data, packet->size) ||
+        write_all(out->index, record, sizeof(record)) ||
+        pwrite(out->index, count, sizeof(count), 16) != sizeof(count))
+        return -1;
+    out->offset += packet->size;
+    out->count++;
+    return 0;
+}
+
+static int expired(void *opaque)
+{
+    return stopping || av_gettime_relative() >= *(int64_t *)opaque;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 4 || (strcmp(argv[1], "recording") && strcmp(argv[1], "live"))) return 2;
+    int live = !strcmp(argv[1], "live");
+    if (chdir(argv[3])) return 2;
+    signal(SIGTERM, stop);
+    network_allowed = live;
+    av_log_set_level(AV_LOG_QUIET);
+    av_max_alloc(32 * 1024 * 1024);
+    int result = 2, stream;
+    int64_t deadline = av_gettime_relative() + 12000000;
+    AVFormatContext *input = avformat_alloc_context();
+    AVBSFContext *filter = NULL;
+    AVPacket *packet = av_packet_alloc();
+    AVDictionary *options = NULL;
+    struct output out = {.video = -1, .index = -1};
+    const AVBitStreamFilter *annexb = av_bsf_get_by_name("h264_mp4toannexb");
+    if (!input || !packet || !annexb) goto done;
+    input->max_streams = 8;
+    input->probesize = 1024 * 1024;
+    input->max_analyze_duration = 3000000;
+    input->interrupt_callback = (AVIOInterruptCB){expired, &deadline};
+    av_dict_set(&options, "protocol_whitelist", live ? "tcp,rtp" : "file", 0);
+    av_dict_set(&options, "format_whitelist", live ? "rtsp" : "mov,mpegts", 0);
+    if (live) av_dict_set(&options, "rtsp_transport", "tcp", 0);
+    if (avformat_open_input(&input, argv[2], live ? av_find_input_format("rtsp") : NULL, &options) < 0 ||
+        avformat_find_stream_info(input, NULL) < 0 ||
+        (stream = av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0)) < 0)
+        goto done;
+    AVStream *track = input->streams[stream];
+    AVCodecParameters *codec = track->codecpar;
+    if (codec->codec_id != AV_CODEC_ID_H264 || codec->width < 16 || codec->height < 16 ||
+        codec->width > 1920 || codec->height > 1080 || codec->width % 2 || codec->height % 2) {
+        result = 3;
+        goto done;
+    }
+    out.time_base = track->time_base;
+    AVRational rate = av_guess_frame_rate(input, track, NULL);
+    if (rate.num <= 0 || rate.den <= 0) rate = (AVRational){30, 1};
+    av_reduce(&rate.num, &rate.den, rate.num, rate.den, 65535);
+    if (av_q2d(rate) > 60.0 || av_q2d(rate) < 1.0) {
+        result = 3;
+        goto done;
+    }
+    out.frame_rate = rate;
+    if (av_bsf_alloc(annexb, &filter) < 0 || avcodec_parameters_copy(filter->par_in, codec) < 0)
+        goto done;
+    filter->time_base_in = track->time_base;
+    if (av_bsf_init(filter) < 0) goto done;
+    uint8_t header[32] = {'M', 'G', 'Y', 'I', 1};
+    AV_WL16(header + 6, codec->width);
+    AV_WL16(header + 8, codec->height);
+    AV_WL16(header + 10, rate.num);
+    AV_WL16(header + 12, rate.den);
+    out.video = open("video.h264.part", O_CREAT | O_EXCL | O_WRONLY, 0600);
+    out.index = open("index.bin", O_CREAT | O_EXCL | O_WRONLY, 0600);
+    if (out.video < 0 || out.index < 0 || write_all(out.index, header, sizeof(header))) goto done;
+    int status;
+    while (!stopping && (status = av_read_frame(input, packet)) >= 0) {
+        if (packet->stream_index == stream) {
+            deadline = av_gettime_relative() + 5000000;
+            if (av_bsf_send_packet(filter, packet) < 0) goto done;
+            while ((status = av_bsf_receive_packet(filter, packet)) >= 0) {
+                if (append(&out, packet)) goto done;
+                av_packet_unref(packet);
+            }
+            if (status != AVERROR(EAGAIN)) goto done;
+        }
+        av_packet_unref(packet);
+    }
+    if (!stopping && !live && status == AVERROR_EOF && out.count && rename("video.h264.part", "video.h264") == 0)
+        result = 0;
+
+done:
+    if (out.video >= 0) close(out.video);
+    if (out.index >= 0) close(out.index);
+    av_packet_free(&packet);
+    av_bsf_free(&filter);
+    av_dict_free(&options);
+    avformat_close_input(&input);
+    return result;
+}

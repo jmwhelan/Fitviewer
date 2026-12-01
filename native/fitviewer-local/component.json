@@ -1,15 +1,18 @@
 {
   "id": "fitviewer-local",
   "kind": "tool",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "title": "Fit Viewer local playback",
-  "description": "Socket-activated decoder for the bundled, silent Fit Viewer test clip.",
+  "description": "Socket-activated decoder and media reader for Fit Viewer.",
   "license": "GPL-3.0-or-later",
   "mguHmi": ["ID7"],
   "requires": { "mgu-deploy": "0.7.0", "mgu-python": "1.0.2" },
   "uninstallable": true,
   "files": [
     { "path": "broker.py", "from": "broker.py", "mode": "0644" },
+    { "path": "media_job.py", "from": "media_job.py", "mode": "0644" },
+    { "path": "fitviewer-media", "from": "fitviewer-media", "mode": "0755" },
+    { "path": "FFmpeg-LICENSE", "from": "FFmpeg-LICENSE", "mode": "0644" },
     { "path": "fitviewer-ytdec", "from": "fitviewer-ytdec", "mode": "0755" },
     { "path": "sample/video.h264", "from": "sample/video.h264", "mode": "0644" },
     { "path": "sample/index.bin", "from": "sample/index.bin", "mode": "0644" },
@@ -22,5 +25,5 @@
   ],
   "enable": [{ "unit": "fitviewer-local.socket", "target": "sockets.target" }],
   "restart": ["fitviewer-local.socket"],
-  "crashNames": ["fitviewer-ytdec"]
+  "crashNames": ["fitviewer-ytdec", "fitviewer-media"]
 }

@@ -87,20 +87,24 @@ function createCamera(options) {
         return { result, cancel: () => { cancelled = true; pending.cancel(); } };
     }
 
-    function probeStreamFormat() {
+    function streamDetails() {
         let cancelled = false;
         let pending = get(2019, IDENTITY_LIMIT, (bytes) => parseStreamEndpoint(bytes, host));
         const result = pending.result.then((endpoint) => {
             if (cancelled) throw cameraError('cancelled');
             pending = describe(endpoint, timeoutMs);
-            return pending.result;
+            return pending.result.then((format) => ({ endpoint, format }));
         });
         return { result, cancel: () => { cancelled = true; pending.cancel(); } };
     }
 
     return {
         probeIdentity,
-        probeStreamFormat,
+        streamDetails,
+        probeStreamFormat() {
+            const request = streamDetails();
+            return { result: request.result.then((details) => details.format), cancel: request.cancel };
+        },
         listRecordings: () => get(3015, LIST_LIMIT, parseRecordings),
     };
 }

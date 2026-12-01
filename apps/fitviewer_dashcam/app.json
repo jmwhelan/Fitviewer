@@ -1,8 +1,8 @@
 {
   "id": "fitviewer_dashcam",
   "title": "Fit Viewer",
-  "description": "FITCAMX connection and media checks with a parked-only local playback test.",
-  "version": "0.2.2",
+  "description": "FITCAMX dashcam live preview and SD recordings for use while parked.",
+  "version": "0.3.0",
   "vendor": "Fit Viewer",
   "license": "GPL-3.0-or-later",
   "loggingId": "OFVW",
@@ -20,6 +20,8 @@
       "kind": "menu",
       "title": "Fit Viewer",
       "items": [
+        ["button", "OPEN_LIVE_PREVIEW", "Live preview"],
+        ["button", "OPEN_RECORDINGS", "Recordings"],
         ["button", "CHECK_CAMERA", "Check camera"],
         ["text", "CAMERA_STATUS", "Connect to the camera Wi-Fi, then check the camera."],
         ["text", "CAMERA_MODEL"],
@@ -43,9 +45,9 @@
     {
       "name": "LOCAL_SAMPLE",
       "kind": "canvas",
-      "title": "Local test clip",
+      "title": "Fit Viewer playback",
       "buttons": [
-        ["SAMPLE_PLAY", "Play sample"],
+        ["SAMPLE_PLAY", "Play"],
         ["SAMPLE_PAUSE", "Pause / resume"],
         ["SAMPLE_STOP", "Stop"]
       ]
@@ -59,6 +61,22 @@
         ["text", "CHECKS_STATUS", "Waiting for fresh Park and zero-speed readings."],
         ["text", "CHECKS_CODEC"],
         ["text", "CHECKS_SD"]
+      ]
+    },
+    {
+      "name": "RECORDINGS",
+      "kind": "menu",
+      "title": "Recordings",
+      "items": [
+        ["button", "RECORDINGS_REFRESH", "Refresh"],
+        ["text", "RECORDINGS_STATUS", "Waiting for fresh Park and zero-speed readings."],
+        ["button", "RECORDING_0", ""],
+        ["button", "RECORDING_1", ""],
+        ["button", "RECORDING_2", ""],
+        ["button", "RECORDING_3", ""],
+        ["button", "RECORDING_4", ""],
+        ["button", "RECORDINGS_PREV", "Previous page"],
+        ["button", "RECORDINGS_NEXT", "Next page"]
       ]
     }
   ]

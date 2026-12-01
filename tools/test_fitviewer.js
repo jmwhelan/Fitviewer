@@ -15,6 +15,7 @@ const { startVehicleSignals } = require(path.join(app, 'vehicle-signals'));
 const { watchPark } = require(path.join(app, 'park-monitor'));
 const { startLocalSample } = require(path.join(app, 'local-sample'));
 const { startCameraChecks } = require(path.join(app, 'camera-checks'));
+const { startRecordings } = require(path.join(app, 'recordings'));
 
 // Synthetic fixtures use the reply shapes documented by the pinned references.
 const identity = '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -561,7 +562,7 @@ function localSampleTest() {
     const cv = { clear() { return this; }, text() {}, video() { drawn++; } };
     const gpu = {
         native: true, ready: true, onScreen: true, info: { video: true },
-        video(id, p) { assert.strictEqual(p, '/dev/shm/mgu-video-fitviewer'); attached++; },
+        video(id, p) { assert.strictEqual(p, '/dev/shm/mgu-video-fitviewer-media'); attached++; },
         dropVideo() { dropped++; },
     };
     const ui = {
@@ -624,12 +625,64 @@ function localSampleTest() {
     }
 }
 
+async function recordingsTest() {
+    const application = new EventEmitter();
+    const actions = {}, labels = {}, rows = {};
+    let shown = false, evidence = null, updatePark, changeVisibility, requested = 0, selection;
+    const ui = {
+        onClick: (id, action) => { actions[id] = action; },
+        onVisible: (action) => { changeVisibility = action; },
+        onFocus() {}, isVisible: () => shown, hasFocus: () => true,
+        text: (id, value) => { labels[id] = value; },
+        visible: (id, value) => { rows[id] = value; },
+        enabled() {},
+        open(name) { shown = true; changeVisibility(name); },
+    };
+    const clips = Array.from({ length: 6 }, (_, index) =>
+        ({ path: '/CARDV/Movie/clip' + index + '.mp4', time: null, size: 1024 }));
+    const camera = {
+        listRecordings() {
+            requested++;
+            return { result: Promise.resolve(clips), cancel() {} };
+        },
+    };
+    const playback = { open: (mode, file) => { selection = [mode, file]; } };
+    startRecordings({ app: application, ui }, camera, playback, (signals, changed) => {
+        updatePark = changed;
+        return { evidence: () => evidence, stop() {} };
+    });
+    try {
+        actions.OPEN_RECORDINGS();
+        await actions.RECORDINGS_REFRESH();
+        assert.strictEqual(requested, 0);
+        evidence = {};
+        updatePark();
+        await actions.RECORDINGS_REFRESH();
+        assert(labels.RECORDING_4.indexOf('clip4.mp4') !== -1);
+        actions.RECORDINGS_NEXT();
+        assert(labels.RECORDING_0.indexOf('clip5.mp4') !== -1);
+        assert.strictEqual(rows.RECORDING_1, false);
+        actions.RECORDING_0();
+        assert.deepStrictEqual(selection, ['recording', '/CARDV/Movie/clip5.mp4']);
+        evidence = null;
+        updatePark();
+        assert.strictEqual(rows.RECORDING_0, false);
+        assert.strictEqual(labels.RECORDING_0, '');
+        selection = null;
+        actions.RECORDING_0();
+        assert.strictEqual(selection, null);
+    } finally {
+        application.emit('shutdown');
+    }
+}
+
 async function main() {
     protocolTests();
     await transportTests();
     await streamFormatTests();
     await screenTests();
     await cameraChecksTest();
+    await recordingsTest();
     await vehicleSignalsTests();
     await signalPollingTest();
     await parkMonitorTest();

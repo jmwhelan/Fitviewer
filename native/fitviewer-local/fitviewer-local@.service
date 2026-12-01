@@ -11,6 +11,6 @@ NoNewPrivileges=yes
 CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_READ_SEARCH
 ProtectHome=yes
 PrivateTmp=yes
-RuntimeMaxSec=35s
+RuntimeMaxSec=615s
 TimeoutStopSec=2s
 LimitCORE=1
