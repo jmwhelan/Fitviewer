@@ -10,7 +10,6 @@ Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and inte
 | D — parked live preview | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.0 receives H.264 over RTSP/TCP and stops when its recording proof expires. Real preview and continuous recording are unverified. |
 | E — clips from the camera | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.0 browses and plays supported H.264 recordings while parked. Real list, codec, download and playback checks are deferred. |
 | In-app Wi-Fi | HOST AND SIMULATION PASS, BMW PENDING | 0.3.1 pairs the saved dashcam Wi-Fi and switches to it or back on explicit request while parked. Real handover and wireless projection coexistence remain unverified. |
-| Passenger viewing | IMPLEMENTED, DEVICE ACCEPTANCE PENDING | The iOS and iPadOS companion requires opt-in on every open. See [Fit Viewer Passenger](../passenger/README.md). |
 
 ## Reproduce the baseline
 
@@ -132,10 +131,3 @@ The owner's photo after the 0.2.1 update shows the test pattern with its embedde
   ```
 
 - `python3 tools/fitviewer_package.py` built `dist/fitviewer-usb-0.3.1.zip`. ZIP integrity, the pinned MGU Store USB reader, both artifact validators and both catalog hashes passed. The real BMW check is in the [vehicle test plan](vehicle-test-plan.md).
-
-## Fit Viewer Passenger
-
-- The optional iPhone and iPad app checks that its scene is active on the built-in display and that iOS reports inactive capture. An explicit choice authorizes that display only for the current session. Backgrounding, loss of display verification and reopening require a new choice. Revocation cancels requests and clears the live decoder, clip player and recording list.
-- The companion connects directly to the FITCAMX Wi-Fi. It bounds XML, RTSP framing, video buffering and local clip downloads. Live preview checks for active recording before opening the stream and periodically during preview. HTTP operations remain read-only.
-- The six simulator unit tests passed. The UI lifecycle test passed for initial launch, Home and reopening, and termination and relaunch. The final Swift source also passed an arm64 iOS 17 SDK type check. Existing BMW app tests passed on Mac Node 24.19.0.
-- Low host disk space interrupted a full device build and prevented Xcode from installing the simulator test runner for a repeat after the final notification-handler adjustment. The earlier UI test completed successfully. Stationary tests on a real iPhone or iPad and FITCAMX are pending, including capture and mirroring notifications, media playback, and recording continuity.
