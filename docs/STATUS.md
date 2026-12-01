@@ -10,6 +10,7 @@ Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and inte
 | D — parked live preview | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.0 receives H.264 over RTSP/TCP and stops when its recording proof expires. Real preview and continuous recording are unverified. |
 | E — clips from the camera | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.0 browses and plays supported H.264 recordings while parked. Real list, codec, download and playback checks are deferred. |
 | In-app Wi-Fi | HOST AND SIMULATION PASS, BMW PENDING | 0.3.1 pairs the saved dashcam Wi-Fi and switches to it or back on explicit request while parked. Real handover and wireless projection coexistence remain unverified. |
+| Passenger viewing | PLANNED | A separate passenger display requires explicit opt-in every time the passenger app opens. See [Passenger mode](../IMPLEMENTATION_PLAN.md#passenger-mode). |
 
 ## Reproduce the baseline
 

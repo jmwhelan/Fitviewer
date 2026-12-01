@@ -3,7 +3,7 @@
 ## 1. Objective and current state
 Create `fitcamx-mgu`, a native iDrive 7 application distributed through MGU Store. The owner has a rooted 2020 BMW X3, working MGU Store, working RideTube playback, working FITCAMX HTTP API and RTSP on an external client, and successful MGU Wi-Fi association with the camera. These are user-reported tests, not automated results. Direct MGU application-context camera requests and integrated decoding remain untested.
 
-MVP: manual Wi-Fi association; connection status and camera information; parked-only live view; recording list and parked-only playback. Later: front/rear selection, emergency filter, thumbnails, USB export, optional automatic Wi-Fi handover. No recording deletion, firmware updates, or replacement of OEM camera functions.
+MVP: manual Wi-Fi association; connection status and camera information; parked-only live view; recording list and parked-only playback. Later: front/rear selection, emergency filter, thumbnails, USB export, optional automatic Wi-Fi handover and a passenger-only viewing mode. No recording deletion, firmware updates, or replacement of OEM camera functions.
 
 ## 2. Mac mini setup
 Install Xcode command line tools if absent (`xcode-select --install`), Git, a code editor, Docker Desktop or a compatible Docker engine, and FFmpeg/ffprobe for host-side diagnostics. Homebrew is optional; if already installed, `brew install git ffmpeg` is sufficient for those two tools. Install Codex using current official instructions at https://developers.openai.com/codex/ and authenticate interactively; do not store credentials in this repo.
@@ -152,6 +152,14 @@ Keep manual MGU Store Wi-Fi as default until robust. Inspect mgu-uplink public i
 
 Package using actual upstream MGU Store manifests/release tools. Pin compatible renderer and runtime dependencies. No BMW proprietary libraries in public artifacts. Provide install/update/uninstall docs and corresponding source/notices. Test install alongside RideTube, update, rollback, failed dependency, ignition cycle, loss of Wi-Fi, renderer contention, low storage and failed camera requests. No automatic deployment or public release without owner approval.
 
+### Passenger mode
+
+Plan a passenger override for live preview and recording browsing or playback on a separate passenger device or a display independently verified to be passenger-only. The shared iDrive screen continues to require fresh Park and zero-speed readings for those features. A passenger's confirmation on the shared screen is insufficient to establish a passenger-only display.
+
+- Start with Passenger mode off every time the passenger app is opened or reopened, including after a restart or returning from the background. Require an explicit opt-in on the verified passenger display for that session. Keep authorization in memory and request a new opt-in even if the display is still paired.
+- Bind authorization to the verified passenger display. Revoke it and stop video and clip browsing if display verification becomes unavailable, the display disconnects, the output is mirrored or rerouted, or the app closes or goes into the background. The next session starts locked until another opt-in.
+- Reuse the recording-preservation policy and camera access limits. Validate session reset, output isolation and fail-closed behavior with simulated motion and display changes before considering a vehicle test.
+
 ## 10. Testing matrix and tracking
 
 | Test | Host/mock | Cross-build | Owner MGU |
@@ -161,6 +169,7 @@ Package using actual upstream MGU Store manifests/release tools. Pin compatible 
 | Decoder ABI and package contents | Limited | Required | Required |
 | GPU decode and renderer | Not provable | Not provable | Required |
 | Parked-state fail closed | Simulated | Compile | Required safe validation |
+| Passenger mode resets on every open and stays on the verified passenger display | Required simulation of restart, background, reconnect and mirrored output | As applicable to the passenger client | Stationary validation on the intended passenger display |
 | Recording continuity | Not provable | N/A | Required |
 | RideTube coexistence, CarPlay recovery | Simulated where possible | N/A | Required |
 | Install/update/uninstall | Manifest checks | Required | Required |
@@ -177,6 +186,7 @@ Track milestones A–E in `docs/STATUS.md` as NOT STARTED / IN PROGRESS / HOST P
 - Decoder live input strategy and compatible demux dependency.
 - Authoritative parked-state interface and renderer ownership.
 - Whether preview interrupts recording and whether CarPlay can coexist.
+- Passenger client or dedicated display and how it verifies passenger-only output and detects mirroring.
 - Final public app name, package IDs, licensing and distribution remote.
 
 All estimates and implementation choices here are proposed engineering guidance, not audited source facts. Resolve them using pinned upstream source and real device evidence.
