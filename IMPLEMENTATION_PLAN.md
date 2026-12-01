@@ -3,7 +3,15 @@
 ## 1. Objective and current state
 Create `fitcamx-mgu`, a native iDrive 7 application distributed through MGU Store. The owner has a rooted 2020 BMW X3, working MGU Store, working RideTube playback, working FITCAMX HTTP API and RTSP on an external client, and successful MGU Wi-Fi association with the camera. These are user-reported tests, not automated results. Direct MGU application-context camera requests and integrated decoding remain untested.
 
-MVP covers Wi-Fi association, camera status, live preview, and browsing and playing recordings. Fit Viewer defaults to Park for viewing. The BMW app offers an explicit passenger setting for the current app session. Later work includes front/rear selection, emergency filtering, thumbnails, and USB export. No recording deletion, firmware updates, or replacement of OEM camera functions.
+MVP covers Wi-Fi association, camera status, live preview, and browsing and playing recordings. During feature validation, all Fit Viewer features operate independently of gear, speed, and the Passenger viewing setting. Later work includes front/rear selection, emergency filtering, thumbnails, and USB export. No recording deletion, firmware updates, or replacement of OEM camera functions.
+
+### Temporary development policy
+
+Remove Fit Viewer's Park and zero-speed requirements from the iDrive app and its helpers during feature validation. Live preview, recording browsing and playback, the local test clip, camera diagnostics, and explicit Wi-Fi actions must work with any reported gear or speed and with missing, stale, or unavailable vehicle readings. Vehicle signals can still be displayed for diagnostics. Each feature continues to use its normal prerequisites, such as a camera connection and available storage.
+
+Keep iDrive's own display and foreground controls, Fit Viewer's playback lifecycle and authenticated helper connections, and the camera recording safeguards. Visibility loss, renderer loss, and helper disconnect still stop playback. Wi-Fi changes still require the user's action and preserve the existing wireless projection and recovery checks.
+
+Once camera connectivity, diagnostics, local playback, live preview, and recording browsing and playback are verified end to end, review which functions should require Park and zero speed. Plan the restored checks as a separate change. That follow-up will define when to fail closed and whether to retain the existing session-only Passenger viewing option.
 
 ## 2. Mac mini setup
 Install Xcode command line tools if absent (`xcode-select --install`), Git, a code editor, Docker Desktop or a compatible Docker engine, and FFmpeg/ffprobe for host-side diagnostics. Homebrew is optional; if already installed, `brew install git ffmpeg` is sufficient for those two tools. Install Codex using current official instructions at https://developers.openai.com/codex/ and authenticate interactively; do not store credentials in this repo.
@@ -66,7 +74,7 @@ FITCAMX Wi-Fi (manual MGU Store connection initially)
                            Fit Viewer UI surface
 ```
 
-The daemon owns network sessions and decoder lifecycle. UI sends typed requests through a minimal local IPC interface. The camera client is independent of the MGU platform. Use authoritative Park and visibility signals for default viewing and keep the existing renderer and platform display controls active for every session.
+The daemon owns network sessions and decoder lifecycle. UI sends typed requests through a minimal local IPC interface. The camera client is independent of the MGU platform. During feature validation, keep playback session checks independent of vehicle signals and use the existing renderer and platform display controls for every session.
 
 Proposed conceptual layout (adapt to actual upstream tree):
 
@@ -83,7 +91,7 @@ THIRD_PARTY_NOTICES.md
 ```
 
 ## 5. Phase 1 — Independent application and camera SDK (v0.1)
-Retain existing build tooling and proven runtime. Establish baseline build before changing code. Rename application, package, service, IPC, renderer registration, cache, logs and shared-memory resources deliberately; ensure original RideTube remains intact. Remove or disable YouTube acquisition, authentication, search, audio routing and unrelated dependencies incrementally, without breaking the playback baseline. Preserve upstream license and parked-state behavior.
+Retain existing build tooling and proven runtime. Establish baseline build before changing code. Rename application, package, service, IPC, renderer registration, cache, logs and shared-memory resources deliberately; ensure original RideTube remains intact. Remove or disable YouTube acquisition, authentication, search, audio routing and unrelated dependencies incrementally, without breaking the playback baseline. Preserve upstream licenses and renderer integration.
 
 Implement a read-only client using existing runtime-compatible HTTP and XML libraries. Candidate commands from prior research (verify against sources and camera):
 
@@ -103,7 +111,7 @@ Base URL `http://192.168.1.254/?custom=1&cmd=...`. Use configurable address, exp
 Mock fixtures: successful firmware response, normal/emergency list, empty list, malformed/truncated XML, oversized response, nonzero status, timeout, disconnect, invalid path, stale request, invalid stream URL. Use sanitized real samples if owner provides them.
 
 ### Gate B — first vehicle test (owner-operated)
-Install independently packaged minimal app only after review. While parked and MGU Store connected to camera, owner may run read-only commands via existing authorized MGU SSH access:
+Install independently packaged minimal app only after review. With MGU Store connected to the camera, the owner may run these read-only commands via existing authorized MGU SSH access:
 
 ```sh
 ip addr
@@ -115,7 +123,7 @@ curl --max-time 10 'http://192.168.1.254/?custom=1&cmd=2019'
 If curl is unavailable, use the app's HTTP client; do not install random utilities on the MGU. Repeat HTTP request through actual app/service context. Acceptance: app shows valid camera info, times out gracefully when disconnected, original RideTube and OEM UI remain functional, uninstall removes only own files. Record actual device outputs with secrets redacted.
 
 ## 6. Phase 2 — Local clip decoder proof (v0.2 foundation)
-On Mac connected to camera Wi-Fi, close other preview clients and use the actual RTSP URL from command 2019. Parked only. Verify normal recording remains active before/during/after testing.
+On Mac connected to camera Wi-Fi, close other preview clients and use the actual RTSP URL from command 2019. Verify normal recording remains active before, during, and after testing.
 
 ```sh
 ffprobe -v error -rtsp_transport tcp -select_streams v:0 -show_streams 'rtsp://192.168.1.254/xxx.mov'
@@ -127,7 +135,7 @@ Replace the example endpoint with the returned URL if different. Record codec, p
 ffmpeg -rtsp_transport tcp -i 'rtsp://192.168.1.254/xxx.mov' -t 10 -map 0:v:0 -an -c:v copy sample.mp4
 ```
 
-If remux fails, inspect actual codec/container; do not blindly transcode. Use a non-sensitive local sample. Reuse upstream preparation logic to create exact decoder input/index; do not fabricate index format. First demonstrate local sample playback through uniquely named decoder/shared memory and existing renderer, without needing camera network at runtime. Test start, stop, pause, repeat, visibility loss and parked gate. Verify logs distinguish hardware vs software decoding; do not infer GPU use merely because video appears.
+If remux fails, inspect actual codec/container; do not blindly transcode. Use a non-sensitive local sample. Reuse upstream preparation logic to create exact decoder input/index; do not fabricate index format. First demonstrate local sample playback through uniquely named decoder/shared memory and existing renderer, without needing camera network at runtime. Test start, stop, pause, repeat, visibility loss and behavior with unavailable vehicle signals. Verify logs distinguish hardware vs software decoding; do not infer GPU use merely because video appears.
 
 Gate C: owner confirms actual video rendering, normal OEM functionality, no conflict with RideTube, no orphan decoder/service, and normal resource usage. If source clip is HEVC or unsupported, investigate decoder support or camera substream; do not promise 4K playback. A transcoded host sample can isolate rendering but does not prove native camera codec support.
 
@@ -138,20 +146,14 @@ Evaluate two implementation paths after source audit:
 
 Handle SDP codec configuration, SPS/PPS, RTP packetization/fragmentation, access-unit boundaries, timestamps, keyframe recovery, reconnect, resolution changes and backpressure. For H.264 test single NAL, STAP-A and FU-A where used; verify actual transport and payload rather than assume. Use monotonic timing and a bounded jitter buffer; don't tie live mode to YouTube audio clock. Reset decoder on discontinuity as required by its API. No fake playback controls on live mode.
 
-Suggested initial targets (not guarantees): camera-native low-resolution stream, 15–30 fps, under 1 second steady-state latency, bounded queues, no growing memory/disk use. Measure actual latency, CPU per core and total, RSS, dropped frames, decode mode and reconnect time. Compare against RideTube baseline on same device. Limit to one active decoder. Backoff reconnects and stop on visibility/park-state failure.
+Suggested initial targets (not guarantees): camera-native low-resolution stream, 15–30 fps, under 1 second steady-state latency, bounded queues, no growing memory/disk use. Measure actual latency, CPU per core and total, RSS, dropped frames, decode mode and reconnect time. Compare against RideTube baseline on same device. Limit to one active decoder. Back off reconnect attempts and stop playback when visibility or renderer access is lost.
 
-Gate D: parked live stream visible for 10 minutes, start/stop repeated five times, camera Wi-Fi interruption/reconnect tested, no recording interruption unless explicitly approved in a later feature, no OEM interference. Confirm fail-closed parked-state handling via safe test adapter/owner-controlled stationary tests; do not conduct driver-facing video tests while moving.
+Gate D requires a live stream visible for 10 minutes, five start and stop cycles, Wi-Fi interruption and recovery, continuous recording, and normal OEM operation. Verify behavior with nonzero speed and non-Park gear in simulation. Conduct the owner-operated video smoke test with the vehicle stationary.
 
 ## 8. Phase 4 — Recordings (v0.3)
 Show paginated normal/emergency clips, date/time, size and camera label when confirmed. Use read-only download URL from source audit. Prefer bounded local cache first; support range streaming only if camera supports it. Check content length, free space and cancellation, clean temporary files. Reuse verified decoder preparation and playback pipeline. Add seek, pause, resume and thumbnails incrementally. Test actual recording codec separately from live stream; high-resolution or HEVC playback may need additional support. USB export later: explicit destination and user action, safe filenames, no overwrites by default, handle unplug/full disk. No deletion or formatting.
 
 Gate E: browse real SD card, play supported clips, graceful unsupported-format handling, cancel downloads, emergency list works, no camera recording loss, all temporary files cleaned.
-
-### Passenger viewing on iDrive (v0.3.2)
-
-Add **Fit Viewer → Passenger viewing → Enable for this session** on the BMW. It starts Off each time Fit Viewer opens. While enabled, it allows live preview, SD recording browsing and playback, and the local test clip without Fit Viewer's Park check. Fit Viewer cannot identify who is using the shared screen. BMW and renderer visibility controls still apply, and Wi-Fi switching and parked diagnostics continue requiring Park.
-
-Keep permission in memory and clear it on explicit turn-off, app exit or reopening, and shutdown. Closing or covering the playback view stops playback. Authenticate and renew playback with a short-lived permission tied to that app session. Stop and clear playback on loss of visibility, renderer, connection, or permission. Verify non-P behavior in simulation and verify the setting, reset, and playback controls on the BMW while parked.
 
 ## 9. Phase 5 — Connectivity and release (v0.4–v1.0)
 Keep manual MGU Store Wi-Fi as default until robust. Inspect mgu-uplink public interfaces; do not guess DBus/IPC or modify global networking. Investigate whether FITCAMX association and wireless CarPlay can coexist on actual hardware; do not assume separate bands imply concurrent operation. If not, design an explicit opt-in handover with prior state snapshot, bounded timeout, restore on exit/crash/ignition and manual fallback. Avoid changing default route or DNS unless required and approved. Camera station mode is optional research only.
@@ -166,8 +168,9 @@ Package using actual upstream MGU Store manifests/release tools. Pin compatible 
 | RTSP parser, timestamp wrap, reconnect | Required | Required | Required |
 | Decoder ABI and package contents | Limited | Required | Required |
 | GPU decode and renderer | Not provable | Not provable | Required |
-| Parked-state fail closed | Simulated | Compile | Required safe validation |
-| Passenger viewing opt-in, revocation and reset | Simulated | Package check | Parked UI smoke test |
+| Feature access with any gear or speed and missing or stale readings | Required for app and helpers | Package check | Stationary UI smoke test |
+| Playback stops on visibility, renderer, or connection loss | Required | Package check | Required |
+| Restored Park and zero-speed checks | Deferred until after feature validation | Deferred | Deferred |
 | Recording continuity | Not provable | N/A | Required |
 | RideTube coexistence, CarPlay recovery | Simulated where possible | N/A | Required |
 | Install/update/uninstall | Manifest checks | Required | Required |
@@ -182,7 +185,7 @@ Track milestones A–E in `docs/STATUS.md` as NOT STARTED / IN PROGRESS / HOST P
 - Actual Mac architecture, MGU software/ABI and installed RideTube revision.
 - Camera firmware and live/recorded codecs; actual stream URL and file URL schema.
 - Decoder live input strategy and compatible demux dependency.
-- Authoritative parked-state interface and renderer ownership.
+- Vehicle-state policy and authoritative signals when the checks are restored.
 - Whether preview interrupts recording and whether CarPlay can coexist.
 - Final public app name, package IDs, licensing and distribution remote.
 
