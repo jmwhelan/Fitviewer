@@ -19,6 +19,7 @@ from pathlib import Path
 
 APP_ID = 'fitviewer_dashcam'
 APP_ROOT = '/var/opt/public/oap'
+TOOL_ROOT = Path('/var/opt/fitviewer-local')
 MANAGER_UID = 12201
 FRAME_FILE = '/dev/shm/mgu-video-fitviewer-media'
 MAX_AGE_MS = 2500
@@ -88,6 +89,32 @@ def playback_authorization(msg, at):
     elif valid_evidence(msg, at):
         return '', min(msg['selectorMs'], msg['speedMs']) + MAX_AGE_MS
     return None
+
+
+def provision_media_cache(root, uid):
+    # The Store owns the tool root and removes it on uninstall. Only the
+    # authenticated app UID can read or write its cache after privileges drop.
+    info = root.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        raise OSError('untrusted playback tool directory')
+    parent = root / 'media-cache'
+    parent.mkdir(mode=0o711, exist_ok=True)
+    info = parent.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        raise OSError('untrusted media cache parent')
+    if stat.S_IMODE(info.st_mode) != 0o711:
+        parent.chmod(0o711)
+
+    cache = parent / str(uid)
+    cache.mkdir(mode=0o700, exist_ok=True)
+    info = cache.lstat()
+    if not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o700:
+        raise OSError('untrusted media cache directory')
+    if info.st_uid == 0:
+        os.chown(cache, uid, uid, follow_symlinks=False)
+    elif info.st_uid != uid or info.st_gid != uid:
+        raise OSError('unexpected media cache owner')
+    return cache
 
 
 def prepare_media_cache(cache):
@@ -312,6 +339,13 @@ def main():
             _, uid, _ = struct.unpack('3i', conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
             if uid != app_uid(APP_ROOT):
                 return
+            cache = None
+            os.umask(0o022)
+            try:
+                cache = provision_media_cache(TOOL_ROOT, uid)
+            except OSError as error:
+                print('Fit Viewer playback: temporary storage setup failed ({})'.format(
+                    error.errno or 'ownership or permissions'), flush=True)
             drop_privileges(uid)
         except (OSError, KeyError, ValueError):
             print('Fit Viewer playback: app authorization or GPU group unavailable', flush=True)
@@ -321,7 +355,6 @@ def main():
 
         signal.signal(signal.SIGTERM, stop_session)
         here = Path(__file__).resolve().parent
-        cache = Path(APP_ROOT) / f'oap_{uid}' / 'data'
         serve(conn, str(here / 'fitviewer-ytdec'), str(here / 'sample'),
               worker=str(here / 'media_job.py'), cache=cache)
 

@@ -2,6 +2,13 @@
 
 Camera reachability and model display passed with 0.1.2. The owner's 0.1.4 photo confirmed that the alternate selector feed reports `P`. The 0.2.1 photo shows the BMW rendering the bundled local test clip.
 
+## Temporary video storage with Fit Viewer 0.3.5
+
+Copy the three matching files in `dist/fitviewer-usb-0.3.5/mgu-repo/fitviewer/` to the same location on USB. While parked, update in **MGU Store → USB**. Confirm both **Fit Viewer** and **Fit Viewer local playback** show 0.3.5 installed. If the helper shows as pending, check after the head unit's next normal start.
+
+1. Join FITCAMX Wi-Fi on the BMW. Select **Recordings → Refresh**, select a clip and press **Play**.
+2. Return to the Fit Viewer menu and try **Live preview → Play**. If either fails, capture the exact message. Both paths should advance beyond temporary storage. Live preview still depends on a fresh camera recording confirmation, and both paths depend on compatible H.264 media.
+
 ## Recording navigation and live discovery with Fit Viewer 0.3.4
 
 Copy the three files from `dist/fitviewer-usb-0.3.4/mgu-repo/fitviewer/` to the same folder on the USB drive and replace the catalog. Update Fit Viewer while parked in **MGU Store → USB**. The app version is 0.3.4 and the playback helper remains 0.3.3.

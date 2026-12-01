@@ -17,7 +17,7 @@ const TERMINAL = {
     unsupported: 'This video format is unsupported. Try an H.264 recording up to 1080p.',
     recording_unconfirmed: 'Preview stopped because recording could not be confirmed.',
     too_large: 'This recording exceeds the cache limit or available space.',
-    cache_unavailable: 'Camera video storage is unavailable. The local test clip is still available.',
+    cache_unavailable: 'BMW temporary video storage is unavailable. The local test clip is still available.',
     media_failed: 'The camera video could not be read. Check the camera Wi-Fi.',
 };
 const SOCKET_FAILURES = {

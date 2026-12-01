@@ -1,12 +1,11 @@
 """Exercise the installed broker entry point and real peer credentials in Linux Docker."""
 
-import fcntl
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import os
 from pathlib import Path
 import shutil
 import socket
-import struct
+import stat
 import subprocess
 import sys
 import tempfile
@@ -23,21 +22,36 @@ registry.mkdir(parents=True)
 (registry / 'uids.txt').write_text(f'{APP_UID}=fitviewer_dashcam\n')
 data = root / f'oap_{APP_UID}/data'
 data.mkdir(parents=True)
-data.parent.chmod(0o700)  # The broker must still start a local clip without storage access.
+data.parent.chmod(0o700)
+tool_root = Path('/var/opt/fitviewer-local')
+tool_root.mkdir()
+cache_parent = tool_root / 'media-cache'
+cache = cache_parent / str(APP_UID)
 
 client = """
 import json, socket, sys, time
 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
-    conn.settimeout(4)
+    conn.settimeout(0.15)
     conn.connect(sys.argv[1])
-    at = time.monotonic_ns() // 1_000_000
-    start = dict(op='start', mode=sys.argv[2], target='/CARDV/Movie/test.mp4',
-                 selector='P', speed=0, selectorMs=at, speedMs=at)
-    conn.sendall((json.dumps(start) + '\\n').encode())
-    with conn.makefile('rb') as replies:
-        for expected in sys.argv[3:]:
-            reply = replies.readline()
-            assert reply and json.loads(reply)['event'] == expected, (expected, reply)
+    def send(op, **values):
+        at = time.monotonic_ns() // 1_000_000
+        message = dict(op=op, selector='P', speed=0, selectorMs=at, speedMs=at, **values)
+        conn.sendall((json.dumps(message) + '\\n').encode())
+    send('start', mode=sys.argv[2], target=sys.argv[3])
+    due = time.monotonic() + 8
+    buffered = b''
+    for expected in sys.argv[4:]:
+        while b'\\n' not in buffered:
+            assert time.monotonic() < due, expected
+            try:
+                chunk = conn.recv(4096)
+            except socket.timeout:
+                send('lease')
+                continue
+            assert chunk, (expected, buffered)
+            buffered += chunk
+        reply, buffered = buffered.split(b'\\n', 1)
+        assert json.loads(reply)['event'] == expected, (expected, reply)
 """
 
 with tempfile.TemporaryDirectory() as temp:
@@ -48,12 +62,15 @@ with tempfile.TemporaryDirectory() as temp:
     (home / 'sample').mkdir()
     decoder = home / 'fitviewer-ytdec'
     decoder.write_text(f'#!{sys.executable}\n'
-                       'import sys\n'
+                       'import os, sys\n'
                        'from pathlib import Path\n'
+                       f'assert os.getuid() == os.getgid() == {APP_UID}\n'
+                       'assert "CapEff:\\t0000000000000000" in Path("/proc/self/status").read_text()\n'
                        'clip = Path(sys.argv[2])\n'
                        'if clip.name != "sample":\n'
+                       f'    assert clip.parent == Path({str(cache)!r})\n'
                        '    assert (clip / "index.bin").stat().st_size > 20\n'
-                       '    assert (clip / "video.h264").stat().st_size > 0\n'
+                       '    assert any(f.stat().st_size > 0 for f in clip.glob("video.h264*"))\n'
                        'print(\'{"ev":"ready"}\', flush=True)\n'
                        'assert sys.stdin.readline().startswith("clock 0 ")\n'
                        'print(\'{"ev":"eof"}\', flush=True)\n')
@@ -65,52 +82,67 @@ with tempfile.TemporaryDirectory() as temp:
         listener.listen()
         listener.settimeout(5)
 
-        def play(mode, *expected):
-            with subprocess.Popen([sys.executable, '-c', client, address, mode, *expected],
+        def play(mode, *expected, target='/CARDV/Movie/test.mp4'):
+            with subprocess.Popen([sys.executable, '-c', client, address, mode, target, *expected],
                                   user=APP_UID, group=APP_UID, extra_groups=[]) as app:
                 conn, _ = listener.accept()
                 with conn, subprocess.Popen([sys.executable, '-I', str(broker)], stdin=conn) as helper:
                     conn.close()
-                    assert app.wait(timeout=5) == 0, f'{mode} client failed'
+                    assert app.wait(timeout=10) == 0, f'{mode} client failed'
                     assert helper.wait(timeout=5) == 0, f'{mode} service failed'
 
+        cache_parent.symlink_to(data)
         play('sample', 'ready', 'ended')
         play('recording', 'cache_unavailable')
+        cache_parent.unlink()
+        assert not list(data.iterdir())
         play('sample', 'ready', 'ended')
-
-        print('Linux playback entry point passed with an inaccessible camera-media cache', flush=True)
+        assert cache_parent.stat().st_uid == 0 and stat.S_IMODE(cache_parent.stat().st_mode) == 0o711
+        assert cache.stat().st_uid == cache.stat().st_gid == APP_UID and stat.S_IMODE(cache.stat().st_mode) == 0o700
+        print('Linux playback entry point rejected a cache symlink and provisioned private app storage', flush=True)
 
         if len(sys.argv) == 4:
+            from test_fitviewer_rtsp import HOST, add_camera_address, simulated_camera
+
             # Match the MGU's loader path and camera address in this isolated container.
             loader = Path('/lib/ld-linux-x86-64.so.2')
             if not loader.exists():
                 loader.symlink_to('/lib64/ld-linux-x86-64.so.2')
-            with socket.socket() as device:
-                interface = struct.pack('16sH2x4s8x', b'lo:0', socket.AF_INET, socket.inet_aton('192.168.1.254'))
-                fcntl.ioctl(device, 0x8916, interface)
+            add_camera_address()
             shutil.copyfile(Path(sys.argv[1]).with_name('media_job.py'), home / 'media_job.py')
             shutil.copyfile(sys.argv[2], home / 'fitviewer-media').chmod(0o755)
+            fixture_dir = Path(sys.argv[3]).parent
             clip = Path(sys.argv[3]).read_bytes()
-            data.parent.chmod(0o755)
-            os.chown(data, APP_UID, APP_UID)
+            recording = False
 
             class Camera(BaseHTTPRequestHandler):
                 def do_GET(self):
-                    if self.path != '/CARDV/Movie/test.mp4':
+                    if self.path == '/CARDV/Movie/test.mp4':
+                        body = clip
+                    elif self.path == '/?custom=1&cmd=3014':
+                        body = f'<Function><Cmd>2016</Cmd><Status>{int(recording)}</Status></Function>'.encode()
+                    else:
                         self.send_error(404)
                         return
                     self.send_response(200)
-                    self.send_header('Content-Length', str(len(clip)))
+                    self.send_header('Content-Length', str(len(body)))
                     self.end_headers()
-                    self.wfile.write(clip)
+                    self.wfile.write(body)
 
-            with HTTPServer(('192.168.1.254', 80), Camera) as camera:
+            with HTTPServer((HOST, 80), Camera) as camera:
                 thread = threading.Thread(target=camera.serve_forever, daemon=True)
                 thread.start()
                 try:
                     play('recording', 'ready', 'ended')
-                    assert not list(data.iterdir()), 'recording cache was not cleared'
+                    assert not list(cache.iterdir()), 'recording cache was not cleared'
+                    play('live', 'recording_unconfirmed', target=f'rtsp://{HOST}/preview')
+                    recording = True
+                    with simulated_camera(fixture_dir / 'mp4/video.h264', fixture_dir / 'live.h264') as stream:
+                        url, seen, errors = stream
+                        play('live', 'ready', 'ended', target=url)
+                        assert seen[:4] == ['OPTIONS', 'DESCRIBE', 'SETUP', 'PLAY'] and not errors
+                    assert not list(cache.iterdir()), 'live cache was not cleared'
                 finally:
                     camera.shutdown()
                     thread.join()
-            print('Linux recording playback downloaded and demuxed H.264 through the real media job')
+            print('Linux playback prepared recordings and live RTSP through the real media job with old storage blocked')
