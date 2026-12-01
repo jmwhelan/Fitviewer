@@ -1,5 +1,21 @@
 # Fit Viewer vehicle test plan
 
+## Feature validation with Fit Viewer 0.3.6
+
+This version implements the temporary policy in IMPLEMENTATION_PLAN.md: Fit Viewer's features no longer depend on Park, zero speed, fresh vehicle signals or Passenger viewing. The Passenger viewing menu is removed. Vehicle signals remain diagnostic only. Earlier sections below describe historical releases and their former eligibility checks.
+
+Owner approval is required before any BMW installation. With the vehicle parked and safe power conditions, copy all three matching files from `dist/fitviewer-usb-0.3.6/mgu-repo/fitviewer/` to `mgu-repo/fitviewer/` on the USB drive, replacing the previous catalog. The same folder is in `dist/fitviewer-usb-0.3.6.zip`. Update through **MGU Store → USB** and confirm both **Fit Viewer** and **Fit Viewer local playback** show **0.3.6**. Both must be updated because their playback heartbeat protocol changed. If the tool is pending, wait for the next normal head-unit start.
+
+1. Open Fit Viewer. Expect no Passenger viewing menu and no waiting-for-Park messages on Local test clip, Recordings, Camera checks or Wi-Fi. Missing Vehicle signals must not block these screens.
+2. Play, pause, resume and stop the local clip. Leave the app during playback: video must disappear immediately and must stay stopped when returning until Play is selected again.
+3. With camera Wi-Fi connected, run Camera checks and refresh Recordings. Select a supported H.264 recording and Play. Expect playback or a specific connection/storage/format error, never a Park or passenger-consent prompt.
+4. Try Live preview only with normal camera recording intact. It must still refuse or stop if recording cannot be confirmed. Check recording before, during and after the test.
+5. Wi-Fi pairing and saved-network switch/return remain explicit button actions. Reported wireless projection must still block switching; changes made outside Fit Viewer must not cause an automatic return or unexpected join.
+6. Confirm OEM UI and RideTube still work and no video remains after exiting Fit Viewer. Stop testing if the unit becomes unstable or resource use is concerning.
+
+Host and isolated Linux simulations cover missing, stale and non-Park vehicle evidence. These checks do not require driving. Actual camera playback, recording preservation and OEM operation remain manual vehicle acceptance gates.
+
+
 Camera reachability and model display passed with 0.1.2. The owner's 0.1.4 photo confirmed that the alternate selector feed reports `P`. The 0.2.1 photo shows the BMW rendering the bundled local test clip.
 
 ## Temporary video storage with Fit Viewer 0.3.5

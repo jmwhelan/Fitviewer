@@ -3,11 +3,10 @@
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
-const { watchPark } = require('./park-monitor');
+const { watchScreen } = require('./screen-visibility');
 
 const SCREEN = 'WIFI';
 const SOCKET = '/run/fitviewer-wifi.sock';
-const LOCKED = 'Waiting for fresh Park and zero-speed readings.';
 const MESSAGES = {
     projection: 'End the reported wireless CarPlay or Android Auto session to switch here.',
     unavailable: 'Wi-Fi switching is unavailable. Use MGU Store → Settings → Wi-Fi.',
@@ -15,7 +14,6 @@ const MESSAGES = {
     camera_unsaved: 'Save the dashcam network again in MGU Store.',
     no_previous: 'No previous Wi-Fi is available. Use MGU Store to switch.',
     busy: 'Waiting for the current switch to finish.',
-    park: LOCKED,
     rejected: 'MGU Store could not start the switch.',
     timeout: 'Wi-Fi switch could not be confirmed. Check the current network.',
 };
@@ -66,12 +64,13 @@ function pairingFile(directory) {
     };
 }
 
-function startWifiScreen(ctx, camera, send = requestWifi, observePark = watchPark, store = pairingFile(ctx.dataDir)) {
+function startWifiScreen(ctx, camera, send = requestWifi, store = pairingFile(ctx.dataDir)) {
     const { ui } = ctx;
-    let monitor = null, timer = null, active = null, view = null;
-    let foreground = true, closed = false, allowed = false, nextPoll = 0, notice = '';
+    let timer = null, active = null, view = null;
+    let allowed = false, nextPoll = 0, notice = '';
     let paired = store.read();
     const shown = new Map();
+    const visible = watchScreen(ctx, SCREEN, sync);
 
     function set(id, value) {
         if (shown.get(id) === value) return;
@@ -96,7 +95,7 @@ function startWifiScreen(ctx, camera, send = requestWifi, observePark = watchPar
         set('WIFI_PAIR', !!(ready && !view.blocked && !view.target && view.currentSaved && view.current !== paired));
         set('WIFI_CONNECT', !!canConnect());
         set('WIFI_RESTORE', !!canRestore());
-        let message = LOCKED;
+        let message = '';
         if (allowed) {
             if (notice) message = notice;
             else if (!view) message = 'Checking Wi-Fi…';
@@ -111,23 +110,17 @@ function startWifiScreen(ctx, camera, send = requestWifi, observePark = watchPar
         set('WIFI_STATUS', message);
     }
     function sync() {
-        const visible = !closed && foreground && ui.isVisible(SCREEN) && ui.hasFocus(SCREEN) &&
-            (!ui.topScreen || ui.topScreen() === SCREEN);
-        if (visible && !monitor) {
-            monitor = observePark(ctx.signals, sync);
+        const onScreen = visible();
+        if (onScreen && !timer) {
             timer = setInterval(poll, 200);
             timer.unref();
-            render();
-        } else if (!visible && monitor) {
-            monitor.stop();
-            monitor = null;
+        } else if (!onScreen && timer) {
             clearInterval(timer);
+            timer = null;
         }
-        const proof = monitor && monitor.evidence();
-        const safe = !!proof;
-        if (allowed !== safe) {
-            allowed = safe;
-            if (!safe) {
+        if (allowed !== onScreen) {
+            allowed = onScreen;
+            if (!onScreen) {
                 const previous = active;
                 active = view = null;
                 if (previous && previous.request) previous.request.cancel();
@@ -136,7 +129,7 @@ function startWifiScreen(ctx, camera, send = requestWifi, observePark = watchPar
             nextPoll = 0;
             render();
         }
-        return proof;
+        return onScreen;
     }
     async function perform(task) {
         if (!sync() || active) return;
@@ -169,9 +162,8 @@ function startWifiScreen(ctx, camera, send = requestWifi, observePark = watchPar
         });
     }
     async function switchNetwork(op, extra, session) {
-        const proof = sync();
-        if (!proof) return;
-        const result = await read(session, send(Object.assign({ op }, proof, extra)));
+        if (!sync()) return;
+        const result = await read(session, send(Object.assign({ op }, extra)));
         if (!result) return;
         notice = result.code === 'requested' || result.code === 'uncertain' ? 'Waiting for Wi-Fi to switch…' :
             result.code === 'already' ? '' : MESSAGES[result.code] || MESSAGES.unavailable;
@@ -212,14 +204,6 @@ function startWifiScreen(ctx, camera, send = requestWifi, observePark = watchPar
         }
         render();
     }));
-    ui.onVisible((name) => { if (name === SCREEN) sync(); });
-    ui.onFocus((name) => { if (name === SCREEN) sync(); });
-    if (ui.onTop) ui.onTop(sync);
-    ctx.app.on('changeVisibility', (event) => {
-        if (event && typeof event.visible === 'boolean') foreground = event.visible;
-        sync();
-    });
-    ctx.app.on('shutdown', () => { closed = true; sync(); });
 }
 
 module.exports = { startWifiScreen, requestWifi };

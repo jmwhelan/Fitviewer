@@ -12,12 +12,11 @@ const { createCamera, describeFailure } = require(path.join(app, 'camera'));
 const { parseIdentity, parseRecordings, parseStreamEndpoint } = require(path.join(app, 'camera-xml'));
 const { start } = require(path.join(app, 'connection-screen'));
 const { startVehicleSignals } = require(path.join(app, 'vehicle-signals'));
-const { watchPark } = require(path.join(app, 'park-monitor'));
 const { startLocalSample } = require(path.join(app, 'local-sample'));
-const { startPassengerViewing } = require(path.join(app, 'passenger-viewing'));
 const { startCameraChecks } = require(path.join(app, 'camera-checks'));
 const { startRecordings } = require(path.join(app, 'recordings'));
 const { startWifiScreen } = require(path.join(app, 'wifi-screen'));
+const { watchScreen } = require(path.join(app, 'screen-visibility'));
 
 // Synthetic fixtures use the reply shapes documented by the pinned references.
 const identity = '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -260,7 +259,7 @@ async function streamFormatTests() {
 }
 
 async function cameraChecksTest() {
-    let visible = false, evidence = null, changed, stopped = 0, visibility, open;
+    let visible = false, visibility, open;
     const buttons = {}, labels = {};
     const application = new EventEmitter();
     const ui = {
@@ -282,31 +281,24 @@ async function cameraChecksTest() {
         },
         listRecordings() { listings++; return { result: Promise.resolve([{}]), cancel() {} }; },
     };
-    startCameraChecks({ app: application, ui }, camera, (signals, update) => {
-        changed = update;
-        return { evidence: () => evidence, stop: () => { stopped++; } };
-    });
+    startCameraChecks({ app: application, ui }, camera);
     try {
         buttons.OPEN_CAMERA_CHECKS();
         assert.strictEqual(open, 'CAMERA_CHECKS');
         visible = true;
         visibility(open);
-        await buttons.RUN_CAMERA_CHECKS();
-        assert.strictEqual(codec.length, 0);
-        evidence = {};
-        changed();
         const first = buttons.RUN_CAMERA_CHECKS();
         await buttons.RUN_CAMERA_CHECKS();
         assert.strictEqual(codec.length, 1);
-        evidence = null;
-        changed();
+        visible = false;
+        visibility(open);
         assert(codec[0].cancelled);
         codec[0].resolve('H.264');
         await first;
         assert.strictEqual(labels.CHECKS_CODEC, '');
         assert.strictEqual(listings, 0);
-        evidence = {};
-        changed();
+        visible = true;
+        visibility(open);
         const next = buttons.RUN_CAMERA_CHECKS();
         codec[1].resolve('H.265 (HEVC)');
         await next;
@@ -314,7 +306,6 @@ async function cameraChecksTest() {
         assert.strictEqual(labels.CHECKS_SD, 'SD recordings: 1');
         visible = false;
         visibility(open);
-        assert.strictEqual(stopped, 1);
         assert.strictEqual(labels.CHECKS_SD, '');
     } finally {
         application.emit('shutdown');
@@ -534,156 +525,47 @@ async function signalPollingTest() {
     assert.deepStrictEqual(published, [0]);
 }
 
-async function parkMonitorTest() {
-    let now = 1000, stopped = 0;
-    const watches = [];
-    const signals = {
-        watch(iface, instance, handlers, log, options) {
-            assert.strictEqual(instance, '1');
-            watches.push({ handlers, options });
-            options.onAvailability(true);
-            return Promise.resolve({ available: true, shutdown() { stopped++; } });
-        },
-    };
-    const monitor = watchPark(signals, () => {}, () => now);
-    await new Promise(setImmediate);
-    const [gear, speed] = watches;
-    const selector = (value) => gear.handlers.DataPowerTrain2({ statusGearSelectionDrive: value });
-    const velocity = (value) => speed.handlers.statusCarSpeed2({ speedVehicleCentreOfGravity: value });
-    assert.strictEqual(monitor.evidence(), null);
-    selector('P');
-    velocity(0);
-    assert.strictEqual(monitor.evidence(), null);
-    now += 500;
-    selector('P');
-    velocity(0);
-    assert.deepStrictEqual(monitor.evidence(), { selector: 'P', selectorMs: now, speed: 0, speedMs: now });
-    selector('N');
-    assert.strictEqual(monitor.evidence(), null);
-    selector('P');
-    now += 500;
-    selector('P');
-    assert(monitor.evidence());
-    velocity(1);
-    assert.strictEqual(monitor.evidence(), null);
-    velocity(0);
-    now += 500;
-    velocity(0);
-    assert(monitor.evidence());
-    now += 2501;
-    assert.strictEqual(monitor.evidence(), null);
-    gear.options.onAvailability(false);
-    gear.options.onAvailability(true);
-    selector('P');
-    velocity(0);
-    assert.strictEqual(monitor.evidence(), null);
-    monitor.stop();
-    assert.strictEqual(monitor.evidence(), null);
-    assert.strictEqual(stopped, 2);
-}
-
-async function passengerViewingTest() {
-    const app = new EventEmitter();
-    const rhmi = new EventEmitter();
-    const buttons = {};
-    let top = 'MAIN', focused = true, label, status;
-    const visibility = [], topChanges = [], commands = [], sockets = [];
-    function show(name) {
-        const old = top;
-        top = name;
-        if (old) visibility.forEach((fn) => fn(old, false));
-        if (name) visibility.forEach((fn) => fn(name, true));
-        topChanges.forEach((fn) => fn(name));
-    }
+async function visibilityTest() {
+    const application = new EventEmitter();
+    let shown = true, focused = true, top = 'TEST', visibleChange, focusChange, topChange;
+    let eligible, observed;
     const ui = {
-        rhmi,
-        onClick: (id, fn) => { buttons[id] = fn; },
-        onVisible: (fn) => { visibility.push(fn); },
-        onTop: (fn) => { topChanges.push(fn); },
-        onFocus() {},
-        isVisible: (name) => top === name,
-        hasFocus: () => focused,
-        topScreen: () => top,
-        open: show,
-        text: (id, text) => { if (id === 'PASSENGER_STATUS') label = text; },
-        visible() {},
-        enabled() {},
+        onVisible: (fn) => { visibleChange = fn; },
+        onFocus: (fn) => { focusChange = fn; },
+        onTop: (fn) => { topChange = fn; },
+        isVisible: () => shown, hasFocus: () => focused, topScreen: () => top,
     };
-    const gpu = { native: true, ready: true, onScreen: true, info: { video: true }, dropVideo() {} };
-    const ctx = { app, ui, display: { gpu }, loop() {} };
-    const passenger = startPassengerViewing(ctx, () => 1000);
-    const observe = () => ({ evidence: () => null, stop() {} });
-    const playback = startLocalSample(ctx, () => {
-        const socket = new EventEmitter();
-        socket.write = (line) => { commands.push(JSON.parse(line)); return true; };
-        socket.destroy = () => { socket.destroyed = true; };
-        sockets.push(socket);
-        return socket;
-    }, observe, undefined, passenger);
-    const file = '/CARDV/Movie/test.mp4';
-    const camera = {
-        listRecordings: () => ({
-            result: Promise.resolve([{ path: file, size: 1000 }]), cancel() {},
-        }),
-    };
-    startRecordings(ctx, camera, playback, observe, passenger);
-    passenger.onChange(() => { status = passenger.evidence(); });
-    assert.strictEqual(passenger.evidence(), null);
-    buttons.PASSENGER_ENABLE();
-    assert.strictEqual(passenger.evidence(), null);
-    buttons.OPEN_PASSENGER_VIEWING();
-    assert.strictEqual(label, 'Off');
+    eligible = watchScreen({ app: application, ui }, 'TEST', () => { observed = eligible(); });
+    assert(eligible());
+    application.emit('changeVisibility', { visible: false });
+    assert.strictEqual(observed, false);
+    application.emit('changeVisibility', { visible: true });
+    assert.strictEqual(observed, true);
     focused = false;
-    buttons.PASSENGER_ENABLE();
-    assert.strictEqual(passenger.evidence(), null);
+    focusChange('TEST');
+    assert.strictEqual(observed, false);
     focused = true;
-    buttons.PASSENGER_ENABLE();
-    assert.strictEqual(label, 'On for this session');
-    assert(/^[a-f0-9]{24}$/.test(status.passengerSession));
-    assert.strictEqual(status.passengerMs, 1000);
-    show(null);
-    rhmi.emit('applicationStackChanged', {});
-    app.emit('changeVisibility', { visible: false });
-    assert.strictEqual(passenger.evidence(), null);
-    show('MAIN');
-    buttons.OPEN_RECORDINGS();
-    assert.deepStrictEqual(passenger.evidence(), status);
-    await buttons.RECORDINGS_REFRESH();
-    buttons.RECORDING_0();
-    assert.strictEqual(top, 'LOCAL_SAMPLE');
-    show(null);
-    app.emit('changeVisibility', { visible: false });
-    show('LOCAL_SAMPLE');
-    buttons.SAMPLE_PLAY();
-    sockets[0].emit('connect');
-    assert.deepStrictEqual(commands[0], Object.assign({ op: 'start', mode: 'recording', target: file }, status));
-    app.emit('changeVisibility', { visible: false });
-    assert(sockets[0].destroyed);
-    assert.strictEqual(passenger.evidence(), null);
-    show('MAIN');
-    app.emit('entryPointExecute');
-    buttons.OPEN_PASSENGER_VIEWING();
-    assert.strictEqual(passenger.evidence(), null);
-    assert.strictEqual(label, 'Off');
-    buttons.PASSENGER_ENABLE();
-    app.emit('entryPointExecute');
-    assert.strictEqual(passenger.evidence(), null);
-    buttons.PASSENGER_ENABLE();
-    buttons.PASSENGER_DISABLE();
-    assert.strictEqual(status, null);
-    buttons.PASSENGER_ENABLE();
-    show(null);
-    await new Promise((resolve) => setTimeout(resolve, 2050));
-    show('PASSENGER_VIEWING');
-    assert.strictEqual(label, 'Off');
-    buttons.PASSENGER_ENABLE();
-    app.emit('shutdown');
-    assert.strictEqual(status, null);
+    top = 'OTHER';
+    topChange(top);
+    assert.strictEqual(observed, false);
+    top = 'TEST';
+    topChange(top);
+    assert.strictEqual(observed, true);
+    shown = false;
+    visibleChange('TEST', false);
+    assert.strictEqual(observed, false);
+    shown = true;
+    visibleChange('TEST', true);
+    assert.strictEqual(observed, true);
+    application.emit('shutdown');
+    assert.strictEqual(observed, false);
+    application.emit('entryPointExecute');
+    visibleChange('TEST', true);
+    assert.strictEqual(observed, false);
 }
 
 async function localSampleTest() {
-    let shown = true, focused = true, render, attached = 0, dropped = 0, drawn = 0, signalChanged;
-    let evidence = null, grant = null, grantChanged;
+    let shown = true, focused = true, render, attached = 0, dropped = 0, drawn = 0;
     const commands = [], buttons = {}, sockets = [], app = new EventEmitter();
     const connect = () => {
         const s = new EventEmitter();
@@ -710,17 +592,8 @@ async function localSampleTest() {
     };
     startLocalSample({ app, ui, display: { gpu }, canvas: () => cv, loop: (s, fps, fn) => { render = fn; },
         hideButton: (id, hidden) => { if (id === 'SAMPLE_PAUSE') hiddenPause = hidden; } },
-        connect, (signals, changed) => {
-            signalChanged = changed;
-            return { evidence: () => evidence, stop() {} };
-        }, camera, {
-            evidence: () => grant,
-            onChange: (fn) => { grantChanged = fn; },
-        });
+        camera, connect);
     try {
-        buttons.SAMPLE_PLAY();
-        assert.strictEqual(sockets.length, 0);
-        evidence = { selector: 'P', selectorMs: 1, speed: 0, speedMs: 1 };
         buttons.SAMPLE_PLAY();
         sockets[0].emit('connect');
         assert.strictEqual(commands[0].op, 'start');
@@ -736,14 +609,13 @@ async function localSampleTest() {
         buttons.SAMPLE_PAUSE();
         assert.strictEqual(commands[2].op, 'resume');
 
-        evidence = null;
-        signalChanged();
+        app.emit('changeVisibility', { visible: false });
         assert(sockets[0].destroyed);
         assert.strictEqual(dropped, 1);
         render();
         assert.strictEqual(drawn, 1);
 
-        evidence = { selector: 'P', selectorMs: 2, speed: 0, speedMs: 2 };
+        app.emit('changeVisibility', { visible: true });
         render();
         assert.strictEqual(sockets.length, 1);
         buttons.SAMPLE_PLAY();
@@ -765,22 +637,16 @@ async function localSampleTest() {
         assert.strictEqual(sockets.length, 3);
 
         shown = focused = true;
-        evidence = null;
-        grant = { passengerSession: 'a'.repeat(24), passengerMs: 123 };
-        grantChanged();
         buttons.SAMPLE_PLAY();
         sockets[3].emit('connect');
-        assert.deepStrictEqual(commands[commands.length - 1], Object.assign({ op: 'start', mode: 'sample' }, grant));
+        const start = commands[commands.length - 1];
+        assert.strictEqual(start.mode, 'sample');
+        assert.strictEqual(typeof start.leaseMs, 'number');
+        assert.strictEqual(start.selector, undefined);
+        assert.strictEqual(start.passengerSession, undefined);
         sockets[3].emit('data', Buffer.from('{"event":"ready"}\n'));
-        const previouslyDrawn = drawn;
-        render();
-        assert.strictEqual(drawn, previouslyDrawn + 1);
-        evidence = { selector: 'P', selectorMs: 3, speed: 0, speedMs: 3 };
-        grant = null;
-        grantChanged();
+        sockets[3].emit('close');
         assert(sockets[3].destroyed);
-        render();
-        assert.strictEqual(drawn, previouslyDrawn + 1);
 
         buttons.OPEN_LIVE_PREVIEW();
         assert.strictEqual(hiddenPause, true);
@@ -808,8 +674,8 @@ async function localSampleTest() {
 async function recordingsTest() {
     const application = new EventEmitter();
     const actions = {}, labels = {}, rows = {};
-    let shown = false, evidence = null, updatePark, changeVisibility, requested = 0, selection;
-    let grant = null, grantChanged, listingRequest, cancelled = false;
+    let shown = false, changeVisibility, requested = 0, selection;
+    let listingRequest, cancelled = false;
     const ui = {
         onClick: (id, action) => { actions[id] = action; },
         onVisible: (action) => { changeVisibility = action; },
@@ -829,33 +695,26 @@ async function recordingsTest() {
         },
     };
     const playback = { open: (mode, file) => { selection = [mode, file]; } };
-    startRecordings({ app: application, ui }, camera, playback, (signals, changed) => {
-        updatePark = changed;
-        return { evidence: () => evidence, stop() {} };
-    }, { evidence: () => grant, onChange: (fn) => { grantChanged = fn; } });
+    startRecordings({ app: application, ui }, camera, playback);
     try {
         actions.OPEN_RECORDINGS();
         await actions.RECORDINGS_REFRESH();
-        assert.strictEqual(requested, 0);
-        evidence = {};
-        updatePark();
-        await actions.RECORDINGS_REFRESH();
+        assert.strictEqual(requested, 1);
         assert(labels.RECORDING_4.indexOf('clip4.mp4') !== -1);
         actions.RECORDINGS_NEXT();
         assert(labels.RECORDING_0.indexOf('clip5.mp4') !== -1);
         assert.strictEqual(rows.RECORDING_1, false);
         actions.RECORDING_0();
         assert.deepStrictEqual(selection, ['recording', '/CARDV/Movie/clip5.mp4']);
-        evidence = null;
-        updatePark();
+        shown = false;
+        changeVisibility('RECORDINGS', false);
         assert.strictEqual(rows.RECORDING_0, false);
         assert.strictEqual(labels.RECORDING_0, '');
         selection = null;
         actions.RECORDING_0();
         assert.strictEqual(selection, null);
 
-        grant = { passengerSession: 'a'.repeat(24), passengerMs: 123 };
-        grantChanged();
+        actions.OPEN_RECORDINGS();
         await actions.RECORDINGS_REFRESH();
         actions.RECORDING_0();
         assert.deepStrictEqual(selection, ['recording', '/CARDV/Movie/clip0.mp4']);
@@ -863,8 +722,7 @@ async function recordingsTest() {
         let resolveListing;
         listingRequest = new Promise((resolve) => { resolveListing = resolve; });
         const refresh = actions.RECORDINGS_REFRESH();
-        grant = null;
-        grantChanged();
+        application.emit('changeVisibility', { visible: false });
         assert(cancelled);
         resolveListing(clips);
         await refresh;
@@ -879,7 +737,7 @@ async function wifiScreenTest() {
     const buttons = {}, labels = {}, enabled = {};
     const cameraNetwork = 'Camera Wi-Fi', normalNetwork = 'Home Wi-Fi';
     const sent = [];
-    let visible = false, change, onPark, paired, assessments = 0, proof = null;
+    let visible = false, change, paired, assessments = 0;
     let view = { code: 'ok', current: cameraNetwork, currentSaved: true };
     const ui = {
         onClick: (id, fn) => { buttons[id] = fn; },
@@ -897,10 +755,8 @@ async function wifiScreenTest() {
         assessments++;
         return { result: Promise.resolve({ model: 'Test FITCAMX' }), cancel() {} };
     }
-    startWifiScreen({ app: application, ui }, { probeIdentity }, send, (signals, update) => {
-        onPark = update;
-        return { evidence: () => proof, stop() {} };
-    }, { read: () => paired, write: (name) => { paired = name; } });
+    startWifiScreen({ app: application, ui }, { probeIdentity }, send,
+        { read: () => paired, write: (name) => { paired = name; } });
     function reopen() {
         visible = false;
         change('WIFI');
@@ -915,12 +771,6 @@ async function wifiScreenTest() {
     }
     try {
         buttons.OPEN_WIFI();
-        await buttons.WIFI_PAIR();
-        await buttons.WIFI_CONNECT();
-        assert.strictEqual(assessments, 0);
-        assert.strictEqual(sent.length, 0);
-        proof = { selector: 'P', selectorMs: 1000, speed: 0, speedMs: 1100 };
-        onPark();
         await until(() => enabled.WIFI_PAIR);
         await buttons.WIFI_PAIR();
         assert.strictEqual(paired, cameraNetwork);
@@ -930,14 +780,13 @@ async function wifiScreenTest() {
         await until(() => enabled.WIFI_CONNECT);
         await buttons.WIFI_CONNECT();
         assert.deepStrictEqual(sent.filter((m) => m.op === 'connect'),
-            [Object.assign({ op: 'connect', camera: cameraNetwork, current: normalNetwork }, proof)]);
+            [{ op: 'connect', camera: cameraNetwork, current: normalNetwork }]);
         view = { code: 'ok', current: cameraNetwork, currentSaved: true, camera: cameraNetwork, previous: normalNetwork };
         reopen();
         await until(() => enabled.WIFI_RESTORE);
         await buttons.WIFI_RESTORE();
-        assert.deepStrictEqual(sent.filter((m) => m.op === 'restore'), [Object.assign({ op: 'restore' }, proof)]);
-        proof = null;
-        onPark();
+        assert.deepStrictEqual(sent.filter((m) => m.op === 'restore'), [{ op: 'restore' }]);
+        application.emit('changeVisibility', { visible: false });
         await buttons.WIFI_RESTORE();
         assert.strictEqual(sent.filter((m) => m.op === 'restore').length, 1);
         assert.strictEqual(labels.WIFI_PREVIOUS, '');
@@ -957,8 +806,7 @@ async function main() {
     await wifiScreenTest();
     await vehicleSignalsTests();
     await signalPollingTest();
-    await parkMonitorTest();
-    await passengerViewingTest();
+    await visibilityTest();
     await localSampleTest();
     console.log('Fit Viewer XML, HTTP, and screen tests passed on Node ' + process.version);
 }

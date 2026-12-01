@@ -1,10 +1,9 @@
 'use strict';
 
-const { watchPark } = require('./park-monitor');
+const { watchScreen } = require('./screen-visibility');
 const { describeFailure } = require('./camera');
 
 const SCREEN = 'CAMERA_CHECKS';
-const LOCKED = 'Waiting for fresh Park and zero-speed readings.';
 const READY = 'Select Run checks while connected to the camera Wi-Fi.';
 const ERRORS = {
     timeout: 'Timed out', network: 'Camera unreachable', camera: 'Camera rejected the request',
@@ -12,40 +11,27 @@ const ERRORS = {
     path: 'Unrecognized recording path', size: 'Response exceeded the size limit',
 };
 
-function startCameraChecks(ctx, camera, observePark = watchPark) {
+function startCameraChecks(ctx, camera) {
     const { ui } = ctx;
-    let park = null;
-    let timer = null;
     let active = null;
-    let allowed = false;
-    let foreground = true;
-    let closed = false;
+    let wasVisible = false;
     const text = (id, value) => ui.text(id, value, 0, 'Text', { literal: true });
+    const visible = watchScreen(ctx, SCREEN, sync);
 
     function sync() {
-        const visible = !closed && foreground && ui.isVisible(SCREEN) && ui.hasFocus(SCREEN);
-        if (visible && !park) {
-            park = observePark(ctx.signals, sync);
-            timer = setInterval(sync, 200);
-            timer.unref();
-        } else if (!visible && park) {
-            park.stop();
-            park = null;
-            clearInterval(timer);
-        }
-        const safe = !!(park && park.evidence());
-        if (!safe && active) {
+        const shown = visible();
+        if (!shown && active) {
             const request = active;
             active = null;
             if (request.pending) request.pending.cancel();
         }
-        if (safe !== allowed) {
-            allowed = safe;
-            text('CHECKS_STATUS', safe ? READY : LOCKED);
+        if (shown !== wasVisible) {
+            wasVisible = shown;
+            text('CHECKS_STATUS', READY);
             text('CHECKS_CODEC', '');
             text('CHECKS_SD', '');
         }
-        return safe;
+        return shown;
     }
 
     async function read(session, operation, row, label, format, explain) {
@@ -75,13 +61,6 @@ function startCameraChecks(ctx, camera, observePark = watchPark) {
             if (active === session) active = null;
         }
     });
-    ui.onVisible((name) => { if (name === SCREEN) sync(); });
-    ui.onFocus((name) => { if (name === SCREEN) sync(); });
-    ctx.app.on('changeVisibility', (event) => {
-        if (event && typeof event.visible === 'boolean') foreground = event.visible;
-        sync();
-    });
-    ctx.app.on('shutdown', () => { closed = true; sync(); });
 }
 
 module.exports = { startCameraChecks };

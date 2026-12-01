@@ -1,7 +1,6 @@
 """Test the Wi-Fi switcher's privileged boundary with a simulated MGU uplink."""
 
 import importlib.util
-import runpy
 import struct
 import unittest
 from pathlib import Path
@@ -12,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[1] / 'native/fitviewer-local'
 spec = importlib.util.spec_from_file_location('wifi_control', ROOT / 'wifi_control.py')
 wifi_control = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(wifi_control)
-valid_evidence = runpy.run_path(str(ROOT / 'broker.py'))['valid_evidence']
 
 
 class WifiTest(unittest.TestCase):
@@ -21,10 +19,10 @@ class WifiTest(unittest.TestCase):
         self.wifi = {'enabled': True, 'link': 'online', 'ssid': 'Home', 'saved': ['Home', 'Camera', 'Other']}
         self.read = Mock(side_effect=lambda: self.wifi)
         self.relay = Mock(return_value=True)
-        self.service = wifi_control.Switcher(lambda: self.at, valid_evidence, self.read, self.relay)
+        self.service = wifi_control.Switcher(lambda: self.at, self.read, self.relay)
 
     def command(self, op='connect', **changes):
-        request = {'op': op, 'selector': 'P', 'speed': 0, 'selectorMs': self.at, 'speedMs': self.at}
+        request = {'op': op}
         if op == 'connect':
             request.update(camera='Camera', current='Home')
         request.update(changes)
@@ -61,8 +59,8 @@ class WifiTest(unittest.TestCase):
         self.assertEqual(self.command(current='Other'), 'network_changed')
         self.assertEqual(self.command('restore', camera='Other'), 'invalid')
         self.assertEqual(self.command('restore'), 'no_previous')
-        self.assertEqual(self.command(selector='N'), 'park')
-        self.assertEqual(self.command(speedMs=self.at - 2501), 'park')
+        self.assertEqual(self.command(selector='N'), 'invalid')
+        self.assertEqual(self.command(speedMs=self.at - 2501), 'invalid')
         self.wifi['paused'] = 'carplay'
         self.assertEqual(self.command(), 'projection')
         self.wifi['paused'] = 'android-auto'
@@ -83,14 +81,7 @@ class WifiTest(unittest.TestCase):
         self.assertEqual(self.command('restore'), 'requested')
         self.assertEqual([call.args[0] for call in self.relay.call_args_list], ['Camera', 'Home'])
 
-    def test_expired_park_at_relay_and_a_rejected_join(self):
-        def slow_read():
-            self.at += 2600
-            return self.wifi
-        self.read.side_effect = slow_read
-        self.assertEqual(self.command(), 'park')
-        self.relay.assert_not_called()
-        self.read.side_effect = lambda: self.wifi
+    def test_rejected_join(self):
         self.relay.return_value = False
         self.assertEqual(self.command(), 'rejected')
         self.assertIsNone(self.status()['previous'])

@@ -1,10 +1,9 @@
 'use strict';
 
-const { watchPark } = require('./park-monitor');
+const { watchScreen } = require('./screen-visibility');
 
 const SCREEN = 'RECORDINGS';
 const PAGE_SIZE = 5;
-const LOCKED = 'Waiting for fresh Park and zero-speed readings.';
 const READY = 'Select Refresh to read the camera SD card.';
 const clipButton = (row) => 'RECORDING_' + row;
 
@@ -16,48 +15,33 @@ function label(clip) {
     return emergency + date + file + size;
 }
 
-function startRecordings(ctx, camera, playback, observePark = watchPark, passengerViewing) {
+function startRecordings(ctx, camera, playback) {
     const { ui } = ctx;
-    let park = null, timer = null, pending = null, allowed = false, grant = null;
-    let visibleApp = true, closed = false, clips = [], page = 0;
+    let pending = null, wasVisible = false, clips = [], page = 0;
     const text = (id, value) => ui.text(id, value, 0, 'Text', { literal: true });
     const status = (value) => text('RECORDINGS_STATUS', value);
+    const visible = watchScreen(ctx, SCREEN, sync);
     function render() {
         for (let i = 0; i < PAGE_SIZE; i++) {
             const clip = clips[page * PAGE_SIZE + i];
             text(clipButton(i), clip ? label(clip) : '');
             ui.visible(clipButton(i), !!clip);
         }
-        ui.enabled('RECORDINGS_PREV', allowed && page > 0);
-        ui.enabled('RECORDINGS_NEXT', allowed && (page + 1) * PAGE_SIZE < clips.length);
+        ui.enabled('RECORDINGS_PREV', wasVisible && page > 0);
+        ui.enabled('RECORDINGS_NEXT', wasVisible && (page + 1) * PAGE_SIZE < clips.length);
     }
     function sync() {
-        const visible = !closed && visibleApp && ui.isVisible(SCREEN) && ui.hasFocus(SCREEN) &&
-            (!ui.topScreen || ui.topScreen() === SCREEN);
-        if (visible && !park) {
-            park = observePark(ctx.signals, sync);
-            timer = setInterval(sync, 200);
-            timer.unref();
-            render();
-        } else if (!visible && park) {
-            park.stop();
-            park = null;
-            clearInterval(timer);
-        }
-        const passengerEvidence = visible && passengerViewing && passengerViewing.evidence();
-        const next = passengerEvidence ? passengerEvidence.passengerSession : null;
-        const safe = !!(passengerEvidence || (park && park.evidence()));
-        if (allowed !== safe || grant !== next) {
-            allowed = safe;
-            grant = next;
+        const shown = visible();
+        if (wasVisible !== shown) {
+            wasVisible = shown;
             if (pending) pending.cancel();
             pending = null;
             clips = [];
             page = 0;
-            status(safe ? READY : LOCKED);
+            status(READY);
             render();
         }
-        return safe;
+        return shown;
     }
     function showPage() {
         status(clips.length ? (page * PAGE_SIZE + 1) + '–' + Math.min((page + 1) * PAGE_SIZE, clips.length) +
@@ -96,23 +80,6 @@ function startRecordings(ctx, camera, playback, observePark = watchPark, passeng
             if (clip) playback.open('recording', clip.path);
         });
     }
-    ui.onVisible((name, shown) => {
-        if (name !== SCREEN) return;
-        if (shown) visibleApp = true;
-        sync();
-    });
-    ui.onFocus((name) => { if (name === SCREEN) sync(); });
-    if (ui.onTop) ui.onTop((top) => {
-        if (top === SCREEN) visibleApp = true;
-        sync();
-    });
-    if (passengerViewing) passengerViewing.onChange(sync);
-    ctx.app.on('entryPointExecute', () => { visibleApp = true; sync(); });
-    ctx.app.on('changeVisibility', (event) => {
-        if (event && typeof event.visible === 'boolean') visibleApp = event.visible;
-        sync();
-    });
-    ctx.app.on('shutdown', () => { closed = true; sync(); });
 }
 
 module.exports = { startRecordings };

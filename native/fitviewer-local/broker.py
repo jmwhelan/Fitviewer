@@ -3,7 +3,6 @@
 import grp
 import json
 import os
-import re
 import selectors
 import shutil
 import signal
@@ -22,7 +21,6 @@ APP_ROOT = '/var/opt/public/oap'
 TOOL_ROOT = Path('/var/opt/fitviewer-local')
 MANAGER_UID = 12201
 FRAME_FILE = '/dev/shm/mgu-video-fitviewer-media'
-MAX_AGE_MS = 2500
 HEARTBEAT_MS = 800
 MAX_SESSION_MS = 610000
 SIZE = (640, 360)
@@ -71,24 +69,8 @@ def drop_privileges(uid):
     os.umask(0o077)
 
 
-def valid_evidence(msg, at):
-    if msg.get('selector') != 'P' or type(msg.get('speed')) is not int or msg['speed'] != 0:
-        return False
-    return all(type(msg.get(k)) is int and 0 <= at - msg[k] <= MAX_AGE_MS
-               for k in ('selectorMs', 'speedMs'))
-
-
-def playback_authorization(msg, at):
-    if 'passengerSession' in msg or 'passengerMs' in msg:
-        grant = msg.get('passengerSession')
-        timestamp = msg.get('passengerMs')
-        if (isinstance(grant, str) and re.fullmatch(r'[0-9a-f]{24}', grant) and
-                type(timestamp) is int and 0 <= at - timestamp < HEARTBEAT_MS and
-                not {'selector', 'selectorMs', 'speed', 'speedMs'}.intersection(msg)):
-            return grant, timestamp + HEARTBEAT_MS
-    elif valid_evidence(msg, at):
-        return '', min(msg['selectorMs'], msg['speedMs']) + MAX_AGE_MS
-    return None
+def valid_lease(timestamp, at):
+    return type(timestamp) is int and 0 <= at - timestamp < HEARTBEAT_MS
 
 
 def provision_media_cache(root, uid):
@@ -172,8 +154,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
     ready = paused = False
     pending = {'client': b'', 'decoder': b''}
     started = mono_ms()
-    lease_until = evidence_until = started + 2000
-    authority = None
+    lease_until = started + 2000
     result = 'stopped'
 
     def start_decoder(directory, wait):
@@ -198,9 +179,9 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
             wait.register(conn, selectors.EVENT_READ, 'client')
             while True:
                 at = mono_ms()
-                deadline = min(lease_until, evidence_until, started + MAX_SESSION_MS)
+                deadline = min(lease_until, started + MAX_SESSION_MS)
                 if at >= deadline:
-                    result = 'locked'
+                    result = 'lease_expired'
                     return
                 if job:
                     status = job.poll()
@@ -245,8 +226,8 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                         if not isinstance(msg, dict):
                             raise ValueError('invalid message')
                         now = mono_ms()
-                        if now >= min(lease_until, evidence_until, started + MAX_SESSION_MS):
-                            result = 'locked'
+                        if now >= min(lease_until, started + MAX_SESSION_MS):
+                            result = 'lease_expired'
                             return
                         if source == 'decoder':
                             event = msg.get('ev')
@@ -261,9 +242,9 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                         op = msg.get('op')
                         if op == 'stop':
                             return
-                        authorization = playback_authorization(msg, now)
-                        if not authorization or (authority is not None and authority != authorization[0]):
-                            result = 'locked'
+                        heartbeat = msg.get('leaseMs')
+                        if not valid_lease(heartbeat, now):
+                            result = 'lease_expired'
                             return
                         if op == 'start' and mode is None:
                             mode = msg.get('mode', 'sample')
@@ -295,8 +276,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                             send('resumed')
                         elif op != 'lease' or mode is None:
                             raise ValueError('invalid command')
-                        lease_until = now + HEARTBEAT_MS
-                        authority, evidence_until = authorization
+                        lease_until = heartbeat + HEARTBEAT_MS
     except (OSError, ValueError, RecursionError):
         result = 'decoder_failed'
     finally:

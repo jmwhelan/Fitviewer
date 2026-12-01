@@ -35,7 +35,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
     conn.connect(sys.argv[1])
     def send(op, **values):
         at = time.monotonic_ns() // 1_000_000
-        message = dict(op=op, selector='P', speed=0, selectorMs=at, speedMs=at, **values)
+        message = dict(op=op, leaseMs=at, **values)
         conn.sendall((json.dumps(message) + '\\n').encode())
     send('start', mode=sys.argv[2], target=sys.argv[3])
     due = time.monotonic() + 8

@@ -1,4 +1,4 @@
-"""Relay only explicit, parked joins of saved Wi-Fi networks to MGU Uplink."""
+"""Relay only explicit joins of saved Wi-Fi networks to MGU Uplink."""
 
 import json
 import os
@@ -15,7 +15,6 @@ STATUS = '/run/mgu-uplink/status.json'
 UPLINK = '/run/mgu-uplink/ctl.sock'
 MAX_LINE = 2048
 JOIN_MS = 30000
-EVIDENCE = {'selector', 'selectorMs', 'speed', 'speedMs'}
 
 
 def ssid(value):
@@ -81,8 +80,8 @@ def join(network):
 
 
 class Switcher:
-    def __init__(self, now, valid, read=read_wifi, relay=join):
-        self.now, self.valid, self.read, self.relay = now, valid, read, relay
+    def __init__(self, now, read=read_wifi, relay=join):
+        self.now, self.read, self.relay = now, read, relay
         self.previous = self.camera = self.target = None
         self.deadline = 0
         self.outcome = None
@@ -119,10 +118,8 @@ class Switcher:
             view = self.snapshot()
             view.pop('saved', None)
             return view
-        if op not in ('connect', 'restore') or not self.valid(request, self.now()):
-            return {'code': 'park' if op in ('connect', 'restore') else 'invalid'}
-        expected_keys = EVIDENCE | ({'op', 'camera', 'current'} if op == 'connect' else {'op'})
-        if set(request) != expected_keys:
+        expected_keys = {'op', 'camera', 'current'} if op == 'connect' else {'op'}
+        if op not in ('connect', 'restore') or set(request) != expected_keys:
             return {'code': 'invalid'}
         view = self.snapshot()
         if view['code'] != 'ok' or view['blocked']:
@@ -150,8 +147,6 @@ class Switcher:
             if (current and current != self.camera) or (joining and joining != self.camera):
                 return {'code': 'network_changed'}
             target = self.previous
-        if not self.valid(request, self.now()):
-            return {'code': 'park'}
         if op == 'connect':
             self.previous, self.camera = current, camera
         self.target, self.deadline, self.outcome = target, self.now() + JOIN_MS, None
@@ -180,7 +175,7 @@ def main():
     if os.environ.get('LISTEN_PID') != str(os.getpid()) or os.environ.get('LISTEN_FDS') != '1':
         raise SystemExit('Fit Viewer Wi-Fi requires its systemd socket')
     broker = runpy.run_path(str(Path(__file__).with_name('broker.py')))
-    switcher = Switcher(broker['mono_ms'], broker['valid_evidence'])
+    switcher = Switcher(broker['mono_ms'])
     with socket.socket(fileno=3) as listener:
         while True:
             conn, _ = listener.accept()

@@ -68,9 +68,6 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
     sock.settimeout(5)
     sock.connect('/run/fitviewer-wifi.sock')
     req = json.loads(sys.argv[2])
-    at = int(time.monotonic() * 1000)
-    if req['op'] != 'status':
-        req.update(selector='P', selectorMs=at, speed=0, speedMs=at)
     sock.sendall((json.dumps(req) + '\n').encode())
     try:
         reply = sock.makefile('rb').readline()

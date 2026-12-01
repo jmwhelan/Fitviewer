@@ -175,3 +175,33 @@ The BMW app grants permission only after **Enable for this session**. The app cl
 - Fit Viewer provisions the fixed `/var/opt/fitviewer-local/media-cache/<app UID>` directory after authenticating the socket peer and before dropping privileges. The parent is root-owned and not listable by apps. The per-app directory is mode 0700. The service adds only `CAP_CHOWN` for this setup, and media work still runs as the unprivileged Fit Viewer UID. Normal session cleanup and existing size limits remain. The pinned MGU Store removes the tool root, including this directory, when the tool is uninstalled.
 - Host app, broker and Wi-Fi tests passed. The Linux fixture above now runs both the real HTTP recording path and real RTSP media path against simulated camera feeds with the previous app-data path blocked. It verifies an unprivileged stand-in decoder receives prepared video from the new location, session media is cleaned, and a cache symlink is refused. It also verifies live preview fails closed when the mock camera cannot confirm recording.
 - `python3 tools/fitviewer_package.py` built `dist/fitviewer-usb-0.3.5.zip`. The packaged Node 8 suite, ZIP integrity, Store discovery, catalog sizes and hashes, and both artifact validators passed. The [parked BMW check](vehicle-test-plan.md#temporary-video-storage-with-fit-viewer-035) is still pending.
+
+
+## 0.3.6 temporary feature validation policy
+
+Completed the interrupted implementation of plan commit `d4db41d`. The owner's latest plan and request to finish authorize this temporary exception to the older Park/passenger policy in AGENTS.md. Local playback, live preview, recording browsing/playback, camera diagnostics and explicit Wi-Fi actions no longer depend on gear, speed, vehicle-state freshness or passenger consent. The Passenger viewing screen and its session controller are removed. Vehicle signals remain available for diagnostics. Restoring eligibility checks requires the separate review described in IMPLEMENTATION_PLAN.md.
+
+Playback still requires the visible, focused top screen, the active native renderer and the authenticated app UID. A bounded monotonic heartbeat replaces the old vehicle/passenger evidence in helper IPC; missing, future, malformed or expired leases terminate playback. Visibility/focus/renderer loss, helper disconnect and shutdown still detach video and stop the session. Recording confirmation, camera URL/path restrictions, storage quotas, least privilege, projection checks and explicit Wi-Fi join/return remain. Original RideTube and OEM services were not changed.
+
+Validation completed on the host and in isolated Linux simulations; no BMW install or test was performed:
+
+- `npm test`: passed on host Node 24.19.0. Updated tests exercise playback without vehicle evidence, codec refusal, pause/resume, recording pagination and selection, cancellation and late replies, explicit Wi-Fi actions, foreground/focus/top-screen eligibility, renderer loss, helper failure and shutdown.
+- `python3 -B tools/test_fitviewer_broker.py`: 4 tests passed, including lifecycle subcases for absent/malformed/stale lease, silence, disconnect, non-Park/stale/unknown vehicle signals, media cleanup and recording confirmation loss.
+- `python3 -B tools/test_fitviewer_wifi.py`: 5 tests passed, covering join/return without vehicle evidence, strict request fields, projection, saved networks, third-network changes, missing acknowledgements, relay rejection and peer UID refusal.
+- `python3 tools/fitviewer_package.py`: generated both 0.3.6 archives and `dist/fitviewer-usb-0.3.6.zip`; synthetic sample MGYI validation and decoded pixel comparison passed. Native decoder/media binaries are unchanged from 0.3.5; no new native compile was required.
+- Packaged scripts passed the full app suite on pinned Linux AMD64 Node 8.16.2 using the command below.
+- The existing Linux Wi-Fi fixture passed socket activation, real peer UID authentication and exact explicit join/return. The playback fixture passed private storage provisioning/symlink refusal, real recording download and live RTSP media preparation against simulated cameras, using a stand-in decoder. The expected inaccessible-storage diagnostics are deliberate fixture cases.
+- `node tools/test_fitviewer_release.js`: passed pinned Store USB discovery, catalog parsing, artifact sizes/SHA-256 and both installer archive validators. ZIP CRC integrity passed and the same validator passed against a temporary extraction of the ZIP. This host-only script loads installer definitions without invoking installer main.
+- `git diff --check`: passed.
+
+Reproduce the packaged runtime check from the project root:
+
+```sh
+docker run --rm --platform linux/amd64 --network none -v "$PWD:/w:ro" -w /w \
+  node:8.16.2@sha256:850590ec023ab8579c059460f245f62f9fdd8a49eb9d5edbd2ec7fa956885ca5 \
+  node tools/test_fitviewer.js dist/fitviewer_dashcam/source/javascript
+```
+
+The Linux Wi-Fi and playback Docker commands in the preceding status sections still apply with the updated fixture scripts. Expected terminal results are `Linux socket activation, peer UID, saved-network join and explicit return passed` and `Linux playback prepared recordings and live RTSP through the real media job with old storage blocked`.
+
+Next gate: owner-approved parked BMW acceptance in [the 0.3.6 test steps](vehicle-test-plan.md#feature-validation-with-fit-viewer-036). Both app and helper must show 0.3.6 because the heartbeat protocol changed. Actual camera recording continuity, video rendering/hardware decoding, Wi-Fi recovery and OEM operation remain unverified on this version.

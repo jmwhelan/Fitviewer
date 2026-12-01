@@ -23,23 +23,11 @@ media_spec.loader.exec_module(media_job)
 
 
 class BrokerTest(unittest.TestCase):
-    def test_evidence(self):
-        good = {'selector': 'P', 'speed': 0, 'selectorMs': 9900, 'speedMs': 9950}
-        self.assertTrue(broker.valid_evidence(good, 10000))
-        for patch in ({'selector': 'N'}, {'selector': 'NP'}, {'speed': 1}, {'speed': False},
-                      {'speedMs': 10001}, {'selectorMs': 7499}, {'selectorMs': None}):
-            self.assertFalse(broker.valid_evidence(dict(good, **patch), 10000))
-
-    def test_passenger_authorization(self):
-        grant = 'a' * 24
-        at = 10000
-        proof = {'passengerSession': grant, 'passengerMs': at - 1}
-        self.assertEqual(broker.playback_authorization(proof, at), (grant, at - 1 + broker.HEARTBEAT_MS))
-        self.assertFalse(broker.valid_evidence(proof, at))
-        for patch in ({'passengerSession': grant[:-1]}, {'passengerSession': 'g' * 24},
-                      {'passengerMs': True}, {'passengerMs': at + 1},
-                      {'passengerMs': at - broker.HEARTBEAT_MS}, {'selector': 'P'}):
-            self.assertIsNone(broker.playback_authorization(dict(proof, **patch), at))
+    def test_lease(self):
+        self.assertTrue(broker.valid_lease(10000, 10000))
+        self.assertTrue(broker.valid_lease(9201, 10000))
+        for timestamp in (None, True, '10000', 10001, 9200, -1):
+            self.assertFalse(broker.valid_lease(timestamp, 10000))
 
     def test_blanking_renderer_descriptor(self):
         with tempfile.TemporaryDirectory() as d:
@@ -97,19 +85,15 @@ class BrokerTest(unittest.TestCase):
             client.settimeout(3)
             with client:
                 with client.makefile('rb') as incoming:
-                    def send(op, grant=None, **extra):
-                        at = broker.mono_ms()
-                        if grant:
-                            msg = dict(op=op, passengerSession=grant, passengerMs=at)
-                        else:
-                            msg = dict(op=op, selector='P', selectorMs=at, speed=0, speedMs=at)
+                    def send(op, **extra):
+                        msg = dict(op=op, leaseMs=broker.mono_ms())
                         msg.update(extra)
                         client.sendall((json.dumps(msg) + '\n').encode())
                     def event():
                         return json.loads(incoming.readline())['event']
                     if case == 'refuse':
-                        send('start', selector='N')
-                        self.assertEqual(event(), 'locked')
+                        send('start', leaseMs=None)
+                        self.assertEqual(event(), 'lease_expired')
                     elif case == 'recording_unconfirmed':
                         send('start', mode='live', target='rtsp://192.168.1.254/xxx.mov')
                         self.assertEqual(event(), 'recording_unconfirmed')
@@ -118,9 +102,7 @@ class BrokerTest(unittest.TestCase):
                         self.assertEqual(event(), 'ready')
                         self.assertEqual(event(), 'recording_unconfirmed')
                     else:
-                        if case.startswith('passenger_'):
-                            send('start', grant='a' * 24)
-                        elif case == 'recording':
+                        if case == 'recording':
                             send('start', mode='recording', target='/CARDV/Movie/a.mp4')
                         else:
                             send('start')
@@ -131,24 +113,22 @@ class BrokerTest(unittest.TestCase):
                             send('resume')
                             self.assertEqual(event(), 'resumed')
                             self.assertEqual(event(), 'ended')
-                        elif case == 'lock':
-                            send('lease', selector='N')
-                            self.assertEqual(event(), 'locked')
+                        elif case == 'stale':
+                            send('lease', leaseMs=broker.mono_ms() - broker.HEARTBEAT_MS)
+                            self.assertEqual(event(), 'lease_expired')
                         elif case == 'silence':
-                            self.assertEqual(event(), 'locked')
-                        elif case == 'passenger_revoked':
-                            send('pause', grant='a' * 24)
+                            self.assertEqual(event(), 'lease_expired')
+                        elif case.startswith('signals_'):
+                            proofs = {
+                                'signals_drive': {'selector': 'D', 'speed': 50},
+                                'signals_stale': {'selector': 'P', 'speed': 0, 'selectorMs': 0, 'speedMs': 0},
+                                'signals_unknown': {'selector': None, 'speed': None, 'passengerSession': False},
+                            }
+                            send('pause', **proofs[case])
                             self.assertEqual(event(), 'paused')
-                            send('lease', grant='b' * 24)
-                            self.assertEqual(event(), 'locked')
-                        elif case == 'passenger_switch_to_park':
-                            send('lease')
-                            self.assertEqual(event(), 'locked')
-                        elif case == 'passenger_silence':
-                            self.assertEqual(event(), 'locked')
-                        elif case == 'park_switch_to_passenger':
-                            send('lease', grant='a' * 24)
-                            self.assertEqual(event(), 'locked')
+                            send('resume', **proofs[case])
+                            self.assertEqual(event(), 'resumed')
+                            self.assertEqual(event(), 'ended')
                         else:
                             client.shutdown(socket.SHUT_RDWR)
             worker.join(3)
@@ -163,8 +143,7 @@ class BrokerTest(unittest.TestCase):
                 self.assertEqual(written[1:], ['pause', 'resume'])
 
     def test_session_lifecycle(self):
-        for case in ('refuse', 'finish', 'lock', 'silence', 'disconnect', 'recording', 'recording_unconfirmed', 'live_stale',
-                     'passenger_revoked', 'passenger_switch_to_park', 'passenger_silence', 'park_switch_to_passenger'):
+        for case in ('refuse', 'finish', 'stale', 'silence', 'disconnect', 'recording', 'recording_unconfirmed', 'live_stale', 'signals_drive', 'signals_stale', 'signals_unknown'):
             with self.subTest(case=case):
                 self.exercise(case)
 
