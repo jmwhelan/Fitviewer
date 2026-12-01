@@ -1,0 +1,569 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		02C43DE29275D10EA12AC57B /* SessionLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D197131FCB66446DF19AD2F8 /* SessionLifecycleTests.swift */; };
+		0313BD3AE4E75FD9924A93BE /* VideoNAL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90D4418CA2F35D6A8AFB7D79 /* VideoNAL.swift */; };
+		068064C89E81C82A1F9F19EE /* PassengerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 048D22A80E64BCE1F115462B /* PassengerTests.swift */; };
+		0B05352594838DC4C4BBA8D1 /* CameraXML.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48365870A68BA9206CA7BAD0 /* CameraXML.swift */; };
+		3C68ECAFEEE18F21E863C788 /* CameraTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1FECFAE556206DC78C1E4E6 /* CameraTransfer.swift */; };
+		56754772ED7F43951EA8CC3F /* PassengerSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E92D3E60283039BB154B694A /* PassengerSession.swift */; };
+		6AFC4EC09875EB8F5A331221 /* Authorization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DD7ED62369ED5E783FE2420 /* Authorization.swift */; };
+		7BD0815E00D7C7B3E28EEE65 /* H265Depacketizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A3317FC8A3CF0AD6DB524C /* H265Depacketizer.swift */; };
+		ADA97FEC5976A3997122D0EF /* PassengerVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB70ED766478F63AC9B07B5F /* PassengerVideo.swift */; };
+		B09177612C4E6C1C59CDB991 /* PassengerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E248315226623E0DB571D090 /* PassengerApp.swift */; };
+		C5B331550E8A324B6783240A /* FitCamXtra-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 8A25F653ACE6F0D92FC8F20F /* FitCamXtra-LICENSE.txt */; };
+		C968C3A69647A52FA79FC18D /* RTPPacket.swift in Sources */ = {isa = PBXBuildFile; fileRef = D87B2CDF546ADE7EAC85AE18 /* RTPPacket.swift */; };
+		CB2D43556A9429460AB9390D /* H264Depacketizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C839DC17A6C3E3952AE680 /* H264Depacketizer.swift */; };
+		DA7092CA11FD8B3A7E23D587 /* LiveStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25A1F165FAFC6E4F6A1D9CCE /* LiveStream.swift */; };
+		F9E54406A9E9010DA7511008 /* CameraClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D32CAEE4D5D4BF9E9F022E4D /* CameraClient.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B3089AF583E947334102EA2C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 08EC0D9A4AA7BC0F6D6BF82C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1866558D399DA0393955A947;
+			remoteInfo = FitViewerPassenger;
+		};
+		B7A7B62428BDDAC04DE04713 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 08EC0D9A4AA7BC0F6D6BF82C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1866558D399DA0393955A947;
+			remoteInfo = FitViewerPassenger;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		02C839DC17A6C3E3952AE680 /* H264Depacketizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = H264Depacketizer.swift; sourceTree = "<group>"; };
+		048D22A80E64BCE1F115462B /* PassengerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PassengerTests.swift; sourceTree = "<group>"; };
+		1BF08E64BC65B23329FCA122 /* FitViewerPassengerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FitViewerPassengerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		25A1F165FAFC6E4F6A1D9CCE /* LiveStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveStream.swift; sourceTree = "<group>"; };
+		27234804710C8AD95D44B806 /* FitViewerPassenger.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FitViewerPassenger.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		48365870A68BA9206CA7BAD0 /* CameraXML.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraXML.swift; sourceTree = "<group>"; };
+		5DD7ED62369ED5E783FE2420 /* Authorization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Authorization.swift; sourceTree = "<group>"; };
+		8A25F653ACE6F0D92FC8F20F /* FitCamXtra-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "FitCamXtra-LICENSE.txt"; sourceTree = "<group>"; };
+		90D4418CA2F35D6A8AFB7D79 /* VideoNAL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoNAL.swift; sourceTree = "<group>"; };
+		B90581050C0D78198E2CBB81 /* FitViewerPassengerTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FitViewerPassengerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C1FECFAE556206DC78C1E4E6 /* CameraTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraTransfer.swift; sourceTree = "<group>"; };
+		CB70ED766478F63AC9B07B5F /* PassengerVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PassengerVideo.swift; sourceTree = "<group>"; };
+		D197131FCB66446DF19AD2F8 /* SessionLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLifecycleTests.swift; sourceTree = "<group>"; };
+		D32CAEE4D5D4BF9E9F022E4D /* CameraClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraClient.swift; sourceTree = "<group>"; };
+		D87B2CDF546ADE7EAC85AE18 /* RTPPacket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RTPPacket.swift; sourceTree = "<group>"; };
+		E248315226623E0DB571D090 /* PassengerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PassengerApp.swift; sourceTree = "<group>"; };
+		E3A3317FC8A3CF0AD6DB524C /* H265Depacketizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = H265Depacketizer.swift; sourceTree = "<group>"; };
+		E92D3E60283039BB154B694A /* PassengerSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PassengerSession.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		272DFF714E6DBB6CAB96B54B /* Media */ = {
+			isa = PBXGroup;
+			children = (
+				8A25F653ACE6F0D92FC8F20F /* FitCamXtra-LICENSE.txt */,
+				02C839DC17A6C3E3952AE680 /* H264Depacketizer.swift */,
+				E3A3317FC8A3CF0AD6DB524C /* H265Depacketizer.swift */,
+				25A1F165FAFC6E4F6A1D9CCE /* LiveStream.swift */,
+				CB70ED766478F63AC9B07B5F /* PassengerVideo.swift */,
+				D87B2CDF546ADE7EAC85AE18 /* RTPPacket.swift */,
+				90D4418CA2F35D6A8AFB7D79 /* VideoNAL.swift */,
+			);
+			path = Media;
+			sourceTree = "<group>";
+		};
+		77AA58F74572E54A47C7FC10 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				27234804710C8AD95D44B806 /* FitViewerPassenger.app */,
+				B90581050C0D78198E2CBB81 /* FitViewerPassengerTests.xctest */,
+				1BF08E64BC65B23329FCA122 /* FitViewerPassengerUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9E9D4B4117653B683D9E7E3F = {
+			isa = PBXGroup;
+			children = (
+				DD40B174C51211D2461524A0 /* FitViewerPassenger */,
+				B4EE05E11AD14FAB74CF685E /* Tests */,
+				F438B6F18B686BD742E87365 /* UITests */,
+				77AA58F74572E54A47C7FC10 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A2A32B22B82E736FB99251EC /* Camera */ = {
+			isa = PBXGroup;
+			children = (
+				D32CAEE4D5D4BF9E9F022E4D /* CameraClient.swift */,
+				C1FECFAE556206DC78C1E4E6 /* CameraTransfer.swift */,
+				48365870A68BA9206CA7BAD0 /* CameraXML.swift */,
+			);
+			path = Camera;
+			sourceTree = "<group>";
+		};
+		B4EE05E11AD14FAB74CF685E /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				048D22A80E64BCE1F115462B /* PassengerTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		DD40B174C51211D2461524A0 /* FitViewerPassenger */ = {
+			isa = PBXGroup;
+			children = (
+				5DD7ED62369ED5E783FE2420 /* Authorization.swift */,
+				E248315226623E0DB571D090 /* PassengerApp.swift */,
+				E92D3E60283039BB154B694A /* PassengerSession.swift */,
+				A2A32B22B82E736FB99251EC /* Camera */,
+				272DFF714E6DBB6CAB96B54B /* Media */,
+			);
+			path = FitViewerPassenger;
+			sourceTree = "<group>";
+		};
+		F438B6F18B686BD742E87365 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				D197131FCB66446DF19AD2F8 /* SessionLifecycleTests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1866558D399DA0393955A947 /* FitViewerPassenger */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 80B618B3FEEA3315C136DADF /* Build configuration list for PBXNativeTarget "FitViewerPassenger" */;
+			buildPhases = (
+				61FFB05766AD4DC3F0DDC140 /* Sources */,
+				E2EFFC90795F7C529BEF237C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FitViewerPassenger;
+			packageProductDependencies = (
+			);
+			productName = FitViewerPassenger;
+			productReference = 27234804710C8AD95D44B806 /* FitViewerPassenger.app */;
+			productType = "com.apple.product-type.application";
+		};
+		3A284B4760C18483A9311BAC /* FitViewerPassengerUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3449ADD2DFED5ACD7AA2A021 /* Build configuration list for PBXNativeTarget "FitViewerPassengerUITests" */;
+			buildPhases = (
+				D73B573F17A6F13D11F5B98D /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7265CC67C2963A20AE5A9DBB /* PBXTargetDependency */,
+			);
+			name = FitViewerPassengerUITests;
+			packageProductDependencies = (
+			);
+			productName = FitViewerPassengerUITests;
+			productReference = 1BF08E64BC65B23329FCA122 /* FitViewerPassengerUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		BA4710375CA65E68857B97AD /* FitViewerPassengerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 981F3DB263967B2E440CE596 /* Build configuration list for PBXNativeTarget "FitViewerPassengerTests" */;
+			buildPhases = (
+				69F8D600A17EB73320D0D43F /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2EF6D880EE3B15C02C733B0F /* PBXTargetDependency */,
+			);
+			name = FitViewerPassengerTests;
+			packageProductDependencies = (
+			);
+			productName = FitViewerPassengerTests;
+			productReference = B90581050C0D78198E2CBB81 /* FitViewerPassengerTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		08EC0D9A4AA7BC0F6D6BF82C /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					1866558D399DA0393955A947 = {
+						ProvisioningStyle = Automatic;
+					};
+					3A284B4760C18483A9311BAC = {
+						TestTargetID = 1866558D399DA0393955A947;
+					};
+				};
+			};
+			buildConfigurationList = DA38882C323F3EE6A0C71DAF /* Build configuration list for PBXProject "FitViewerPassenger" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 9E9D4B4117653B683D9E7E3F;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 77AA58F74572E54A47C7FC10 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				1866558D399DA0393955A947 /* FitViewerPassenger */,
+				BA4710375CA65E68857B97AD /* FitViewerPassengerTests */,
+				3A284B4760C18483A9311BAC /* FitViewerPassengerUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		E2EFFC90795F7C529BEF237C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C5B331550E8A324B6783240A /* FitCamXtra-LICENSE.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		61FFB05766AD4DC3F0DDC140 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6AFC4EC09875EB8F5A331221 /* Authorization.swift in Sources */,
+				F9E54406A9E9010DA7511008 /* CameraClient.swift in Sources */,
+				3C68ECAFEEE18F21E863C788 /* CameraTransfer.swift in Sources */,
+				0B05352594838DC4C4BBA8D1 /* CameraXML.swift in Sources */,
+				CB2D43556A9429460AB9390D /* H264Depacketizer.swift in Sources */,
+				7BD0815E00D7C7B3E28EEE65 /* H265Depacketizer.swift in Sources */,
+				DA7092CA11FD8B3A7E23D587 /* LiveStream.swift in Sources */,
+				B09177612C4E6C1C59CDB991 /* PassengerApp.swift in Sources */,
+				56754772ED7F43951EA8CC3F /* PassengerSession.swift in Sources */,
+				ADA97FEC5976A3997122D0EF /* PassengerVideo.swift in Sources */,
+				C968C3A69647A52FA79FC18D /* RTPPacket.swift in Sources */,
+				0313BD3AE4E75FD9924A93BE /* VideoNAL.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		69F8D600A17EB73320D0D43F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				068064C89E81C82A1F9F19EE /* PassengerTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D73B573F17A6F13D11F5B98D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				02C43DE29275D10EA12AC57B /* SessionLifecycleTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		2EF6D880EE3B15C02C733B0F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1866558D399DA0393955A947 /* FitViewerPassenger */;
+			targetProxy = B7A7B62428BDDAC04DE04713 /* PBXContainerItemProxy */;
+		};
+		7265CC67C2963A20AE5A9DBB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1866558D399DA0393955A947 /* FitViewerPassenger */;
+			targetProxy = B3089AF583E947334102EA2C /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		3AC253F5B857EFADBEDA9A37 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.fitviewer.passenger.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = FitViewerPassenger;
+			};
+			name = Release;
+		};
+		8042B8EC2151E1DFD847D33E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.fitviewer.passenger.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = FitViewerPassenger;
+			};
+			name = Debug;
+		};
+		9BAA08761DDF40D40441257E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.fitviewer.passenger.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FitViewerPassenger.app/FitViewerPassenger";
+			};
+			name = Release;
+		};
+		A1695008857F4844592EDD9C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = FitViewerPassenger/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.fitviewer.passenger;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AF378FBF9505FCAE190C31FE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = FitViewerPassenger/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.fitviewer.passenger;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		C4DBA27B13E1DC105ECE8C13 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.fitviewer.passenger.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FitViewerPassenger.app/FitViewerPassenger";
+			};
+			name = Debug;
+		};
+		E23CCD739A3999BA10FBF01B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		ECBADBD31DF33F089FBCABE1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3449ADD2DFED5ACD7AA2A021 /* Build configuration list for PBXNativeTarget "FitViewerPassengerUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8042B8EC2151E1DFD847D33E /* Debug */,
+				3AC253F5B857EFADBEDA9A37 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		80B618B3FEEA3315C136DADF /* Build configuration list for PBXNativeTarget "FitViewerPassenger" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1695008857F4844592EDD9C /* Debug */,
+				AF378FBF9505FCAE190C31FE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		981F3DB263967B2E440CE596 /* Build configuration list for PBXNativeTarget "FitViewerPassengerTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C4DBA27B13E1DC105ECE8C13 /* Debug */,
+				9BAA08761DDF40D40441257E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		DA38882C323F3EE6A0C71DAF /* Build configuration list for PBXProject "FitViewerPassenger" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E23CCD739A3999BA10FBF01B /* Debug */,
+				ECBADBD31DF33F089FBCABE1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 08EC0D9A4AA7BC0F6D6BF82C /* Project object */;
+}

@@ -160,6 +160,8 @@ Plan a passenger override for live preview and recording browsing or playback on
 - Bind authorization to the verified passenger display. Revoke it and stop video and clip browsing if display verification becomes unavailable, the display disconnects, the output is mirrored or rerouted, or the app closes or goes into the background. The next session starts locked until another opt-in.
 - Reuse the recording-preservation policy and camera access limits. Validate session reset, output isolation and fail-closed behavior with simulated motion and display changes before considering a vehicle test.
 
+The separate [Fit Viewer Passenger iOS companion](passenger/README.md) uses the device's built-in screen and capture state for display checks. Physical-device and camera acceptance follow simulator verification.
+
 ## 10. Testing matrix and tracking
 
 | Test | Host/mock | Cross-build | Owner MGU |
