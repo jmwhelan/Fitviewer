@@ -12,7 +12,6 @@ const LOCKED = 'Waiting for fresh Park and zero-speed readings.';
 const NO_RENDERER = 'The local test requires the MGU Store renderer.';
 const TERMINAL = {
     ended: 'Sample finished. Select Play to replay.',
-    locked: LOCKED,
     stopped: 'Stopped.',
     decoder_failed: 'The local decoder stopped with an error.',
     unsupported: 'This video format is unsupported. Try an H.264 recording up to 1080p.',
@@ -60,10 +59,7 @@ function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), obs
     }
     function sync() {
         if (!visible()) {
-            if (park) {
-                park.stop();
-                selection = { mode: 'sample' };
-            }
+            if (park) park.stop();
             park = null;
             stop('');
             return null;
@@ -167,6 +163,8 @@ function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), obs
                     current.paused = event === 'paused';
                     status = current.paused ? 'Paused.' : isSample ? 'Playing local test clip.' : 'Playing recording.';
                 } else if (event === 'ended' && !isSample) stop('Recording finished.');
+                else if (event === 'locked') stop(current.grant ?
+                    'Passenger playback permission expired. Select Play to retry.' : LOCKED);
                 else if (Object.prototype.hasOwnProperty.call(TERMINAL, event)) stop(TERMINAL[event]);
                 else stop('Invalid playback service reply.');
             }
@@ -181,11 +179,23 @@ function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), obs
         if (!current.ready) return 'Playback helper closed before video started.';
         return 'Playback helper disconnected during playback.';
     }
-    ui.onVisible((name) => { if (name === SCREEN) sync(); });
+    ui.onVisible((name, shown) => {
+        if (name !== SCREEN) return;
+        if (shown) appForeground = true;
+        sync();
+    });
     ui.onFocus((name) => { if (name === SCREEN) sync(); });
-    if (ui.onTop) ui.onTop(sync);
+    if (ui.onTop) ui.onTop((top) => {
+        if (top === SCREEN) appForeground = true;
+        sync();
+    });
     if (passengerViewing) passengerViewing.onChange(sync);
-    ctx.app.on('entryPointExecute', () => { appForeground = true; sync(); });
+    ctx.app.on('entryPointExecute', () => {
+        appForeground = true;
+        selection = { mode: 'sample' };
+        stop('');
+        sync();
+    });
     ctx.app.on('changeVisibility', (event) => {
         if (event && typeof event.visible === 'boolean') appForeground = event.visible;
         sync();
@@ -200,6 +210,7 @@ function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), obs
             gpu.video(VIDEO_ID, VIDEO_PATH);
             cv.video(VIDEO_ID, 480, 42, 640, 360, 0);
         }
+        if (evidence && evidence.passengerSession) cv.text('Passenger viewing on', 100, 46, 22, '#ffffff');
         const message = !evidence ? LOCKED : !gpu ? NO_RENDERER : status ||
             (selection.mode === 'sample' ? 'Select Play to start the test clip.' : selection.mode === 'live' ? 'Select Play to start live preview.' : 'Select Play to open the recording.');
         cv.text(message, 100, 426, 26, '#ffffff');

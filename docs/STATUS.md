@@ -12,6 +12,7 @@ Updated 2026-12-01. See [upstream.md](upstream.md) for source revisions and inte
 | In-app Wi-Fi | HOST AND SIMULATION PASS, BMW PENDING | 0.3.1 pairs the saved dashcam Wi-Fi and switches to it or back on explicit request while parked. Real handover and wireless projection coexistence remain unverified. |
 | In-app passenger viewing | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.2 adds a session-only setting on iDrive for live preview, recording browsing and playback. It starts Off each time Fit Viewer opens. |
 | 0.3.3 playback follow-up | HOST AND SIMULATION PASS, BMW PENDING | Owner confirmed the helper disconnected after choosing a recording. Live preview separately failed during stream discovery. |
+| 0.3.4 navigation and discovery | HOST AND SIMULATION PASS, BMW PENDING | Passenger consent survives simulated iDrive screen transitions. A broader read-only fallback handles bounded unusable camera address replies. |
 
 ## Reproduce the baseline
 
@@ -159,3 +160,10 @@ The BMW app grants permission only after **Enable for this session**. The app cl
   ```
 
 - `python3 tools/fitviewer_package.py` built `dist/fitviewer-usb-0.3.3.zip`. ZIP integrity and the pinned MGU Store USB reader, artifact sizes, hashes, and both artifact validators passed. The [parked retest](vehicle-test-plan.md#playback-and-live-preview-with-fit-viewer-033) checks both symptoms in one session.
+
+## 0.3.4 recording navigation and live discovery
+
+- The owner reported the Park wait message after enabling Passenger viewing and selecting a recording. The existing controller revoked consent on an empty iDrive stack event or immediate visibility loss. The fix uses confirmed screen visibility, suspends playback immediately when hidden, and clears consent after two seconds out of the app or immediately on a new entry, explicit turn-off or shutdown. The selected recording survives brief visibility changes. The player displays active passenger permission.
+- Live preview displayed the generic camera address error, which still left several possible reply types. The fixed same-camera RTSP probe now covers unrecognized bounded XML and HTTP 404, 405 and 501 in addition to the existing cases. Unsafe advertised URLs, redirects and connection errors are still rejected. Codec and recording checks still apply.
+- `npm test` passed, including a simulated empty stack and visibility handoff from Passenger viewing through Recordings to the real player controller with no Park readings. It verifies the recording path in the helper request, immediate disconnect on visibility loss, reset at launch and reset on sustained exit. HTTP fixtures check malformed and unsupported replies, redirect refusal, and same-camera enforcement. The packaged Node 8.16.2 suite and the host broker and Wi-Fi suites passed.
+- `python3 tools/fitviewer_package.py` generated the 0.3.4 USB bundle. The included playback helper is byte-identical to the existing 0.3.3 archive. The [parked BMW test](vehicle-test-plan.md#recording-navigation-and-live-discovery-with-fit-viewer-034) remains pending.

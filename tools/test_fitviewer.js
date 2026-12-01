@@ -183,9 +183,10 @@ async function streamFormatTests() {
         });
     });
     const httpSeen = [];
-    let addressReply;
+    let addressReply, addressStatus = 200;
     const httpServer = http.createServer((req, res) => {
         httpSeen.push(req.url);
+        res.statusCode = addressStatus;
         res.end(addressReply || endpoint('rtsp://127.0.0.1:' + rtsp.address().port + '/xxx.mov'));
     });
     const start = (server) => new Promise((resolve, reject) => {
@@ -238,9 +239,15 @@ async function streamFormatTests() {
         addressReply = endpoint('rtsp://127.0.0.2/xxx.mov');
         await rejects(fallbackCamera.probeStreamFormat().result, 'endpoint');
         addressReply = '<not-camera/>';
-        await rejects(fallbackCamera.probeStreamFormat().result, 'xml');
-        assert.strictEqual(defaultProbes, 2);
+        assert.strictEqual(await fallbackCamera.probeStreamFormat().result, 'H.264');
+        addressStatus = 404;
+        assert.strictEqual(await fallbackCamera.probeStreamFormat().result, 'H.264');
+        addressStatus = 302;
+        const redirect = await rejects(fallbackCamera.probeStreamFormat().result, 'http');
+        assert.strictEqual(describeFailure(redirect), 'Camera live address request returned HTTP 302.');
+        assert.strictEqual(defaultProbes, 4);
 
+        addressStatus = 200;
         addressReply = '<Function><Cmd>2019</Cmd><Status>-21</Status></Function>';
         reply = 'RTSP/1.0 404 Not Found\r\nCSeq: 1\r\n\r\n';
         const failure = await rejects(fallbackCamera.probeStreamFormat().result, 'rtsp');
@@ -575,23 +582,51 @@ async function parkMonitorTest() {
     assert.strictEqual(stopped, 2);
 }
 
-function passengerViewingTest() {
+async function passengerViewingTest() {
     const app = new EventEmitter();
     const rhmi = new EventEmitter();
     const buttons = {};
-    let top = 'MAIN', focused = true, visibleChanged, label, status;
+    let top = 'MAIN', focused = true, label, status;
+    const visibility = [], topChanges = [], commands = [], sockets = [];
+    function show(name) {
+        const old = top;
+        top = name;
+        if (old) visibility.forEach((fn) => fn(old, false));
+        if (name) visibility.forEach((fn) => fn(name, true));
+        topChanges.forEach((fn) => fn(name));
+    }
     const ui = {
         rhmi,
         onClick: (id, fn) => { buttons[id] = fn; },
-        onVisible: (fn) => { visibleChanged = fn; },
+        onVisible: (fn) => { visibility.push(fn); },
+        onTop: (fn) => { topChanges.push(fn); },
+        onFocus() {},
         isVisible: (name) => top === name,
         hasFocus: () => focused,
         topScreen: () => top,
-        open: (name) => { top = name; visibleChanged(name, true); },
-        text: (id, text) => { label = text; },
+        open: show,
+        text: (id, text) => { if (id === 'PASSENGER_STATUS') label = text; },
+        visible() {},
         enabled() {},
     };
-    const passenger = startPassengerViewing({ app, ui }, () => 1000);
+    const gpu = { native: true, ready: true, onScreen: true, info: { video: true }, dropVideo() {} };
+    const ctx = { app, ui, display: { gpu }, loop() {} };
+    const passenger = startPassengerViewing(ctx, () => 1000);
+    const observe = () => ({ evidence: () => null, stop() {} });
+    const playback = startLocalSample(ctx, () => {
+        const socket = new EventEmitter();
+        socket.write = (line) => { commands.push(JSON.parse(line)); return true; };
+        socket.destroy = () => { socket.destroyed = true; };
+        sockets.push(socket);
+        return socket;
+    }, observe, undefined, passenger);
+    const file = '/CARDV/Movie/test.mp4';
+    const camera = {
+        listRecordings: () => ({
+            result: Promise.resolve([{ path: file, size: 1000 }]), cancel() {},
+        }),
+    };
+    startRecordings(ctx, camera, playback, observe, passenger);
     passenger.onChange(() => { status = passenger.evidence(); });
     assert.strictEqual(passenger.evidence(), null);
     buttons.PASSENGER_ENABLE();
@@ -606,12 +641,26 @@ function passengerViewingTest() {
     assert.strictEqual(label, 'On for this session');
     assert(/^[a-f0-9]{24}$/.test(status.passengerSession));
     assert.strictEqual(status.passengerMs, 1000);
-    top = 'RECORDINGS';
-    assert.deepStrictEqual(passenger.evidence(), status);
-    top = null;
-    assert.strictEqual(passenger.evidence(), null);
+    show(null);
+    rhmi.emit('applicationStackChanged', {});
     app.emit('changeVisibility', { visible: false });
-    top = 'MAIN';
+    assert.strictEqual(passenger.evidence(), null);
+    show('MAIN');
+    buttons.OPEN_RECORDINGS();
+    assert.deepStrictEqual(passenger.evidence(), status);
+    await buttons.RECORDINGS_REFRESH();
+    buttons.RECORDING_0();
+    assert.strictEqual(top, 'LOCAL_SAMPLE');
+    show(null);
+    app.emit('changeVisibility', { visible: false });
+    show('LOCAL_SAMPLE');
+    buttons.SAMPLE_PLAY();
+    sockets[0].emit('connect');
+    assert.deepStrictEqual(commands[0], Object.assign({ op: 'start', mode: 'recording', target: file }, status));
+    app.emit('changeVisibility', { visible: false });
+    assert(sockets[0].destroyed);
+    assert.strictEqual(passenger.evidence(), null);
+    show('MAIN');
     app.emit('entryPointExecute');
     buttons.OPEN_PASSENGER_VIEWING();
     assert.strictEqual(passenger.evidence(), null);
@@ -623,8 +672,10 @@ function passengerViewingTest() {
     buttons.PASSENGER_DISABLE();
     assert.strictEqual(status, null);
     buttons.PASSENGER_ENABLE();
-    rhmi.emit('applicationStackChanged', {});
-    assert.strictEqual(status, null);
+    show(null);
+    await new Promise((resolve) => setTimeout(resolve, 2050));
+    show('PASSENGER_VIEWING');
+    assert.strictEqual(label, 'Off');
     buttons.PASSENGER_ENABLE();
     app.emit('shutdown');
     assert.strictEqual(status, null);
@@ -907,7 +958,7 @@ async function main() {
     await vehicleSignalsTests();
     await signalPollingTest();
     await parkMonitorTest();
-    passengerViewingTest();
+    await passengerViewingTest();
     await localSampleTest();
     console.log('Fit Viewer XML, HTTP, and screen tests passed on Node ' + process.version);
 }

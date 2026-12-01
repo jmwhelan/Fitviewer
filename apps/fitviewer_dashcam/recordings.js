@@ -96,9 +96,16 @@ function startRecordings(ctx, camera, playback, observePark = watchPark, passeng
             if (clip) playback.open('recording', clip.path);
         });
     }
-    ui.onVisible((name) => { if (name === SCREEN) sync(); });
+    ui.onVisible((name, shown) => {
+        if (name !== SCREEN) return;
+        if (shown) visibleApp = true;
+        sync();
+    });
     ui.onFocus((name) => { if (name === SCREEN) sync(); });
-    if (ui.onTop) ui.onTop(sync);
+    if (ui.onTop) ui.onTop((top) => {
+        if (top === SCREEN) visibleApp = true;
+        sync();
+    });
     if (passengerViewing) passengerViewing.onChange(sync);
     ctx.app.on('entryPointExecute', () => { visibleApp = true; sync(); });
     ctx.app.on('changeVisibility', (event) => {

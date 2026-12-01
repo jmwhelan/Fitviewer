@@ -2,6 +2,13 @@
 
 Camera reachability and model display passed with 0.1.2. The owner's 0.1.4 photo confirmed that the alternate selector feed reports `P`. The 0.2.1 photo shows the BMW rendering the bundled local test clip.
 
+## Recording navigation and live discovery with Fit Viewer 0.3.4
+
+Copy the three files from `dist/fitviewer-usb-0.3.4/mgu-repo/fitviewer/` to the same folder on the USB drive and replace the catalog. Update Fit Viewer while parked in **MGU Store → USB**. The app version is 0.3.4 and the playback helper remains 0.3.3.
+
+1. Connect to FITCAMX Wi-Fi, enable **Passenger viewing**, then use **Back** to return to the Fit Viewer menu. Open **Recordings → Refresh**, select a clip and press **Play**. The playback screen should show **Passenger viewing on** across this navigation. Return to **Passenger viewing** and check that it still shows **On for this session**. Open Fit Viewer again from the iDrive app tile and check that it starts Off.
+2. Try **Live preview → Play** in the same parked session. If it fails, capture the exact new message, including whether it mentions the default stream or a codec. Both live and recording playback still depend on actual camera media and the helper.
+
 ## Playback and live preview with Fit Viewer 0.3.3
 
 Replace the USB catalog using the three matching files from `dist/fitviewer-usb-0.3.3/mgu-repo/fitviewer/`. While parked, update through **MGU Store → USB** and confirm both **Fit Viewer** and **Fit Viewer local playback** show 0.3.3 installed. If the helper is pending, check again after the head unit's next normal start.
