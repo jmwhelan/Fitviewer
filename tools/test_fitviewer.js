@@ -16,6 +16,7 @@ const { watchPark } = require(path.join(app, 'park-monitor'));
 const { startLocalSample } = require(path.join(app, 'local-sample'));
 const { startCameraChecks } = require(path.join(app, 'camera-checks'));
 const { startRecordings } = require(path.join(app, 'recordings'));
+const { startWifiScreen } = require(path.join(app, 'wifi-screen'));
 
 // Synthetic fixtures use the reply shapes documented by the pinned references.
 const identity = '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -676,6 +677,79 @@ async function recordingsTest() {
     }
 }
 
+async function wifiScreenTest() {
+    const application = new EventEmitter();
+    const buttons = {}, labels = {}, enabled = {};
+    const cameraNetwork = 'Camera Wi-Fi', normalNetwork = 'Home Wi-Fi';
+    const sent = [];
+    let visible = false, change, onPark, paired, assessments = 0, proof = null;
+    let view = { code: 'ok', current: cameraNetwork, currentSaved: true };
+    const ui = {
+        onClick: (id, fn) => { buttons[id] = fn; },
+        onVisible: (fn) => { change = fn; },
+        onFocus() {}, isVisible: () => visible, hasFocus: () => true,
+        text: (id, value) => { labels[id] = value; },
+        enabled: (id, value) => { enabled[id] = value; },
+        open(name) { visible = true; change(name); },
+    };
+    function send(message) {
+        sent.push(message);
+        return { result: Promise.resolve(message.op === 'status' ? view : { code: 'requested' }), cancel() {} };
+    }
+    function probeIdentity() {
+        assessments++;
+        return { result: Promise.resolve({ model: 'Test FITCAMX' }), cancel() {} };
+    }
+    startWifiScreen({ app: application, ui }, { probeIdentity }, send, (signals, update) => {
+        onPark = update;
+        return { evidence: () => proof, stop() {} };
+    }, { read: () => paired, write: (name) => { paired = name; } });
+    function reopen() {
+        visible = false;
+        change('WIFI');
+        buttons.OPEN_WIFI();
+    }
+    async function until(check) {
+        const deadline = Date.now() + 3000;
+        while (!check()) {
+            if (Date.now() >= deadline) assert.fail('Timed out waiting for the Wi-Fi screen');
+            await new Promise((resolve) => setTimeout(resolve, 30));
+        }
+    }
+    try {
+        buttons.OPEN_WIFI();
+        await buttons.WIFI_PAIR();
+        await buttons.WIFI_CONNECT();
+        assert.strictEqual(assessments, 0);
+        assert.strictEqual(sent.length, 0);
+        proof = { selector: 'P', selectorMs: 1000, speed: 0, speedMs: 1100 };
+        onPark();
+        await until(() => enabled.WIFI_PAIR);
+        await buttons.WIFI_PAIR();
+        assert.strictEqual(paired, cameraNetwork);
+        assert.strictEqual(assessments, 1);
+        view = { code: 'ok', current: normalNetwork, currentSaved: true };
+        reopen();
+        await until(() => enabled.WIFI_CONNECT);
+        await buttons.WIFI_CONNECT();
+        assert.deepStrictEqual(sent.filter((m) => m.op === 'connect'),
+            [Object.assign({ op: 'connect', camera: cameraNetwork, current: normalNetwork }, proof)]);
+        view = { code: 'ok', current: cameraNetwork, currentSaved: true, camera: cameraNetwork, previous: normalNetwork };
+        reopen();
+        await until(() => enabled.WIFI_RESTORE);
+        await buttons.WIFI_RESTORE();
+        assert.deepStrictEqual(sent.filter((m) => m.op === 'restore'), [Object.assign({ op: 'restore' }, proof)]);
+        proof = null;
+        onPark();
+        await buttons.WIFI_RESTORE();
+        assert.strictEqual(sent.filter((m) => m.op === 'restore').length, 1);
+        assert.strictEqual(labels.WIFI_PREVIOUS, '');
+        assert.strictEqual(enabled.WIFI_RESTORE, false);
+    } finally {
+        application.emit('shutdown');
+    }
+}
+
 async function main() {
     protocolTests();
     await transportTests();
@@ -683,6 +757,7 @@ async function main() {
     await screenTests();
     await cameraChecksTest();
     await recordingsTest();
+    await wifiScreenTest();
     await vehicleSignalsTests();
     await signalPollingTest();
     await parkMonitorTest();

@@ -1,15 +1,16 @@
 {
   "id": "fitviewer-local",
   "kind": "tool",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "title": "Fit Viewer local playback",
-  "description": "Socket-activated decoder and media reader for Fit Viewer.",
+  "description": "Media playback and saved-network switching for Fit Viewer.",
   "license": "GPL-3.0-or-later",
   "mguHmi": ["ID7"],
   "requires": { "mgu-deploy": "0.7.0", "mgu-python": "1.0.2" },
   "uninstallable": true,
   "files": [
     { "path": "broker.py", "from": "broker.py", "mode": "0644" },
+    { "path": "wifi_control.py", "from": "wifi_control.py", "mode": "0644" },
     { "path": "media_job.py", "from": "media_job.py", "mode": "0644" },
     { "path": "fitviewer-media", "from": "fitviewer-media", "mode": "0755" },
     { "path": "FFmpeg-LICENSE", "from": "FFmpeg-LICENSE", "mode": "0644" },
@@ -21,9 +22,14 @@
   ],
   "units": [
     { "name": "fitviewer-local.socket", "from": "fitviewer-local.socket" },
-    { "name": "fitviewer-local@.service", "from": "fitviewer-local@.service" }
+    { "name": "fitviewer-local@.service", "from": "fitviewer-local@.service" },
+    { "name": "fitviewer-wifi.socket", "from": "fitviewer-wifi.socket" },
+    { "name": "fitviewer-wifi.service", "from": "fitviewer-wifi.service" }
   ],
-  "enable": [{ "unit": "fitviewer-local.socket", "target": "sockets.target" }],
-  "restart": ["fitviewer-local.socket"],
+  "enable": [
+    { "unit": "fitviewer-local.socket", "target": "sockets.target" },
+    { "unit": "fitviewer-wifi.socket", "target": "sockets.target" }
+  ],
+  "restart": ["fitviewer-local.socket", "fitviewer-wifi.socket"],
   "crashNames": ["fitviewer-ytdec", "fitviewer-media"]
 }

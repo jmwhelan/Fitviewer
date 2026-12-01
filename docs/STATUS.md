@@ -9,6 +9,7 @@ Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and inte
 | C — local clip and renderer | RENDERING DEVICE PASS | The owner's 0.2.1 photo shows the bundled clip rendering on the BMW. Controls, exit, cleanup and coexistence are still open. |
 | D — parked live preview | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.0 receives H.264 over RTSP/TCP and stops when its recording proof expires. Real preview and continuous recording are unverified. |
 | E — clips from the camera | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.0 browses and plays supported H.264 recordings while parked. Real list, codec, download and playback checks are deferred. |
+| In-app Wi-Fi | HOST AND SIMULATION PASS, BMW PENDING | 0.3.1 pairs the saved dashcam Wi-Fi and switches to it or back on explicit request while parked. Real handover and wireless projection coexistence remain unverified. |
 
 ## Reproduce the baseline
 
@@ -114,3 +115,19 @@ The owner's photo after the 0.2.1 update shows the test pattern with its embedde
 - Live preview checks the advertised codec first and uses RTSP interleaved over TCP. It waits for active recording in the camera's `3014` status, rechecks during preview and tracks freshness independently in the broker. Missing, inactive or stale confirmation shuts down preview. It performs no camera recording-control commands. Sessions are limited by fresh Park and app heartbeats, available space and time.
 - `npm test`, `python3 tools/test_fitviewer_broker.py`, `make -C native/ytdec test` and the Docker native ABI checks cover the host logic and executable format. Synthetic H.264 MP4 and MPEG-TS each produced 72 valid records and matched decoded pixel hashes. An isolated simulated RTSP server verified the native TCP handshake and live index publication. The [vehicle test plan](vehicle-test-plan.md) records the deferred BMW checks.
 - The staged app passed in Node 8.16.2. `python3 tools/fitviewer_package.py` built the 0.3.0 USB ZIP and the pinned Store USB reader and artifact validator accepted both archives after extraction, including their catalog hashes. The owner deferred real-camera testing, so 0.3.0 is an installation candidate with host and simulation results.
+
+## 0.3.1 in-app Wi-Fi
+
+- The Wi-Fi screen binds the currently connected, saved network after a successful camera identity check. The local helper requires Fit Viewer's UID and fresh Park evidence before issuing a saved-network join. It checks the current Wi-Fi before accepting a switch or return. The paired name persists in app data. The return network is held by the helper for the current head-unit session.
+- `npm test`, `python3 tools/test_fitviewer_wifi.py` and `python3 tools/test_fitviewer_broker.py` passed. The tests cover explicit switch and return, stale Park evidence, third-network changes, unsupported requests, reported projection and recovery after a missing acknowledgement. The staged app suite passed under Node 8.16.2.
+- An isolated Linux AMD64 Python 3.12 simulation exercised the service launch through an inherited listening descriptor, the real peer UID check and the two exact joins sent to a simulated root-only uplink. To repeat it from the project root:
+
+  ```sh
+  docker run --rm --platform linux/amd64 --network none \
+    -v "$PWD/native/fitviewer-local:/code:ro" \
+    -v "$PWD/tools/test_fitviewer_wifi_linux.py:/test.py:ro" \
+    python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 \
+    python3 /test.py
+  ```
+
+- `python3 tools/fitviewer_package.py` built `dist/fitviewer-usb-0.3.1.zip`. ZIP integrity, the pinned MGU Store USB reader, both artifact validators and both catalog hashes passed. The real BMW check is in the [vehicle test plan](vehicle-test-plan.md).

@@ -2,7 +2,7 @@
   "id": "fitviewer_dashcam",
   "title": "Fit Viewer",
   "description": "FITCAMX dashcam live preview and SD recordings for use while parked.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "vendor": "Fit Viewer",
   "license": "GPL-3.0-or-later",
   "loggingId": "OFVW",
@@ -22,6 +22,7 @@
       "items": [
         ["button", "OPEN_LIVE_PREVIEW", "Live preview"],
         ["button", "OPEN_RECORDINGS", "Recordings"],
+        ["button", "OPEN_WIFI", "Wi-Fi"],
         ["button", "CHECK_CAMERA", "Check camera"],
         ["text", "CAMERA_STATUS", "Connect to the camera Wi-Fi, then check the camera."],
         ["text", "CAMERA_MODEL"],
@@ -77,6 +78,20 @@
         ["button", "RECORDING_4", ""],
         ["button", "RECORDINGS_PREV", "Previous page"],
         ["button", "RECORDINGS_NEXT", "Next page"]
+      ]
+    },
+    {
+      "name": "WIFI",
+      "kind": "menu",
+      "title": "Wi-Fi",
+      "items": [
+        ["button", "WIFI_CONNECT", "Connect to dashcam"],
+        ["button", "WIFI_RESTORE", "Return to previous Wi-Fi"],
+        ["text", "WIFI_CURRENT"],
+        ["text", "WIFI_CAMERA"],
+        ["text", "WIFI_PREVIOUS"],
+        ["text", "WIFI_STATUS", "Waiting for fresh Park and zero-speed readings."],
+        ["button", "WIFI_PAIR", "Pair current Wi-Fi as dashcam"]
       ]
     }
   ]

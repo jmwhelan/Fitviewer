@@ -34,6 +34,7 @@ def package_tool(packer, decoder, folder):
         stage = Path(directory)
         for source in (TOOL / 'component.json', TOOL / 'broker.py', TOOL / 'fitviewer-local.socket',
                        TOOL / 'fitviewer-local@.service', TOOL / 'media_job.py', ROOT / 'LICENSE',
+                       TOOL / 'wifi_control.py', TOOL / 'fitviewer-wifi.socket', TOOL / 'fitviewer-wifi.service',
                        ROOT / 'THIRD_PARTY_LICENSES', decoder, MEDIA):
             shutil.copyfile(source, stage / source.name)
         shutil.copyfile(FFMPEG_LICENSE, stage / 'FFmpeg-LICENSE')
@@ -44,6 +45,7 @@ def package_tool(packer, decoder, folder):
     expected = {'component.json', 'files/broker.py', 'files/fitviewer-ytdec', 'files/sample/video.h264',
                 'files/sample/index.bin', 'files/LICENSE', 'files/THIRD_PARTY_LICENSES',
                 'files/media_job.py', 'files/fitviewer-media', 'files/FFmpeg-LICENSE',
+                'files/wifi_control.py', 'units/fitviewer-wifi.socket', 'units/fitviewer-wifi.service',
                 'units/fitviewer-local.socket', 'units/fitviewer-local@.service'}
     with tarfile.open(source, 'r:gz') as archive:
         if {item.name for item in archive.getmembers() if item.isfile()} != expected:
@@ -126,7 +128,7 @@ def package():
                          'javascript/connection-screen.js', 'javascript/vehicle-signals.js',
                          'javascript/local-sample.js', 'javascript/park-monitor.js',
                          'javascript/camera-checks.js', 'javascript/rtsp-description.js',
-                         'javascript/recordings.js',
+                         'javascript/recordings.js', 'javascript/wifi-screen.js',
                          'node_modules/sax/lib/sax.js', 'node_modules/sax/LICENSE.md',
                          'rhmiData/uiDescriptions/ID7/application.xml', 'LICENSE', 'LICENSE.kit'):
             if 'package/' + required not in names:

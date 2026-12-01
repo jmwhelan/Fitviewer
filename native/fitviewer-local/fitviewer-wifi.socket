@@ -1,0 +1,12 @@
+[Unit]
+Description=Fit Viewer saved Wi-Fi switch socket
+
+[Socket]
+ListenStream=/run/fitviewer-wifi.sock
+SocketGroup=tm_oap_app
+SocketMode=0660
+Backlog=4
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

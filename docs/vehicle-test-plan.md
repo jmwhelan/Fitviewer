@@ -2,6 +2,16 @@
 
 Camera reachability and model display passed with 0.1.2. The owner's 0.1.4 photo confirmed that the alternate selector feed reports `P`. The 0.2.1 photo shows the BMW rendering the bundled local test clip.
 
+## In-app Wi-Fi with Fit Viewer 0.3.1
+
+Copy the three files in `dist/fitviewer-usb-0.3.1/mgu-repo/fitviewer/` to the same folder on USB, replacing its catalog. Update **Fit Viewer** in **MGU Store → USB** while parked. If the Store marks the tool pending, the new socket becomes available after the head unit's next start.
+
+1. Save your usual Wi-Fi and FITCAMX Wi-Fi in **MGU Store → Settings → Wi-Fi**. Join FITCAMX there, then open **Fit Viewer → Wi-Fi → Pair current Wi-Fi as dashcam**. Fit Viewer checks the camera identity and remembers the network name.
+2. In MGU Store, reconnect to your usual saved Wi-Fi for the first return. Open **Fit Viewer → Wi-Fi**, check the current network shown, and select **Connect to dashcam**. Confirm the displayed network changes to the dashcam and **Check camera** succeeds.
+3. From **Fit Viewer → Wi-Fi** select **Return to previous Wi-Fi**. Confirm it returns to the network shown on the return row. Check RideTube on your normal internet connection.
+
+Pairing persists across restarts. The previous network is remembered for the current head-unit session. MGU Store remains available for recovery if Wi-Fi is off, a network is out of range, or the head unit restarted. Fit Viewer blocks switching when the uplink reports wireless CarPlay or Android Auto using the radio. Check coexistence for this BMW during vehicle testing. [MGU Uplink Wi-Fi behavior](https://github.com/robertnisipeanu/mgu-store/blob/5a4d953a057a1646b26b79e5b5e2a5114a5d8660/native/mgu-uplink/README.md)
+
 ## Next parked session with Fit Viewer 0.3.0
 
 Copy all three files from `dist/fitviewer-usb-0.3.0/mgu-repo/fitviewer/` to `mgu-repo/fitviewer/` on the USB stick and replace the catalog. The same files are in `dist/fitviewer-usb-0.3.0.zip`. With the car parked, update Fit Viewer in **MGU Store → USB**. The app and its playback helper are both version 0.3.0.
