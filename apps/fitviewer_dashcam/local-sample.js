@@ -2,6 +2,7 @@
 
 const net = require('net');
 const { watchPark } = require('./park-monitor');
+const { describeFailure } = require('./camera');
 
 const SCREEN = 'LOCAL_SAMPLE';
 const SOCKET = '/run/fitviewer-local.sock';
@@ -17,7 +18,14 @@ const TERMINAL = {
     unsupported: 'This video format is unsupported. Try an H.264 recording up to 1080p.',
     recording_unconfirmed: 'Preview stopped because recording could not be confirmed.',
     too_large: 'This recording exceeds the cache limit or available space.',
+    cache_unavailable: 'Camera video storage is unavailable. The local test clip is still available.',
     media_failed: 'The camera video could not be read. Check the camera Wi-Fi.',
+};
+const SOCKET_FAILURES = {
+    ENOENT: 'Playback helper is missing. Check the Fit Viewer update in MGU Store.',
+    ECONNREFUSED: 'Playback helper is inactive. Check its status in MGU Store.',
+    EACCES: 'Fit Viewer could not access the playback helper.',
+    EPERM: 'Fit Viewer could not access the playback helper.',
 };
 
 function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), observePark = watchPark, camera, passengerViewing) {
@@ -87,6 +95,7 @@ function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), obs
         stop('');
         selection = { mode, target };
         if (ui.visible) ui.visible('SAMPLE_PAUSE', mode !== 'live');
+        if (ctx.hideButton) ctx.hideButton('SAMPLE_PAUSE', mode === 'live');
         ui.open(SCREEN);
     }
     ui.onClick('OPEN_LOCAL_SAMPLE', () => open('sample'));
@@ -112,14 +121,15 @@ function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), obs
             if (lookup !== request) return;
             lookup = null;
             if (format !== 'H.264') {
-                status = 'Live preview needs an H.264 camera stream.';
+                status = format ? 'Live preview requires H.264. Camera advertises ' + format + '.' :
+                    'Camera did not advertise a supported live video format.';
                 return;
             }
             start(renderer(), { mode: 'live', target: endpoint.uri }, request.grant);
-        }, () => {
+        }, (error) => {
             if (lookup !== request) return;
             lookup = null;
-            status = 'Live stream information unavailable.';
+            status = describeFailure(error);
         });
     });
     function start(gpu, playback, grant) {
@@ -161,9 +171,15 @@ function startLocalSample(ctx, connect = () => net.createConnection(SOCKET), obs
                 else stop('Invalid playback service reply.');
             }
         });
-        const lost = () => { if (session === current) stop('Local playback service disconnected.'); };
-        socket.on('error', lost);
-        socket.on('close', lost);
+        socket.on('error', (error) => {
+            if (session === current) stop(SOCKET_FAILURES[error.code] || disconnected(current));
+        });
+        socket.on('close', () => { if (session === current) stop(disconnected(current)); });
+    }
+    function disconnected(current) {
+        if (!current.connected) return 'Could not connect to the playback helper.';
+        if (!current.ready) return 'Playback helper closed before video started.';
+        return 'Playback helper disconnected during playback.';
     }
     ui.onVisible((name) => { if (name === SCREEN) sync(); });
     ui.onFocus((name) => { if (name === SCREEN) sync(); });

@@ -90,6 +90,23 @@ def playback_authorization(msg, at):
     return None
 
 
+def prepare_media_cache(cache):
+    if cache is None:
+        raise OSError('media cache unavailable')
+    info = cache.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        raise OSError('invalid media cache')
+    for stale in cache.iterdir():
+        if stale.name.startswith('fitviewer-media-'):
+            try:
+                info = stale.lstat()
+                if stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid():
+                    shutil.rmtree(stale)
+            except FileNotFoundError:
+                pass
+    return tempfile.TemporaryDirectory(prefix='fitviewer-media-', dir=cache)
+
+
 def blank_frame(path):
     try:
         fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -226,11 +243,15 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                             blank_frame(frame_file)
                             if mode == 'sample':
                                 start_decoder(sample, wait)
-                            elif mode in ('recording', 'live') and worker and cache:
+                            elif mode in ('recording', 'live') and worker:
                                 target = msg.get('target')
                                 if not isinstance(target, str) or not target or len(target) > 2048 or '\0' in target:
                                     raise ValueError('invalid media')
-                                temporary = tempfile.TemporaryDirectory(prefix='fitviewer-media-', dir=cache)
+                                try:
+                                    temporary = prepare_media_cache(cache)
+                                except OSError:
+                                    result = 'cache_unavailable'
+                                    return
                                 job = subprocess.Popen(
                                     [sys.executable, '-I', worker, mode, target, temporary.name],
                                     stdin=subprocess.DEVNULL, start_new_session=True, env={'PATH': '/usr/bin:/bin'},
@@ -301,12 +322,6 @@ def main():
         signal.signal(signal.SIGTERM, stop_session)
         here = Path(__file__).resolve().parent
         cache = Path(APP_ROOT) / f'oap_{uid}' / 'data'
-        if cache.is_dir() and cache.stat().st_uid == uid:
-            for stale in cache.glob('fitviewer-media-*'):
-                if not stale.is_symlink() and stale.is_dir() and stale.stat().st_uid == uid:
-                    shutil.rmtree(stale)
-        else:
-            cache = None
         serve(conn, str(here / 'fitviewer-ytdec'), str(here / 'sample'),
               worker=str(here / 'media_job.py'), cache=cache)
 

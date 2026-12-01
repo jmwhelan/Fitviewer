@@ -2,6 +2,16 @@
 
 Camera reachability and model display passed with 0.1.2. The owner's 0.1.4 photo confirmed that the alternate selector feed reports `P`. The 0.2.1 photo shows the BMW rendering the bundled local test clip.
 
+## Playback and live preview with Fit Viewer 0.3.3
+
+Replace the USB catalog using the three matching files from `dist/fitviewer-usb-0.3.3/mgu-repo/fitviewer/`. While parked, update through **MGU Store → USB** and confirm both **Fit Viewer** and **Fit Viewer local playback** show 0.3.3 installed. If the helper is pending, check again after the head unit's next normal start.
+
+1. Open **Local test clip → Play**. This checks the local playback helper without connecting to the camera.
+2. Connect the BMW to the FITCAMX Wi-Fi. Open **Camera checks → Run checks**. It reports the live codec or the failed stage and independently checks the recording list.
+3. Open **Recordings → Refresh**, select a clip, and press **Play**. If playback or live preview still fails, capture the exact message. The message now distinguishes a missing or inactive helper, closure before video starts, unavailable video storage, camera connection and stream format.
+
+Keep this check parked. Preview still requires confirmation that the dashcam is recording and supports H.264. Check that the camera kept writing usable recordings across any live preview.
+
 ## Passenger viewing with Fit Viewer 0.3.2
 
 Copy the three matching files from `dist/fitviewer-usb-0.3.2/mgu-repo/fitviewer/` to the same folder on USB and replace the old catalog. While parked, update **Fit Viewer** in **MGU Store → USB**. If the playback helper shows as pending, check again after the head unit's next start.

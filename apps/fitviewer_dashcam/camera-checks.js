@@ -1,14 +1,14 @@
 'use strict';
 
 const { watchPark } = require('./park-monitor');
+const { describeFailure } = require('./camera');
 
 const SCREEN = 'CAMERA_CHECKS';
 const LOCKED = 'Waiting for fresh Park and zero-speed readings.';
 const READY = 'Select Run checks while connected to the camera Wi-Fi.';
 const ERRORS = {
     timeout: 'Timed out', network: 'Camera unreachable', camera: 'Camera rejected the request',
-    noEndpoint: 'Camera supplied no live stream address', endpoint: 'Invalid live stream address',
-    rtsp: 'Stream description unavailable', xml: 'Unrecognized camera reply',
+    xml: 'Unrecognized camera reply',
     path: 'Unrecognized recording path', size: 'Response exceeded the size limit',
 };
 
@@ -48,13 +48,13 @@ function startCameraChecks(ctx, camera, observePark = watchPark) {
         return safe;
     }
 
-    async function read(session, operation, row, label, format) {
+    async function read(session, operation, row, label, format, explain) {
         let value;
         try {
             session.pending = operation();
             value = format(await session.pending.result);
         }
-        catch (error) { value = ERRORS[error.code] || 'Check failed'; }
+        catch (error) { value = explain ? explain(error) : ERRORS[error.code] || 'Check failed'; }
         if (sync() && active === session) text(row, label + value);
     }
 
@@ -67,7 +67,7 @@ function startCameraChecks(ctx, camera, observePark = watchPark) {
         text('CHECKS_SD', '');
         try {
             await read(session, camera.probeStreamFormat, 'CHECKS_CODEC', 'Live format: ',
-                (format) => format || 'No supported format advertised');
+                (format) => format || 'No supported format advertised', describeFailure);
             if (!sync() || active !== session) return;
             await read(session, camera.listRecordings, 'CHECKS_SD', 'SD recordings: ', (records) => String(records.length));
             if (active === session) text('CHECKS_STATUS', 'Camera checks complete.');

@@ -10,7 +10,20 @@ const LIST_LIMIT = 4 * 1024 * 1024;
 const NETWORK_CODES = ['EACCES', 'EPERM', 'EHOSTUNREACH', 'ENETUNREACH', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'];
 const UNAVAILABLE_DETAILS = ['camera', 'xml', 'http', 'size', 'network', 'timeout'];
 
-function createCamera(options) {
+function describeFailure(error) {
+    if (error.stage === 'rtsp') {
+        const prefix = error.defaultEndpoint ? 'Default live stream' : 'Live stream';
+        if (error.code === 'timeout') return prefix + ' did not answer the format check.';
+        if (error.code === 'network') return prefix + ' could not be reached over Wi-Fi.';
+        if (error.code === 'size') return prefix + ' sent a description that was too large.';
+        return prefix + ' did not return a usable RTSP description.';
+    }
+    if (error.code === 'timeout' || error.code === 'network') return 'Camera did not answer the live address request. Check Wi-Fi.';
+    if (error.code === 'endpoint') return 'Camera returned an invalid live stream address.';
+    return 'Camera did not return a usable live stream address.';
+}
+
+function createCamera(options, describeStream = describe) {
     const { host = '192.168.1.254', port = 80, timeoutMs = 5000 } = options || {};
     if (typeof host !== 'string' || net.isIP(host) !== 4 || !Number.isInteger(port) || port < 1 || port > 65535 ||
         !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new Error('Invalid camera endpoint or timeout');
@@ -89,11 +102,22 @@ function createCamera(options) {
 
     function streamDetails() {
         let cancelled = false;
+        let defaultEndpoint = false;
         let pending = get(2019, IDENTITY_LIMIT, (bytes) => parseStreamEndpoint(bytes, host));
-        const result = pending.result.then((endpoint) => {
+        const result = pending.result.catch((error) => {
             if (cancelled) throw cameraError('cancelled');
-            pending = describe(endpoint, timeoutMs);
-            return pending.result.then((format) => ({ endpoint, format }));
+            if (error.code !== 'noEndpoint' && error.code !== 'camera') throw error;
+            // Some FITCAMX firmware omits the URL. Check only the known, same-camera endpoint.
+            defaultEndpoint = true;
+            return { host, port: 554, uri: 'rtsp://' + host + '/xxx.mov' };
+        }).then((endpoint) => {
+            if (cancelled) throw cameraError('cancelled');
+            pending = describeStream(endpoint, timeoutMs);
+            return pending.result.then((format) => ({ endpoint, format }), (error) => {
+                error.stage = 'rtsp';
+                error.defaultEndpoint = defaultEndpoint;
+                throw error;
+            });
         });
         return { result, cancel: () => { cancelled = true; pending.cancel(); } };
     }
@@ -109,4 +133,4 @@ function createCamera(options) {
     };
 }
 
-module.exports = { createCamera };
+module.exports = { createCamera, describeFailure };

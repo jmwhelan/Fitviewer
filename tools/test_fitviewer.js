@@ -8,7 +8,7 @@ const path = require('path');
 const vm = require('vm');
 const EventEmitter = require('events');
 const app = path.resolve(process.argv[2] || path.join(__dirname, '../apps/fitviewer_dashcam'));
-const { createCamera } = require(path.join(app, 'camera'));
+const { createCamera, describeFailure } = require(path.join(app, 'camera'));
 const { parseIdentity, parseRecordings, parseStreamEndpoint } = require(path.join(app, 'camera-xml'));
 const { start } = require(path.join(app, 'connection-screen'));
 const { startVehicleSignals } = require(path.join(app, 'vehicle-signals'));
@@ -80,7 +80,7 @@ async function rejects(promise, expected, networkCode) {
     catch (error) {
         assert.strictEqual(error.code, expected);
         assert.strictEqual(error.networkCode, networkCode);
-        return;
+        return error;
     }
     assert.fail('Expected ' + expected);
 }
@@ -183,9 +183,10 @@ async function streamFormatTests() {
         });
     });
     const httpSeen = [];
+    let addressReply;
     const httpServer = http.createServer((req, res) => {
         httpSeen.push(req.url);
-        res.end(endpoint('rtsp://127.0.0.1:' + rtsp.address().port + '/xxx.mov'));
+        res.end(addressReply || endpoint('rtsp://127.0.0.1:' + rtsp.address().port + '/xxx.mov'));
     });
     const start = (server) => new Promise((resolve, reject) => {
         server.once('error', reject);
@@ -220,6 +221,30 @@ async function streamFormatTests() {
         assert.strictEqual(observed.length, 7);
         assert(observed.every((data) => /^DESCRIBE rtsp:\/\/127\.0\.0\.1:\d+\/xxx\.mov RTSP\/1\.0\r\nCSeq: 1\r\nAccept: application\/sdp\r\n\r\n$/.test(data)));
         assert.deepStrictEqual(httpSeen, Array(7).fill('/?custom=1&cmd=2019'));
+
+        let defaultProbes = 0;
+        const fallbackCamera = createCamera({ host: '127.0.0.1', port: httpServer.address().port }, (address, timeout) => {
+            defaultProbes++;
+            assert.deepStrictEqual(address, { host: '127.0.0.1', port: 554, uri: 'rtsp://127.0.0.1/xxx.mov' });
+            // Send real RTSP DESCRIBE traffic to the fixture's unprivileged port.
+            const { describe } = require(path.join(app, 'rtsp-description'));
+            return describe({ host: address.host, port: rtsp.address().port, uri: address.uri }, timeout);
+        });
+        reply = describeReply(sdp.replace('96 H265', '96 H264'));
+        addressReply = '<Function><Cmd>2019</Cmd><Status>0</Status></Function>';
+        assert.strictEqual(await fallbackCamera.probeStreamFormat().result, 'H.264');
+        addressReply = addressReply.replace('>0<', '>-21<');
+        assert.strictEqual(await fallbackCamera.probeStreamFormat().result, 'H.264');
+        addressReply = endpoint('rtsp://127.0.0.2/xxx.mov');
+        await rejects(fallbackCamera.probeStreamFormat().result, 'endpoint');
+        addressReply = '<not-camera/>';
+        await rejects(fallbackCamera.probeStreamFormat().result, 'xml');
+        assert.strictEqual(defaultProbes, 2);
+
+        addressReply = '<Function><Cmd>2019</Cmd><Status>-21</Status></Function>';
+        reply = 'RTSP/1.0 404 Not Found\r\nCSeq: 1\r\n\r\n';
+        const failure = await rejects(fallbackCamera.probeStreamFormat().result, 'rtsp');
+        assert.strictEqual(describeFailure(failure), 'Default live stream did not return a usable RTSP description.');
     } finally {
         for (const socket of rtspSockets) socket.destroy();
         await new Promise((resolve) => rtsp.close(resolve));
@@ -605,7 +630,7 @@ function passengerViewingTest() {
     assert.strictEqual(status, null);
 }
 
-function localSampleTest() {
+async function localSampleTest() {
     let shown = true, focused = true, render, attached = 0, dropped = 0, drawn = 0, signalChanged;
     let evidence = null, grant = null, grantChanged;
     const commands = [], buttons = {}, sockets = [], app = new EventEmitter();
@@ -616,7 +641,8 @@ function localSampleTest() {
         sockets.push(s);
         return s;
     };
-    const cv = { clear() { return this; }, text() {}, video() { drawn++; } };
+    let message, hiddenPause;
+    const cv = { clear() { return this; }, text(value) { message = value; }, video() { drawn++; } };
     const gpu = {
         native: true, ready: true, onScreen: true, info: { video: true },
         video(id, p) { assert.strictEqual(p, '/dev/shm/mgu-video-fitviewer-media'); attached++; },
@@ -626,11 +652,17 @@ function localSampleTest() {
         onClick: (id, fn) => { buttons[id] = fn; }, onVisible() {}, onFocus() {}, open() {}, image() {},
         isVisible: () => shown, hasFocus: () => focused,
     };
-    startLocalSample({ app, ui, display: { gpu }, canvas: () => cv, loop: (s, fps, fn) => { render = fn; } },
+    const camera = {
+        streamDetails() {
+            return { result: Promise.resolve({ format: 'H.265 (HEVC)' }), cancel() {} };
+        },
+    };
+    startLocalSample({ app, ui, display: { gpu }, canvas: () => cv, loop: (s, fps, fn) => { render = fn; },
+        hideButton: (id, hidden) => { if (id === 'SAMPLE_PAUSE') hiddenPause = hidden; } },
         connect, (signals, changed) => {
             signalChanged = changed;
             return { evidence: () => evidence, stop() {} };
-        }, undefined, {
+        }, camera, {
             evidence: () => grant,
             onChange: (fn) => { grantChanged = fn; },
         });
@@ -698,6 +730,25 @@ function localSampleTest() {
         assert(sockets[3].destroyed);
         render();
         assert.strictEqual(drawn, previouslyDrawn + 1);
+
+        buttons.OPEN_LIVE_PREVIEW();
+        assert.strictEqual(hiddenPause, true);
+        buttons.SAMPLE_PLAY();
+        await Promise.resolve();
+        render();
+        assert.strictEqual(message, 'Live preview requires H.264. Camera advertises H.265 (HEVC).');
+        assert.strictEqual(sockets.length, 4);
+        buttons.OPEN_LOCAL_SAMPLE();
+        assert.strictEqual(hiddenPause, false);
+        buttons.SAMPLE_PLAY();
+        sockets[4].emit('error', { code: 'ENOENT' });
+        render();
+        assert.strictEqual(message, 'Playback helper is missing. Check the Fit Viewer update in MGU Store.');
+        buttons.SAMPLE_PLAY();
+        sockets[5].emit('connect');
+        sockets[5].emit('close');
+        render();
+        assert.strictEqual(message, 'Playback helper closed before video started.');
     } finally {
         app.emit('shutdown');
     }
@@ -857,7 +908,7 @@ async function main() {
     await signalPollingTest();
     await parkMonitorTest();
     passengerViewingTest();
-    localSampleTest();
+    await localSampleTest();
     console.log('Fit Viewer XML, HTTP, and screen tests passed on Node ' + process.version);
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

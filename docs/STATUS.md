@@ -1,6 +1,6 @@
 # Fit Viewer status
 
-Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and interface details.
+Updated 2026-12-01. See [upstream.md](upstream.md) for source revisions and interface details.
 
 | Milestone | Status | Evidence or next condition |
 | --- | --- | --- |
@@ -11,6 +11,7 @@ Updated 2026-11-30. See [upstream.md](upstream.md) for source revisions and inte
 | E — clips from the camera | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.0 browses and plays supported H.264 recordings while parked. Real list, codec, download and playback checks are deferred. |
 | In-app Wi-Fi | HOST AND SIMULATION PASS, BMW PENDING | 0.3.1 pairs the saved dashcam Wi-Fi and switches to it or back on explicit request while parked. Real handover and wireless projection coexistence remain unverified. |
 | In-app passenger viewing | HOST AND SIMULATION PASS, BMW DEFERRED | 0.3.2 adds a session-only setting on iDrive for live preview, recording browsing and playback. It starts Off each time Fit Viewer opens. |
+| 0.3.3 playback follow-up | HOST AND SIMULATION PASS, BMW PENDING | Owner confirmed the helper disconnected after choosing a recording. Live preview separately failed during stream discovery. |
 
 ## Reproduce the baseline
 
@@ -141,3 +142,20 @@ The BMW app grants permission only after **Enable for this session**. The app cl
 - `python3 tools/test_fitviewer_broker.py` and `python3 tools/test_fitviewer_wifi.py` passed. Simulated playback expires when renewals stop and closes if the permission changes. Passenger permission cannot satisfy the Wi-Fi helper's Park check.
 - `python3 tools/fitviewer_package.py` built `dist/fitviewer-usb-0.3.2.zip`. ZIP integrity, MGU Store USB discovery, catalog byte counts and SHA-256 hashes, and both artifact validators passed on the host.
 - BMW testing is deferred. The [vehicle test plan](vehicle-test-plan.md) groups the parked UI check with the remaining camera and connectivity checks.
+
+## 0.3.3 playback and live preview follow-up
+
+- The owner's photos showed **Live stream information unavailable** and **Local playback service disconnected**. The second occurred after choosing an SD recording, which establishes that Fit Viewer reached the listing. It leaves the exact helper failure and actual live-stream response unconfirmed.
+- The 0.3.2 broker accessed camera storage before it could answer any playback request. An inaccessible app-data directory could terminate the helper at startup. The broker now opens storage only for camera media, after authorization, and returns a storage error if preparation fails. The app distinguishes a missing, inactive or inaccessible helper from an early or mid-playback disconnect.
+- The camera's reported live URL is still tried first. The app now issues a bounded, read-only RTSP `DESCRIBE` to `/xxx.mov` on the same camera if the address command is rejected or returns no URL. The player shows whether the address request or RTSP format check failed and reports an advertised unsupported codec. Preview retains its recording confirmation requirement. See the [pinned protocol evidence](upstream.md#read-only-camera-protocol).
+- Host Node and packaged Linux Node 8.16.2 tests passed. The playback broker and Wi-Fi host tests passed. The Linux fixture passed real peer-UID authentication, sample playback with inaccessible camera storage, and supported H.264 clip download and demux against a simulated camera with the real media job and a stand-in decoder. Generate the H.264 MP4 using the [host test steps](vehicle-test-plan.md#gate-c-host-preparation). Run from the project root:
+
+  ```sh
+  docker run --rm --platform linux/amd64 --network none --cap-add NET_ADMIN \
+    -v "$PWD:/workspace:ro" \
+    python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 \
+    python3 /workspace/tools/test_fitviewer_playback_linux.py /workspace/native/fitviewer-local/broker.py \
+    /workspace/native/fitviewer-local/build/fitviewer-media /workspace/native/fitviewer-local/build/media-tests/recording.mp4
+  ```
+
+- `python3 tools/fitviewer_package.py` built `dist/fitviewer-usb-0.3.3.zip`. ZIP integrity and the pinned MGU Store USB reader, artifact sizes, hashes, and both artifact validators passed. The [parked retest](vehicle-test-plan.md#playback-and-live-preview-with-fit-viewer-033) checks both symptoms in one session.
