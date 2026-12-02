@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 
 if not sys.platform.startswith('linux') or not Path('/.dockerenv').is_file() or os.getuid() != 0:
@@ -56,6 +57,16 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
             buffered += chunk
         reply, buffered = buffered.split(b'\\n', 1)
         event = json.loads(reply)
+        while event['event'] == 'progress':
+            while b'\\n' not in buffered:
+                assert time.monotonic() < due, expected
+                try:
+                    chunk = conn.recv(4096)
+                    assert chunk, (expected, buffered)
+                    buffered += chunk
+                except socket.timeout: send('lease')
+            reply, buffered = buffered.split(b'\\n', 1)
+            event = json.loads(reply)
         assert event['event'] == expected, (expected, reply)
         if expected in ('media_failed', 'unsupported') and os.environ.get('FITVIEWER_EXPECT_DETAIL'):
             assert event.get('diagnostic', {}).get('detail') == os.environ['FITVIEWER_EXPECT_DETAIL'], event
@@ -139,6 +150,8 @@ with tempfile.TemporaryDirectory() as temp:
                         body = (fixture_dir / 'hevc.mp4').read_bytes()
                     elif self.path == '/media/CARDV/Movie/transport.ts':
                         body = (fixture_dir / 'recording.ts').read_bytes()
+                    elif self.path == '/media/CARDV/Movie/slow.mp4':
+                        body = clip
                     elif self.path == '/media/CARDV/Movie/test.mp4':
                         body = clip
                     elif self.path == '/api/?custom=1&cmd=3014':
@@ -150,13 +163,21 @@ with tempfile.TemporaryDirectory() as temp:
                     self.send_header('Content-Length', str(len(body)))
                     if self.path.endswith('/xml.mp4'): self.send_header('Content-Type', 'application/xml')
                     self.end_headers()
-                    self.wfile.write(body)
+                    if self.path.startswith('/media/'):
+                        assert self.headers.get('Connection') == 'close'
+                    if self.path.endswith('/slow.mp4'):
+                        part = max(1, len(body) // 4)
+                        for offset in range(0, len(body), part):
+                            self.wfile.write(body[offset:offset+part]); self.wfile.flush(); time.sleep(0.25)
+                    else:
+                        self.wfile.write(body)
 
             with HTTPServer((HOST, 8088), Camera) as camera:
                 thread = threading.Thread(target=camera.serve_forever, daemon=True)
                 thread.start()
                 try:
                     play('recording', 'ready', 'ended', config=config)
+                    play('recording', 'ready', 'ended', target='/CARDV/Movie/slow.mp4', config=config)
                     play('recording', 'ready', 'ended', target='/CARDV/Movie/transport.ts', config=config)
                     for name, event, detail in (('missing', 'media_failed', 'http_status'),
                                                 ('corrupt', 'media_failed', 'container_open'),

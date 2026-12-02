@@ -29,6 +29,10 @@ const SOCKET_FAILURES = {
 };
 
 function recordingFailure(event, fields) {
+    if (fields.workerSignal) return 'Recording worker stopped (signal ' + fields.workerSignal + '). See Logs.';
+    if (fields.detail === 'worker_exception') return 'Recording worker error: ' + (fields.exception || 'unknown') + '. See Logs.';
+    if (fields.workerExit && ['started', 'connecting', 'headers_received', 'checking_space', 'opening_file', 'receiving', 'worker_exit'].indexOf(fields.detail) >= 0)
+        return 'Recording worker exited (' + fields.workerExit + ') during ' + fields.detail.replace(/_/g, ' ') + '. See Logs.';
     if (fields.codec === 'hevc') return 'This recording uses H.265/HEVC. Playback currently requires H.264.';
     if (fields.width > 1920 || fields.height > 1080) return 'Recording is ' + fields.width + 'x' + fields.height + '. Playback currently supports up to 1920x1080.';
     const messages = {
@@ -173,6 +177,13 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
                 current.buf = current.buf.slice(newline + 1);
                 let event, reply;
                 try { reply = JSON.parse(line); event = reply.event; } catch (error) { note('invalid_reply'); return stop('Invalid playback service reply.'); }
+                if (event === 'progress' && !current.ready && selection.mode === 'recording') {
+                    const fields = mediaFields(reply.diagnostic);
+                    status = fields.detail === 'receiving' ? 'Downloading recording: ' + (Number(fields.bytes || 0) / 1048576).toFixed(1) +
+                        (fields.totalBytes ? ' / ' + (fields.totalBytes / 1048576).toFixed(1) : '') + ' MB' :
+                        fields.stage === 'prepare' ? 'Preparing the downloaded recording…' : 'Opening the recording download…';
+                    continue;
+                }
                 if (Object.prototype.hasOwnProperty.call(TERMINAL, event)) note(event === 'ended' ? 'playback_ended' : event === 'stopped' ? 'playback_stopped' : event,
                     Object.assign({ reason: reply.reason }, mediaFields(reply.diagnostic)));
                 if (event === 'ready' && !current.ready) {

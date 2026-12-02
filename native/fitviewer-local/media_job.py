@@ -106,15 +106,18 @@ def http_target(config, recording=False):
     return host, port, api_path
 
 
-def download(path, output, connection=http.client.HTTPConnection, config=None):
+def download(path, output, connection=http.client.HTTPConnection, config=None, progress=None):
+    progress = progress or (lambda detail, **fields: None)
     if not safe_recording(path):
         raise MediaError('invalid_path')
     host, port, prefix = http_target(config, recording=True)
     http = connection(host + (':' + str(port) if port != 80 else ''), timeout=5)
     began = time.monotonic()
     try:
-        http.request('GET', prefix.rstrip('/') + path, headers={'Accept-Encoding': 'identity'})
+        progress('connecting')
+        http.request('GET', prefix.rstrip('/') + path, headers={'Accept-Encoding': 'identity', 'Connection': 'close'})
         response = http.getresponse()
+        progress('headers_received', httpStatus=response.status)
         if response.status != 200:
             raise MediaError('http_status', response.status)
         if response.getheader('Content-Encoding', 'identity') != 'identity':
@@ -128,21 +131,29 @@ def download(path, output, connection=http.client.HTTPConnection, config=None):
         size = int(header) if header is not None else None
         if size is not None and not 0 < size <= MAX_RECORDING:
             raise OverflowError('recording size')
+        progress('checking_space')
         free = shutil.disk_usage(output.parent).free
         if free < MIN_FREE + 2 * (size if size is not None else MAX_RECORDING):
             raise OverflowError('cache free space')
+        progress('opening_file')
         with output.open('xb') as target:
             received = 0
+            notified = time.monotonic()
+            progress('receiving', bytes=0, **({'totalBytes': size} if size is not None else {}))
             while True:
                 if time.monotonic() - began > 90:
                     raise TimeoutError()
-                chunk = response.read(128 * 1024)
+                reader = getattr(response, 'read1', response.read)
+                chunk = reader(128 * 1024)
                 if not chunk:
                     break
                 received += len(chunk)
                 if received > MAX_RECORDING or shutil.disk_usage(output.parent).free < MIN_FREE:
                     raise OverflowError('recording size')
                 target.write(chunk)
+                if time.monotonic() - notified >= 1:
+                    progress('receiving', bytes=received, **({'totalBytes': size} if size is not None else {}))
+                    notified = time.monotonic()
             if not received:
                 raise MediaError('empty_response')
             if size is not None and received != size:
@@ -218,6 +229,7 @@ def main():
     directory = Path(directory)
     media = str(Path(__file__).with_name('fitviewer-media'))
     stage = 'configuration'
+    last_step = 'started'
     try:
         config = camera_config(json.loads(sys.argv[4]) if len(sys.argv) == 5 else None)
         if kind == 'live':
@@ -226,7 +238,13 @@ def main():
             stage = 'download'
             diagnostic(directory, stage, 'started')
             source = directory / 'recording'
-            download(target, source, config=config)
+            last = {}
+            def progress(detail, **fields):
+                nonlocal last_step
+                last_step = detail
+                last.update(fields)
+                diagnostic(directory, stage, detail, **last)
+            download(target, source, config=config, progress=progress)
             stage = 'prepare'
             diagnostic(directory, stage, 'downloaded', bytes=source.stat().st_size)
             os.execv(media, [media, kind, str(source), str(directory)])
@@ -251,6 +269,13 @@ def main():
         return 2
     except ValueError:
         diagnostic(directory, stage, 'invalid_configuration')
+        return 2
+    except Exception as error:
+        # Never emit exception text: it may include a camera URL or clip name.
+        kind = type(error).__name__
+        if kind not in ('AttributeError', 'TypeError', 'MemoryError', 'RuntimeError', 'NotImplementedError', 'ImportError'):
+            kind = 'OtherError'
+        diagnostic(directory, stage, 'worker_exception', exception=kind, step=last_step)
         return 2
     return 2
 

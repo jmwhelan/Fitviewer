@@ -147,7 +147,7 @@ def blank_frame(path):
 
 
 
-MEDIA_DETAILS = {'started', 'downloaded', 'invalid_path', 'http_status', 'response_encoding', 'non_video_response',
+MEDIA_DETAILS = {'connecting', 'headers_received', 'checking_space', 'opening_file', 'receiving', 'worker_exception', 'worker_exit', 'started', 'downloaded', 'invalid_path', 'http_status', 'response_encoding', 'non_video_response',
                  'invalid_length', 'empty_response', 'incomplete_download', 'download_timeout', 'http_protocol',
                  'download_network', 'local_io', 'invalid_configuration', 'size_or_space', 'initialization',
                  'container_open', 'stream_info', 'no_video', 'unsupported_video', 'bitstream_filter', 'packet_read'}
@@ -164,14 +164,18 @@ def media_diagnostic(directory):
         if len(body) > 1024:
             return None
         value = json.loads(body)
-        if not isinstance(value, dict) or value.get('stage') not in ('configuration', 'download', 'prepare') or value.get('detail') not in MEDIA_DETAILS:
+        if not isinstance(value, dict) or value.get('stage') not in ('configuration', 'download', 'prepare', 'worker') or value.get('detail') not in MEDIA_DETAILS:
             return None
         result = {key: value[key] for key in ('stage', 'detail')}
         if value.get('codec') in ('h264', 'hevc', 'other', 'unknown'):
             result['codec'] = value['codec']
-        for key, limit in (('width', 16384), ('height', 16384), ('bytes', 256 * 1024 * 1024), ('httpStatus', 599)):
+        for key, limit in (('width', 16384), ('height', 16384), ('bytes', 256 * 1024 * 1024), ('totalBytes', 256 * 1024 * 1024), ('httpStatus', 599)):
             if type(value.get(key)) is int and 0 <= value[key] <= limit:
                 result[key] = value[key]
+        if value.get('exception') in ('AttributeError', 'TypeError', 'MemoryError', 'RuntimeError', 'NotImplementedError', 'ImportError', 'OtherError'):
+            result['exception'] = value['exception']
+        if value.get('step') in ('started', 'connecting', 'headers_received', 'checking_space', 'opening_file', 'receiving'):
+            result['step'] = value['step']
         return result
     except (OSError, ValueError, TypeError, RecursionError):
         return None
@@ -189,6 +193,8 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
     sequence = 0
     expiry_reason = 'heartbeat_timeout'
     media_error = None
+    last_progress = None
+    progress_at = 0
 
     def start_decoder(directory, wait):
         nonlocal child
@@ -227,11 +233,21 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                     if status is not None:
                         if status or mode == 'live':
                             if mode == 'recording' and temporary:
-                                media_error = media_diagnostic(temporary.name)
+                                media_error = media_diagnostic(temporary.name) or {'stage': 'worker', 'detail': 'worker_exit'}
+                                if status < 0:
+                                    media_error['workerSignal'] = min(-status, 64)
+                                else:
+                                    media_error['workerExit'] = min(status, 255)
                             result = {3: 'unsupported', 4: 'recording_unconfirmed', 5: 'too_large'}.get(status, 'media_failed')
                             return
                         start_decoder(temporary.name, wait)
                         job = None
+                    elif mode == 'recording' and at >= progress_at:
+                        progress_at = at + 250
+                        progress = media_diagnostic(temporary.name)
+                        if progress and progress != last_progress:
+                            last_progress = progress
+                            conn.sendall((json.dumps({'event': 'progress', 'diagnostic': progress}) + '\n').encode('ascii'))
                     elif mode == 'live':
                         directory = Path(temporary.name)
                         try:

@@ -53,8 +53,12 @@ class BrokerTest(unittest.TestCase):
             frame = root / 'frame'
             commands = root / 'commands'
             fake_job = root / 'fake_job.py'
-            fake_job.write_text('import sys, time\n'
+            fake_job.write_text('import sys, time, json, os, signal\n'
                                 'from pathlib import Path\n'
+                                'if sys.argv[1] == "recording" and sys.argv[2].endswith(("/exit.mp4", "/signal.mp4")):\n'
+                                '    Path(sys.argv[3], "media-diagnostic.json").write_text(json.dumps({"stage": "download", "detail": "checking_space"}))\n'
+                                '    if sys.argv[2].endswith("/signal.mp4"): os.kill(os.getpid(), signal.SIGKILL)\n'
+                                '    sys.exit(7)\n'
                                 f'parent_clock = {broker.mono_ms()}\n'
                                 'origin = time.monotonic_ns() // 1000000\n'
                                 'def clock(): return parent_clock + time.monotonic_ns() // 1000000 - origin\n'
@@ -110,6 +114,14 @@ class BrokerTest(unittest.TestCase):
                     if case == 'refuse':
                         send('start', sequence=None)
                         self.assertEqual(event(), 'lease_expired')
+                    elif case in ('worker_exit', 'worker_signal'):
+                        send('start', mode='recording', target='/CARDV/Movie/' + ('exit' if case == 'worker_exit' else 'signal') + '.mp4')
+                        while True:
+                            reply = json.loads(incoming.readline())
+                            if reply['event'] != 'progress': break
+                        self.assertEqual(reply['event'], 'media_failed')
+                        self.assertEqual(reply['diagnostic']['detail'], 'checking_space')
+                        self.assertEqual(reply['diagnostic']['workerExit' if case == 'worker_exit' else 'workerSignal'], 7 if case == 'worker_exit' else 9)
                     elif case == 'recording_unconfirmed':
                         send('start', mode='live', target='rtsp://192.168.1.254/xxx.mov')
                         self.assertEqual(event(), 'recording_unconfirmed')
@@ -172,9 +184,17 @@ class BrokerTest(unittest.TestCase):
                 self.assertEqual(written[1:], ['pause', 'resume'])
 
     def test_session_lifecycle(self):
-        for case in ('refuse', 'finish', 'stale', 'delayed', 'clock_offset', 'silence', 'disconnect', 'recording', 'recording_unconfirmed', 'live_stale', 'signals_drive', 'signals_stale', 'signals_unknown'):
+        for case in ('worker_exit', 'worker_signal', 'refuse', 'finish', 'stale', 'delayed', 'clock_offset', 'silence', 'disconnect', 'recording', 'recording_unconfirmed', 'live_stale', 'signals_drive', 'signals_stale', 'signals_unknown'):
             with self.subTest(case=case):
                 self.exercise(case)
+
+    def test_unexpected_worker_exception_is_sanitized(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(media_job.sys, 'argv', ['media_job.py', 'recording', '/CARDV/Movie/private.mp4', tmp]), \
+                patch.object(media_job, 'download', side_effect=AttributeError('SECRET_URL PRIVATE_CLIP')):
+            self.assertEqual(media_job.main(), 2)
+            value = json.loads((Path(tmp) / 'media-diagnostic.json').read_text())
+            self.assertEqual(value, {'stage': 'download', 'detail': 'worker_exception', 'exception': 'AttributeError', 'step': 'started'})
+            self.assertNotIn('SECRET', json.dumps(value))
 
     def test_media_diagnostic_privacy_and_bounds(self):
         with tempfile.TemporaryDirectory() as tmp:

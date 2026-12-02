@@ -137,6 +137,9 @@ async function sidebarTest() {
         tap('play');
         lastSocket.emit('connect');
         assert.strictEqual(commands[commands.length - 1].target, '/CARDV/Movie/test.mp4');
+        lastSocket.emit('data', Buffer.from(JSON.stringify({ event: 'progress', diagnostic: { stage: 'download', detail: 'receiving', bytes: 1048576, totalBytes: 2097152 } }) + '\n'));
+        assert(!lastSocket.destroyed);
+        render();
         tap('nav:recordings'); render();
         const late = tap('refresh');
         tap('nav:settings');

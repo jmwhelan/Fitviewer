@@ -320,3 +320,27 @@ Next gate: [owner-approved parked recorded-video retest](vehicle-test-plan.md#re
 
 
 Final 0.4.3 verification: all three app suites passed against the packaged scripts on Linux AMD64 Node 8.16.2. ZIP CRC checks and Store validation against a temporary extraction passed. `git diff --check` passed after removing test-only trailing whitespace. Commit records the diagnostic improvement; recorded-video playback on the owner's camera remains unresolved until the new stage/detail is captured.
+
+
+## 0.4.4 recording worker exit evidence and download progress
+
+New owner photos show `media failed [recording] download/started`, earlier camera timeouts and the generic recording error; the owner confirms Live continues to play in the same session. That checkpoint proves only that the worker entered download setup and wrote its initial diagnostic. It does not identify HTTP status/bytes, a codec issue, the precise worker exit cause or global Wi-Fi failure. Recorded playback on the BMW remains unresolved.
+
+The previous broker forwarded only the worker's last diagnostic, losing the actual exit status when it stopped without a final report. The broker now includes a bounded process exit code or signal, retains the last safe checkpoint, and uses a neutral `worker` stage if none exists. The worker catches unexpected Python Exceptions and records only an allowlisted class and fixed last-step enum. Exception messages and tracebacks are never exported. Existing expected HTTP/network/format failures retain their specific descriptions.
+
+Recording GETs now explicitly request `Connection: close` and use available bounded chunks (`read1` when available), preserving five-second socket/90-second total deadlines, disk checks, the 256 MiB limit, no redirects and URL/path validation. This follows the reference workflow's standard HTTP header; it is not a confirmed diagnosis of the owner's fault. At most once per second the worker publishes safe byte progress; the broker checks for changes no more often than every 250 ms. The player displays MB/total and preparation state. Progress is not appended to the persisted log on every tick, so it cannot crowd out errors. Visibility, disconnect, heartbeat and recording protections are unchanged.
+
+Both private logs and USB exports permit only enumerated step/exception values and bounded numeric bytes/total/exit/signal fields. Privacy exclusions and USB helper restrictions remain. The native decoder/media executables are byte-identical to 0.4.3; no cross-build was required.
+
+Validation completed:
+
+- `npm test` passed on host Node 24.19.0. All three suites also passed against the final packaged scripts on pinned Linux AMD64 Node 8.16.2. Coverage includes process-status messages, receipt of download progress without stopping playback, persistence/privacy of new fields, and prior UI/heartbeat/logging regressions.
+- `python3 -B tools/test_fitviewer_broker.py`: 7 tests passed, including an unexpected AttributeError with sensitive exception text excluded, controlled worker exit 7 and SIGKILL 9 with last-checkpoint forwarding, and existing heartbeat/media cleanup cases. These reproduce the diagnostic omission; they do not establish which happened on the car.
+- The isolated Linux playback fixture passed normal MP4, a deliberately slow chunked delivery, MPEG-TS, HTTP 404, corrupt/video-versus-XML replies, unsupported HEVC and live RTSP preparation with the real media binary and a stand-in decoder. It asserts recording GETs carry Connection: close, tolerates progress as informational IPC and still checks terminal diagnostics and cache cleanup.
+- USB export regressions: 8 passed. Wi-Fi regressions: 5 passed.
+- `python3 tools/fitviewer_package.py` built both 0.4.4 archives and the USB ZIP, including sample index/pixel checks. The initial undelivered internal draft is retained only in the ignored dist directory.
+- Store discovery, catalog byte sizes/SHA-256 and both installer validators passed. ZIP CRC integrity and validation after extraction passed. Native binary comparison with 0.4.3 passed. `git diff --check` passed.
+
+Reproduce the packaged Node check with the existing pinned Node Docker command and all three `tools/test_fitviewer*.js` suites, supplying `dist/fitviewer_dashcam/source/javascript` to each. Reproduce the Linux pipeline with the existing pinned Python Docker command, broker/media executable and synthetic recording fixture. The slow HTTP case is now included automatically and does not require a real camera.
+
+Next gate: [owner-approved parked 0.4.4 recording retest](vehicle-test-plan.md#download-worker-and-progress-retest-with-fit-viewer-044). Both app and helper must be updated. Capture MB progress and the exact new error or exported log. No on-car install/configuration change or successful recorded-file playback is claimed.

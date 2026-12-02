@@ -1,5 +1,20 @@
 # Fit Viewer vehicle test plan
 
+## Download worker and progress retest with Fit Viewer 0.4.4
+
+The owner's new photos show a failed recording with `download/started`, several camera-request timeouts, and the generic camera-video error. The owner confirms Live still plays after the recording failure in the same session. This narrows the current investigation to recorded-file download/worker handling; it does not prove transferred bytes, a codec problem, global Wi-Fi failure or a specific worker crash. `started` is a checkpoint, not a successful HTTP transfer.
+
+Version 0.4.4 fixes the reporting gap: failed workers include their process exit code or terminating signal, and unexpected Python errors include an allowlisted exception type and last download step. No exception text, path or URL is logged. Successful reads display downloaded MB and total size when supplied. Recording HTTP requests explicitly use `Connection: close` and consume available chunks rather than waiting to fill a 128 KiB read; timeout, file-size and free-space limits are retained.
+
+After owner approval, update both **Fit Viewer** and **Fit Viewer local playback** to **0.4.4** while parked, using all three files in `dist/fitviewer-usb-0.4.4/mgu-repo/fitviewer/` or the matching ZIP. Wait for a pending tool update to finish at the next normal head-unit start.
+
+1. With logging On, retry a completed SD recording. Note whether the MB counter appears and increases before failure. Stop explicitly or leave the app to cancel if needed; do not change camera recording settings.
+2. Send the exact new player message and preferably a USB text log from **Settings → Logs → Copy logs to USB**. New error fields distinguish `workerExit`, `workerSignal`, `exception` and `step`, alongside existing HTTP/media metadata. The previously captured `download/started` entry cannot be backfilled.
+3. Verify Live still starts after the recording attempt with recording intact. Do not change Wi-Fi or URLs solely because the old generic message mentions Wi-Fi; these photos do not establish that the network is the cause.
+
+The actual recording failure is still unresolved pending the new process/step evidence. No BMW installation or configuration change was performed. Host/simulated tests do not establish the head unit's exact worker termination cause.
+
+
 ## Recorded-video failure diagnosis with Fit Viewer 0.4.3
 
 The owner's live-stream photo confirms real on-car video rendering, while the later log photo shows only `media failed [recording]`. The owner reports failure after several seconds. That generic event covers HTTP transfer and file preparation; it does not identify the actual download status, recording codec, resolution or finalization state. Version 0.4.3 reports those stages separately, without logging filenames, URLs or footage. It is a diagnostic update, not a claim that the owner's recording problem is fixed.

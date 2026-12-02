@@ -12,9 +12,11 @@ const INFO = ('app_started app_shutdown playback_start helper_connected video_re
     'playback_ended playback_stopped visibility_lost export_started export_done logging_enabled logging_disabled logs_cleared').split(' ');
 const ALLOWED = {
     mode: ['sample', 'recording', 'live'],
-    stage: ['configuration', 'download', 'prepare'],
-    detail: 'started downloaded invalid_path http_status response_encoding non_video_response invalid_length empty_response incomplete_download download_timeout http_protocol download_network local_io invalid_configuration size_or_space initialization container_open stream_info no_video unsupported_video bitstream_filter packet_read'.split(' '),
+    stage: ['configuration', 'download', 'prepare', 'worker'],
+    detail: 'connecting headers_received checking_space opening_file receiving worker_exception worker_exit started downloaded invalid_path http_status response_encoding non_video_response invalid_length empty_response incomplete_download download_timeout http_protocol download_network local_io invalid_configuration size_or_space initialization container_open stream_info no_video unsupported_video bitstream_filter packet_read'.split(' '),
+    step: ['started', 'connecting', 'headers_received', 'checking_space', 'opening_file', 'receiving'],
     codec: ['h264', 'hevc', 'other', 'unknown'],
+    exception: ['AttributeError', 'TypeError', 'MemoryError', 'RuntimeError', 'NotImplementedError', 'ImportError', 'OtherError'],
     reason: ['protocol_sequence', 'heartbeat_timeout', 'session_limit'],
     operation: ['identity', 'recordings', 'stream', 'format', 'export', 'status', 'connect', 'restore', 'pair'],
     errorCode: ['timeout', 'network', 'camera', 'xml', 'path', 'size', 'http', 'endpoint', 'rtsp', 'cancelled', 'unknown',
@@ -28,7 +30,7 @@ function clean(event) {
     const row = { time: event.time, elapsedMs: event.elapsedMs, code: event.code, level: INFO.indexOf(event.code) < 0 ? 'error' : 'info' };
     Object.keys(ALLOWED).forEach((key) => { if (ALLOWED[key].indexOf(event[key]) >= 0) row[key] = event[key]; });
     if (Number.isInteger(event.httpStatus) && event.httpStatus >= 100 && event.httpStatus <= 599) row.httpStatus = event.httpStatus;
-    for (const [key, limit] of [['bytes', 256 * 1024 * 1024], ['width', 16384], ['height', 16384]]) {
+    for (const [key, limit] of [['bytes', 256 * 1024 * 1024], ['totalBytes', 256 * 1024 * 1024], ['workerExit', 255], ['workerSignal', 64], ['width', 16384], ['height', 16384]]) {
         if (Number.isInteger(event[key]) && event[key] >= 0 && event[key] <= limit) row[key] = event[key];
     }
     return row;
@@ -171,7 +173,9 @@ function startLogSettings(ctx, log, send = usbRequest) {
                 (row.errorCode ? ' — ' + row.errorCode : '') + (row.errno ? ' ' + row.errno : '') +
                 (row.httpStatus ? ' HTTP ' + row.httpStatus : '') + (row.stage ? ' ' + row.stage : '') +
                 (row.detail ? '/' + row.detail.replace(/_/g, ' ') : '') + (row.codec && row.codec !== 'unknown' ? ' ' + row.codec : '') +
-                (row.width && row.height ? ' ' + row.width + 'x' + row.height : '') : '');
+                (row.width && row.height ? ' ' + row.width + 'x' + row.height : '') +
+                (row.exception ? ' ' + row.exception : '') + (row.step ? ' at ' + row.step.replace(/_/g, ' ') : '') + (row.workerSignal ? ' signal ' + row.workerSignal : '') +
+                (Number.isInteger(row.workerExit) ? ' exit ' + row.workerExit : '') : '');
         }
         text('LOG_PAGE', rows.length ? 'Page ' + (page + 1) + ' of ' + total + ' · ' + rows.length + (all ? ' events' : ' errors') : 'No errors recorded.');
         ctx.ui.enabled('LOG_PREV', page > 0); ctx.ui.enabled('LOG_NEXT', page + 1 < total);

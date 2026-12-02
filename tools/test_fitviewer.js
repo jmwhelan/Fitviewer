@@ -819,6 +819,9 @@ async function wifiScreenTest() {
 }
 
 async function main() {
+    assert(recordingFailure('media_failed', { workerSignal: 9 }).includes('signal 9'));
+    assert(recordingFailure('media_failed', { detail: 'worker_exception', exception: 'AttributeError' }).includes('AttributeError'));
+    assert(recordingFailure('media_failed', { workerExit: 7, detail: 'checking_space' }).includes('checking space'));
     assert(recordingFailure('media_failed', { detail: 'http_status', httpStatus: 404 }).includes('HTTP 404'));
     assert(recordingFailure('unsupported', { codec: 'hevc' }).includes('H.265/HEVC'));
     assert(recordingFailure('unsupported', { codec: 'h264', width: 3840, height: 2160 }).includes('3840x2160'));
