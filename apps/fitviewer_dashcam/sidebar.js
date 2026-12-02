@@ -1,4 +1,6 @@
 'use strict';
+const { playbackLayout } = require('./playback-layout');
+const { startController } = require('./controller');
 
 const NAV = [['live', 'Live'], ['recordings', 'Recordings'], ['settings', 'Settings']];
 const BACKGROUND = '#101318', PANEL = '#171d25', BLUE = '#409cff', WHITE = '#f3f6fa', MUTED = '#aab5c4';
@@ -33,8 +35,17 @@ function button(cv, x, y, w, label, action, key, enabled = true) {
     cv.text(shorten(label, 70), x + 20, y + 35, 24, enabled ? WHITE : MUTED);
     if (enabled) cv.target(x, y, w, 54, action, key, 9);
 }
+function playbackButton(cv, x, y, type, action) {
+    const size = 64, ink = WHITE;
+    cv.roundRect(x, y, size, size, 12, '#253447');
+    if (type === 'play') cv.polyline([[x + 25, y + 17], [x + 45, y + 32], [x + 25, y + 47], [x + 25, y + 17]], 3, ink);
+    else if (type === 'pause') { cv.fillRect(x + 21, y + 19, 7, 26, ink); cv.fillRect(x + 36, y + 19, 7, 26, ink); }
+    else cv.roundRect(x + 21, y + 21, 22, 22, 2, ink);
+    cv.target(x, y, size, size, action, type, 12);
+}
+
 function drawSidebar(cv, active, select) {
-    cv.fillRect(0, 0, 304, 520, PANEL);
+    cv.fillRect(0, 0, 304, playbackLayout(cv.extra).height, PANEL);
     cv.text('FIT VIEWER', 32, 49, 25, WHITE, { font: 'bold', spacing: 2 });
     cv.text('DASHCAM', 33, 77, 17, MUTED, { spacing: 2 });
     NAV.forEach(([key, label], i) => {
@@ -58,6 +69,7 @@ function createSidebar(ctx) {
     let page = 'player', playback = null, closed = false;
     const logical = () => page === 'player' ? 'LOCAL_SAMPLE' : page === 'recordings' ? 'RECORDINGS' : 'SETTINGS';
     const primary = (name) => name === 'LOCAL_SAMPLE' || name === 'RECORDINGS';
+    const controller = startController(ctx, available);
     const nativeIds = new Set();
     (ctx.spec.screens || []).forEach((screen) => {
         (screen.buttons || []).forEach((b) => nativeIds.add(b[0]));
@@ -70,7 +82,7 @@ function createSidebar(ctx) {
         BAR.forEach((id) => {
             const show = id.startsWith('NAV_') || (page === 'player' && id.startsWith('SAMPLE_')) ||
                 (page === 'recordings' && id.startsWith('BAR_')) || (page === 'settings' && (id === 'SETTINGS_URLS' || id === 'OPEN_SETTINGS_TOOLS'));
-            const value = show && shown[id] !== false;
+            const value = show && shown[id] !== false && !ctx.display.own();
             if (barVisibility.get(id) !== value) { actual.visible(id, value); barVisibility.set(id, value); }
             if (ctx.hideButton) ctx.hideButton(id, ctx.display.own());
         });
@@ -79,6 +91,7 @@ function createSidebar(ctx) {
         if (next !== page) {
             const previous = logical();
             page = next;
+            controller.reset();
             pageListeners.forEach((fn) => fn(previous, false));
             focusListeners.forEach((fn) => fn(previous, false));
             pageListeners.forEach((fn) => fn(logical(), actual.isVisible('MAIN')));
@@ -123,11 +136,14 @@ function createSidebar(ctx) {
         drawSidebar(cv, page === 'player' ? playback && playback.mode() === 'recording' ? 'recordings' :
             playback && playback.mode() === 'sample' ? 'settings' : 'live' : page, select);
         if (page === 'player') {
-            button(cv, 1090, 50, 300, 'Play', () => invoke('SAMPLE_PLAY'), 'play');
-            if (!playback || playback.mode() !== 'live') button(cv, 1090, 122, 300, 'Pause / resume', () => invoke('SAMPLE_PAUSE'), 'pause');
-            button(cv, 1090, 194, 300, 'Stop', () => invoke('SAMPLE_STOP'), 'stop');
+            const controls = playbackLayout(cv.extra).controls;
+            playbackButton(cv, controls.x, controls.y, 'play', () => invoke('SAMPLE_PLAY'));
+            const pause = !playback || playback.mode() !== 'live';
+            if (pause) playbackButton(cv, controls.x, controls.y + controls.size + controls.gap, 'pause', () => invoke('SAMPLE_PAUSE'));
+            playbackButton(cv, controls.x, controls.y + (pause ? 2 : 1) * (controls.size + controls.gap), 'stop', () => invoke('SAMPLE_STOP'));
         }
         bars();
+        controller.present(cv);
         return actual.image('MAIN_GFX', cv);
     };
     actual.onVisible((name, visible) => pageListeners.forEach((fn) => fn(name === 'MAIN' ? logical() : name, visible)));

@@ -1,7 +1,7 @@
 {
   "id": "fitviewer-local",
   "kind": "tool",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "title": "Fit Viewer local playback",
   "description": "Media playback and saved-network switching for Fit Viewer.",
   "license": "GPL-3.0-or-later",

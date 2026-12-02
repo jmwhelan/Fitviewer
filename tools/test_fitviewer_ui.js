@@ -120,6 +120,10 @@ async function sidebarTest() {
     try {
         render();
         assert.deepStrictEqual(cv.targets.filter((t) => t.key.startsWith('nav:')).map((t) => t.key), ['nav:live', 'nav:recordings', 'nav:settings']);
+        const playTarget = cv.targets.find((t) => t.key === 'play');
+        const stopTarget = cv.targets.find((t) => t.key === 'stop');
+        assert.strictEqual(playTarget.w, 64); assert.strictEqual(stopTarget.h, 64);
+        assert.strictEqual(cv.targets.some((t) => t.key === 'pause'), false);
         tap('play');
         await flush();
         lastSocket.emit('connect');

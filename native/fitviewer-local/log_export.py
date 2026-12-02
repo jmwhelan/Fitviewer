@@ -16,7 +16,7 @@ import time
 
 MAX_BYTES = 128 * 1024
 MAX_FILES = 10
-CODES = set(('app_started app_shutdown playback_start helper_connected video_ready playback_paused playback_resumed '
+CODES = set(('controller_unavailable app_started app_shutdown playback_start helper_connected video_ready playback_paused playback_resumed '
              'playback_ended playback_stopped lease_expired decoder_failed unsupported recording_unconfirmed too_large cache_unavailable '
              'media_failed renderer_lost visibility_lost startup_timeout ipc_stalled invalid_reply helper_error helper_disconnected '
              'camera_error wifi_error settings_error export_started export_done export_error logging_enabled logging_disabled logs_cleared').split())
@@ -75,7 +75,7 @@ def report(request):
             not re.fullmatch(r'\d{1,3}\.\d{1,3}\.\d{1,3}', request['version']) or
             not isinstance(request['events'], list) or len(request['events']) > 200):
         raise ValueError('invalid report')
-    lines = ['Fit Viewer diagnostic log', 'App version: ' + request['version'], 'USB helper version: 0.4.4',
+    lines = ['Fit Viewer diagnostic log', 'App version: ' + request['version'], 'USB helper version: 0.4.5',
              'Times are UTC as reported by the head unit; elapsedMs is per app run.',
              'Camera addresses, network names, credentials and recording paths are excluded.', '']
     for event in request['events']:

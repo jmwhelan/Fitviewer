@@ -130,7 +130,7 @@ def package():
                          'javascript/connection-screen.js', 'javascript/vehicle-signals.js',
                          'javascript/local-sample.js', 'javascript/screen-visibility.js',
                          'javascript/camera-checks.js', 'javascript/rtsp-description.js',
-                         'javascript/sidebar.js', 'javascript/camera-settings.js', 'javascript/speller.js', 'javascript/diagnostics.js',
+                         'javascript/controller.js', 'javascript/playback-layout.js', 'javascript/sidebar.js', 'javascript/camera-settings.js', 'javascript/speller.js', 'javascript/diagnostics.js',
                          'javascript/recordings.js', 'javascript/wifi-screen.js',
                          'node_modules/sax/lib/sax.js', 'node_modules/sax/LICENSE.md',
                          'rhmiData/uiDescriptions/ID7/application.xml', 'LICENSE', 'LICENSE.kit'):
@@ -140,6 +140,7 @@ def package():
         for interface, attributes in (
             ('de.bmw.infrastructure.VehicleInformation', {'statusGearboxDrive': 's', 'DataPowerTrain2': 's'}),
             ('de.bmw.infotainment.vehicle.Vehicle2', {'statusCarSpeed2': 'rs'}),
+            ('de.bmw.infotainment.controlelements.FrontCCU', {'statusRotaryEncoderState': 's'}),
         ):
             if proxies[interface] != {'instances': '1', 'attributes': attributes}:
                 raise ValueError('Unexpected vehicle signal access for ' + interface)

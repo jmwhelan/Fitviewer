@@ -3,6 +3,7 @@
 const net = require('net');
 const { watchScreen } = require('./screen-visibility');
 const { describeFailure } = require('./camera');
+const { playbackLayout } = require('./playback-layout');
 const { mediaFields } = require('./diagnostics');
 
 const SCREEN = 'LOCAL_SAMPLE';
@@ -225,18 +226,19 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
         const gpu = sync();
         if (!visible()) return;
         const cv = ctx.canvas(1600, 520).clear('#101010');
+        const layout = playbackLayout(cv.extra);
         if (ctx.sidebar && cv.roundRect) {
-            cv.roundRect(350, 24, 720, 405, 10, '#080b10');
+            cv.roundRect(layout.video.x, layout.video.y, layout.video.w, layout.video.h, 10, '#080b10');
             if (!session || !session.ready) cv.text(selection.mode === 'live' ? 'Live camera' :
-                selection.mode === 'recording' ? 'Recording' : 'Local test clip', 390, 228, 32, '#aab5c4');
+                selection.mode === 'recording' ? 'Recording' : 'Local test clip', layout.video.x + 40, layout.video.h / 2, 32, '#aab5c4');
         }
         if (session && session.ready && gpu === session.gpu) {
             gpu.video(VIDEO_ID, VIDEO_PATH);
-            cv.video(VIDEO_ID, ctx.sidebar ? 350 : 480, ctx.sidebar ? 24 : 42, ctx.sidebar ? 720 : 640, ctx.sidebar ? 405 : 360, 0);
+            cv.video(VIDEO_ID, ctx.sidebar ? layout.video.x : 480, ctx.sidebar ? layout.video.y : 42, ctx.sidebar ? layout.video.w : 640, ctx.sidebar ? layout.video.h : 360, 0);
         }
         const message = !gpu ? NO_RENDERER : status ||
             (selection.mode === 'sample' ? 'Select Play to start the test clip.' : selection.mode === 'live' ? 'Select Play to start live preview.' : 'Select Play to open the recording.');
-        cv.text(message, ctx.sidebar ? 350 : 100, ctx.sidebar ? 466 : 426, 24, '#ffffff');
+        cv.text(message, ctx.sidebar ? layout.status.x : 100, ctx.sidebar ? layout.status.y : 426, 24, '#ffffff');
         return ui.image('LOCAL_SAMPLE_GFX', cv);
     });
     return { open, stop: () => stop('Stopped.'), mode: () => selection.mode };

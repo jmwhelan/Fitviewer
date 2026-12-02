@@ -1,5 +1,17 @@
 # Fit Viewer vehicle test plan
 
+## Taller video and rotary controller with Fit Viewer 0.4.5
+
+After owner approval, update both Fit Viewer and Fit Viewer local playback to 0.4.5 while parked using the matching USB ZIP. No automated on-car installation is authorized.
+
+1. Open Live: video should extend to the narrow status footer with preserved aspect ratio; compact triangle and square buttons should start/stop it. Check touchscreen operation.
+2. Rotate the BMW controller through Live, Recordings, Settings and playback controls. The focus ring should move; pressing should activate exactly once. Check native Settings subpages and Back, then return to drawn navigation.
+3. Leave the app or lose focus during playback: video must stop/hide and fallback input must stop. Confirm MGU Store and OEM functions still operate normally. Verify camera recording remains intact.
+4. If navigation fails, capture whether focus moves, whether pressing works and which page fails. Check Settings → Logs for controller_unavailable. Host simulations cannot establish device signal availability or hardware routing.
+
+The 0.4.4 recording investigation below still applies; 0.4.5 does not claim to fix recorded playback.
+
+
 ## Download worker and progress retest with Fit Viewer 0.4.4
 
 The owner's new photos show a failed recording with `download/started`, several camera-request timeouts, and the generic camera-video error. The owner confirms Live still plays after the recording failure in the same session. This narrows the current investigation to recorded-file download/worker handling; it does not prove transferred bytes, a codec problem, global Wi-Fi failure or a specific worker crash. `started` is a checkpoint, not a successful HTTP transfer.

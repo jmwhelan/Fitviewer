@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert request(13002, {'op': 'export', 'source': '/etc/shadow'}) == {}
         status = request(13001, {'op': 'status'})
         assert status['code'] == 'ok' and status['drives'][0]['label'] == 'TEST USB', status
-        body = {'op': 'export', 'drive': status['drives'][0]['id'], 'version': '0.4.4', 'events': [
+        body = {'op': 'export', 'drive': status['drives'][0]['id'], 'version': '0.4.5', 'events': [
             {'time': '2026-12-02T12:34:56.000Z', 'elapsedMs': 7, 'code': 'lease_expired',
              'reason': 'heartbeat_timeout', 'password': 'PRIVATE_SECRET', 'path': 'PRIVATE_CLIP'}]}
         result = request(13001, body)

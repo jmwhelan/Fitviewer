@@ -4,7 +4,7 @@ const path = require('path');
 const net = require('net');
 
 const LIMIT = 128 * 1024, COUNT = 200;
-const CODES = ('app_started app_shutdown playback_start helper_connected video_ready playback_paused playback_resumed ' +
+const CODES = ('controller_unavailable app_started app_shutdown playback_start helper_connected video_ready playback_paused playback_resumed ' +
     'playback_ended playback_stopped lease_expired decoder_failed unsupported recording_unconfirmed too_large cache_unavailable ' +
     'media_failed renderer_lost visibility_lost startup_timeout ipc_stalled invalid_reply helper_error helper_disconnected ' +
     'camera_error wifi_error settings_error export_started export_done export_error logging_enabled logging_disabled logs_cleared').split(' ');

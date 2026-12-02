@@ -81,3 +81,8 @@ The pinned Store's `native/mgu-updater/js/sources.js` implements `mountPoints`/`
 ## 0.4.4 recording HTTP request lifecycle
 
 Reviewed pinned Gen5W `app/src/fitcamx/app/UsbDownloader.java` and `TsHeaderSniffer.java` as protocol-only references: recording-related GETs explicitly use HTTP `Connection: close`. Fit Viewer now sends that standard header on its own read-only recording GET. No Gen5W implementation code, camera recording-control commands or license-restricted player code was incorporated. Python's bounded chunk reader, cancellation and existing disk/network limits remain Fit Viewer code. This is a compatibility adjustment, not evidence that keep-alive caused the owner's observed failure.
+
+
+### 0.4.5 controller reference audit
+
+Re-inspected MGU Store at 5a4d953a057a1646b26b79e5b5e2a5114a5d8660: apps/robertn_store/src/store_drawn.js (frontCcu, _ccu, _dial) and src/store.js (_setupController). GPL-3.0-or-later notices remain preserved. The reference uses read-only FrontCCU instance 1 statusRotaryEncoderState when embedded without the renderer controller gate. Fit Viewer implements its own fallback using public kit ctx.focus/onPageFocus and signal subscriptions, numerical/named push enums, 16-bit counter wrap and sequence deduplication. It does not grab the OEM input gate; north/west navigation remains with native HMI. kit/runtime/display.js confirms canvas ownership does not imply a controller gate.

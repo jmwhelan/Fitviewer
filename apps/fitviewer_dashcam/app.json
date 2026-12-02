@@ -2,7 +2,7 @@
   "id": "fitviewer_dashcam",
   "title": "Fit Viewer",
   "description": "FITCAMX live preview and SD recordings for BMW iDrive.",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "vendor": "Fit Viewer",
   "license": "GPL-3.0-or-later",
   "loggingId": "OFVW",
@@ -21,6 +21,10 @@
     },
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.controlelements.FrontCCU": {
+      "statusRotaryEncoderState": "s",
+      "_optional": "Rotary-controller fallback unavailable; touchscreen and renderer controller routing remain available"
     }
   },
   "screens": [
