@@ -566,7 +566,7 @@ async function visibilityTest() {
 
 async function localSampleTest() {
     let shown = true, focused = true, render, attached = 0, dropped = 0, drawn = 0;
-    const commands = [], buttons = {}, sockets = [], app = new EventEmitter();
+    const commands = [], buttons = {}, sockets = [], recorded = [], app = new EventEmitter();
     const connect = () => {
         const s = new EventEmitter();
         s.write = (line) => { commands.push(JSON.parse(line)); return true; };
@@ -591,6 +591,7 @@ async function localSampleTest() {
         },
     };
     startLocalSample({ app, ui, display: { gpu }, canvas: () => cv, loop: (s, fps, fn) => { render = fn; },
+        diagnostics: { record: (code, fields) => recorded.push({ code, fields }) },
         hideButton: (id, hidden) => { if (id === 'SAMPLE_PAUSE') hiddenPause = hidden; } },
         camera, connect);
     try {

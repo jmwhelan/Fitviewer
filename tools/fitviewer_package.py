@@ -35,6 +35,7 @@ def package_tool(packer, decoder, folder):
         for source in (TOOL / 'component.json', TOOL / 'broker.py', TOOL / 'fitviewer-local.socket',
                        TOOL / 'fitviewer-local@.service', TOOL / 'media_job.py', ROOT / 'LICENSE',
                        TOOL / 'wifi_control.py', TOOL / 'fitviewer-wifi.socket', TOOL / 'fitviewer-wifi.service',
+                       TOOL / 'log_export.py', TOOL / 'fitviewer-logs.socket', TOOL / 'fitviewer-logs@.service',
                        ROOT / 'THIRD_PARTY_LICENSES', decoder, MEDIA):
             shutil.copyfile(source, stage / source.name)
         shutil.copyfile(FFMPEG_LICENSE, stage / 'FFmpeg-LICENSE')
@@ -45,6 +46,7 @@ def package_tool(packer, decoder, folder):
     expected = {'component.json', 'files/broker.py', 'files/fitviewer-ytdec', 'files/sample/video.h264',
                 'files/sample/index.bin', 'files/LICENSE', 'files/THIRD_PARTY_LICENSES',
                 'files/media_job.py', 'files/fitviewer-media', 'files/FFmpeg-LICENSE',
+                'files/log_export.py', 'units/fitviewer-logs.socket', 'units/fitviewer-logs@.service',
                 'files/wifi_control.py', 'units/fitviewer-wifi.socket', 'units/fitviewer-wifi.service',
                 'units/fitviewer-local.socket', 'units/fitviewer-local@.service'}
     with tarfile.open(source, 'r:gz') as archive:
@@ -128,7 +130,7 @@ def package():
                          'javascript/connection-screen.js', 'javascript/vehicle-signals.js',
                          'javascript/local-sample.js', 'javascript/screen-visibility.js',
                          'javascript/camera-checks.js', 'javascript/rtsp-description.js',
-                         'javascript/sidebar.js', 'javascript/camera-settings.js', 'javascript/speller.js',
+                         'javascript/sidebar.js', 'javascript/camera-settings.js', 'javascript/speller.js', 'javascript/diagnostics.js',
                          'javascript/recordings.js', 'javascript/wifi-screen.js',
                          'node_modules/sax/lib/sax.js', 'node_modules/sax/LICENSE.md',
                          'rhmiData/uiDescriptions/ID7/application.xml', 'LICENSE', 'LICENSE.kit'):

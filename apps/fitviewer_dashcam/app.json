@@ -2,7 +2,7 @@
   "id": "fitviewer_dashcam",
   "title": "Fit Viewer",
   "description": "FITCAMX live preview and SD recordings for BMW iDrive.",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "vendor": "Fit Viewer",
   "license": "GPL-3.0-or-later",
   "loggingId": "OFVW",
@@ -252,6 +252,11 @@
           "button",
           "OPEN_CAMERA_INFO",
           "Camera information"
+        ],
+        [
+          "button",
+          "OPEN_LOGS",
+          "Logs"
         ]
       ]
     },
@@ -330,6 +335,121 @@
           "button",
           "RESET_URLS",
           "Reset camera addresses"
+        ]
+      ]
+    },
+    {
+      "name": "LOGS",
+      "kind": "menu",
+      "title": "Logs",
+      "items": [
+        [
+          "button",
+          "LOG_TOGGLE",
+          "Error logging: On"
+        ],
+        [
+          "button",
+          "LOG_VIEW",
+          "View recent errors"
+        ],
+        [
+          "button",
+          "LOG_EXPORT",
+          "Copy logs to USB"
+        ],
+        [
+          "button",
+          "LOG_CLEAR",
+          "Clear stored logs"
+        ],
+        [
+          "text",
+          "LOG_STATUS",
+          "Diagnostics stay on this head unit until you choose Copy to USB."
+        ]
+      ]
+    },
+    {
+      "name": "LOG_VIEWER",
+      "kind": "menu",
+      "title": "Diagnostic log",
+      "items": [
+        [
+          "text",
+          "LOG_PAGE"
+        ],
+        [
+          "text",
+          "LOG_ROW_0"
+        ],
+        [
+          "text",
+          "LOG_ROW_1"
+        ],
+        [
+          "text",
+          "LOG_ROW_2"
+        ],
+        [
+          "text",
+          "LOG_ROW_3"
+        ],
+        [
+          "text",
+          "LOG_ROW_4"
+        ],
+        [
+          "button",
+          "LOG_PREV",
+          "Previous page"
+        ],
+        [
+          "button",
+          "LOG_NEXT",
+          "Next page"
+        ],
+        [
+          "button",
+          "LOG_FILTER",
+          "Show all events"
+        ]
+      ]
+    },
+    {
+      "name": "LOG_USB",
+      "kind": "menu",
+      "title": "Copy log to USB",
+      "items": [
+        [
+          "text",
+          "LOG_USB_STATUS",
+          "Connect a USB drive, then select Refresh."
+        ],
+        [
+          "button",
+          "LOG_USB_REFRESH",
+          "Refresh drives"
+        ],
+        [
+          "button",
+          "LOG_USB_0",
+          ""
+        ],
+        [
+          "button",
+          "LOG_USB_1",
+          ""
+        ],
+        [
+          "button",
+          "LOG_USB_2",
+          ""
+        ],
+        [
+          "button",
+          "LOG_USB_3",
+          ""
         ]
       ]
     }

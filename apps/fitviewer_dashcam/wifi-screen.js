@@ -137,6 +137,7 @@ function startWifiScreen(ctx, camera, send = requestWifi, store = pairingFile(ct
         try { await task(session); }
         catch (error) {
             if (active === session && sync()) {
+                if (ctx.diagnostics) ctx.diagnostics.record('wifi_error', { errorCode: 'unavailable' });
                 view = { code: 'unavailable' };
                 notice = '';
                 render();
@@ -165,6 +166,8 @@ function startWifiScreen(ctx, camera, send = requestWifi, store = pairingFile(ct
         if (!sync()) return;
         const result = await read(session, send(Object.assign({ op }, extra)));
         if (!result) return;
+        if (ctx.diagnostics && ['requested', 'uncertain', 'already'].indexOf(result.code) < 0)
+            ctx.diagnostics.record('wifi_error', { operation: op, errorCode: result.code });
         notice = result.code === 'requested' || result.code === 'uncertain' ? 'Waiting for Wi-Fi to switch…' :
             result.code === 'already' ? '' : MESSAGES[result.code] || MESSAGES.unavailable;
         nextPoll = 0;

@@ -1,0 +1,13 @@
+[Unit]
+Description=Fit Viewer diagnostic USB copy socket
+
+[Socket]
+ListenStream=/run/fitviewer-logs.sock
+SocketGroup=tm_oap_app
+SocketMode=0660
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,20 @@
+[Unit]
+Description=Fit Viewer diagnostic USB copy
+PartOf=fitviewer-logs.socket
+
+[Service]
+ExecStart=/var/opt/mgu-python/current/bin/python3 -I /var/opt/fitviewer-local/current/log_export.py
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=yes
+# Read-only capability is needed for MainApp's private UID registry, never arbitrary writes.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ReadWritePaths=-/media
+ProtectHome=yes
+PrivateTmp=yes
+RuntimeMaxSec=8s
+TimeoutStopSec=2s
+LimitCORE=0

@@ -160,7 +160,7 @@ function createSidebar(ctx) {
                 ['Wi-Fi', 'Connect, pair or return', () => actual.open('WIFI')],
                 ['Camera checks', 'Video format and SD card', () => actual.open('CAMERA_CHECKS')],
                 ['Camera information', 'Connection and firmware', () => actual.open('CAMERA_INFO')],
-                ['Vehicle signals', 'Gear and speed diagnostics', () => actual.open('VEHICLE_SIGNALS')],
+                ['Logs', 'View errors or copy to USB', () => actual.open('LOGS')],
                 ['Local test clip', 'Check the video player', () => invoke('OPEN_LOCAL_SAMPLE')],
             ];
             cards.forEach(([title, detail, act], i) => {
@@ -171,6 +171,8 @@ function createSidebar(ctx) {
                 cv.target(x, y, 580, 112, () => { if (available()) act(); }, 'setting:' + i, 12);
             });
             cv.text('Fit Viewer ' + ctx.spec.version, 350, 510, 18, MUTED);
+            cv.text('More settings  >', 1290, 510, 21, WHITE);
+            cv.target(1250, 476, 290, 44, () => { if (available()) actual.open('SETTINGS_TOOLS'); }, 'settings:more', 8);
         }
         return ui.image('MAIN_GFX', cv);
     });

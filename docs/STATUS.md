@@ -260,3 +260,38 @@ Validation completed:
 - `node tools/test_fitviewer_release.js` passed pinned Store USB discovery, catalog parsing, sizes/hashes and both artifact validators. ZIP CRC integrity passed, and the validator passed against a temporary extraction. `git diff --check` passed.
 
 Next gate: [owner-approved parked 0.4.1 retest](vehicle-test-plan.md#playback-heartbeat-retest-with-fit-viewer-041), starting with Settings → Local test clip, then one recording and Live with recording intact. Confirm both app and helper are 0.4.1. No on-car install/configuration change or successful on-device playback is claimed. If expiry persists, capture the new exact error text, mode and whether failure was immediate or after video appeared.
+
+
+## 0.4.2 error logging and manual USB copy
+
+Added Settings → Logs (also available under More settings), with persistent error logging On/Off, a paged recent-error viewer, an all-events filter, Clear stored logs, and manual Copy logs to USB. The Settings page's former Vehicle signals card is replaced by Logs; Vehicle signals remains under More settings. The updated Settings preview was rendered from the actual Recorder and visually inspected.
+
+The app keeps at most 200 structured, allowlisted events in private mode-0600 `fitviewer-diagnostics.json`, bounded to 128 KiB on read. Writes are asynchronous, coalesced and atomic; heartbeat messages themselves are not logged. Playback/renderer/helper failures, heartbeat reasons, camera request failures, safe network errno/HTTP status, Wi-Fi/settings failures and selected lifecycle context are captured. Recording filenames/paths, URLs, network names, credentials, vehicle identifiers, raw exception text and footage are excluded. Logging defaults to On; Off persists and stops new event capture. Storage failures retain the session's in-memory events and show a warning. Old 0.4.1 failures are not retroactively imported from raw runtime/journal files.
+
+The new socket-activated `fitviewer-logs` helper authenticates the app UID before reading a bounded request and independently sanitizes every exported event. It discovers existing block-backed filesystems directly under `/media`, checks device identity using held no-follow directory descriptors, and writes only uniquely named files under `FitViewer-logs`. It never takes arbitrary paths or commands, never overwrites existing log files and never deletes older USB copies. It rejects exports with insufficient space or ten existing matching files. One helper connection at a time serializes copies. Device disappearance, symlinks, permission errors and failed writes fail safely; normal write errors remove only the newly created partial file. Abrupt power/service termination can leave an unconfirmed partial copy, so the UI reports uncertainty when acknowledgement is lost.
+
+The service has only `CAP_DAC_READ_SEARCH` for the private UID registry, no privilege to override filesystem writes or mount media. Systemd restricts system writes to `/media` and private temporary storage, AF_UNIX and eight seconds. The helper adds no mounting, permission changes, routing, OEM service changes, cloud upload or automatic export. Packaging/uninstall covers only the uniquely named helper files/units/socket; deliberate user-created USB copies remain on the drive.
+
+Validation completed (host/simulation, not BMW USB acceptance):
+
+- `npm test` passed on Node 24.19.0 and pinned Linux AMD64 Node 8.16.2. It now includes `tools/test_fitviewer_logs.js`: privacy filtering, bounded history, persistence/reload, disabled logging across startup, storage failures, clear/view/paging and explicit USB selection/success/failure. Playback controller tests assert captured renderer errors, helper errno and heartbeat reason.
+- `python3 -B tools/test_fitviewer_log_export.py`: 8 tests passed with synthetic mount records and temporary folders. Cases cover sanitized output, unique copies/no overwrite, supported mounts, no USB/read-only/low space, quotas, replaced devices, symlink refusal, write failure/removal cleanup, invalid/oversized payloads, framing and UID rejection before reads.
+- `python3 -B tools/test_fitviewer_broker.py` and `python3 -B tools/test_fitviewer_wifi.py`: 5 tests each passed. Existing playback heartbeat and Wi-Fi behavior are preserved.
+- The isolated Linux log-helper fixture passed real SO_PEERCRED checks for the app and a foreign UID, a private MainApp registry owned by UID 12201, an effective capability set of only CAP_DAC_READ_SEARCH with no-new-privileges, sanitized output and removed-drive refusal. It uses synthetic mount metadata and a container directory in place of a physical USB filesystem; it does not prove MGU systemd mount behavior.
+- `python3 tools/fitviewer_package.py` built the 0.4.2 app/tool archives and USB ZIP. Synthetic sample index/pixel checks passed. All three suites passed against the final packaged scripts on Node 8.16.2. Native decoder/media binaries are byte-identical to 0.4.1.
+- `node tools/test_fitviewer_release.js` passed pinned Store discovery, catalog sizes/hashes and both installer validators, including the new helper files and units. ZIP CRC integrity and the validator against the extracted ZIP passed. `git diff --check` passed.
+
+Reproduce the Linux USB-helper fixture:
+
+```sh
+docker run --rm --platform linux/amd64 --network none --cap-add DAC_READ_SEARCH \
+  -v "$PWD:/workspace:ro" \
+  python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 \
+  python3 /workspace/tools/test_fitviewer_logs_linux.py
+```
+
+Expected: `Linux log helper passed real peer UID checks, read-only capability boundary, sanitized copy and removed-drive refusal`.
+
+For final packaged Node 8 validation, use the pinned Node Docker image and mount/working directory from 0.4.0 above, then run all three commands in sequence: `node tools/test_fitviewer.js dist/fitviewer_dashcam/source/javascript`, `node tools/test_fitviewer_ui.js dist/fitviewer_dashcam/source/javascript`, `node tools/test_fitviewer_logs.js dist/fitviewer_dashcam/source/javascript`.
+
+Next gate: [owner-approved parked log/USB test](vehicle-test-plan.md#error-logs-and-usb-copy-with-fit-viewer-042). Update both app and helper. Actual USB ownership, supported filesystem/mount location, systemd write access, UI readability and playback/OEM coexistence need the vehicle check. No BMW install, USB write or vehicle configuration change was performed by the agent.

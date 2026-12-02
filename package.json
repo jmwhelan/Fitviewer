@@ -1,9 +1,9 @@
 {
   "name": "fitviewer-development",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "scripts": {
-    "test": "node tools/test_fitviewer.js && node tools/test_fitviewer_ui.js"
+    "test": "node tools/test_fitviewer.js && node tools/test_fitviewer_ui.js && node tools/test_fitviewer_logs.js"
   },
   "dependencies": {
     "sax": "1.4.3"

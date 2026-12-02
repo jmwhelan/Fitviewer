@@ -33,6 +33,9 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
     let status = '';
     let selection = { mode: ctx.initialPlaybackMode || 'sample' };
     let lookup = null;
+    function note(code, extra) {
+        if (ctx.diagnostics) ctx.diagnostics.record(code, Object.assign({ mode: selection.mode }, extra));
+    }
     const visible = watchScreen(ctx, SCREEN, sync);
 
     function renderer() {
@@ -53,17 +56,19 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
     }
     function sync() {
         if (!visible()) {
+            if (session || lookup) note('visibility_lost');
             stop('');
             return null;
         }
         const gpu = renderer();
-        if ((session || lookup) && (!gpu || (session && session.gpu !== gpu))) stop(NO_RENDERER);
+        if ((session || lookup) && (!gpu || (session && session.gpu !== gpu))) { note('renderer_lost'); stop(NO_RENDERER); }
         return gpu;
     }
     function write(current, op, extra) {
         // Sequence freshness is checked on this socket; only the helper measures time.
         const sequence = ++current.sequence;
         if (!current.socket.write(JSON.stringify(Object.assign({ op, sequence }, extra, op === 'start' && camera && camera.configuration ? { camera: camera.configuration() } : {})) + '\n')) {
+            note('ipc_stalled');
             stop('Playback service connection stalled.');
         }
     }
@@ -83,7 +88,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
     }
     ui.onClick('OPEN_LOCAL_SAMPLE', () => open('sample'));
     ui.onClick('OPEN_LIVE_PREVIEW', () => open('live'));
-    ui.onClick('SAMPLE_STOP', () => stop('Stopped.'));
+    ui.onClick('SAMPLE_STOP', () => { note('playback_stopped'); stop('Stopped.'); });
     ui.onClick('SAMPLE_PAUSE', () => {
         sync();
         if (selection.mode !== 'live' && session && session.ready && !session.pending) {
@@ -102,6 +107,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
             if (lookup !== request || !currentRenderer) return;
             lookup = null;
             if (format !== 'H.264') {
+                note('unsupported');
                 status = format ? 'Live preview requires H.264. Camera advertises ' + format + '.' :
                     'Camera did not advertise a supported live video format.';
                 return;
@@ -114,36 +120,41 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
         });
     });
     function start(gpu, playback) {
+        note('playback_start');
         const isSample = playback.mode === 'sample';
         const socket = connect();
         const current = session = { socket, gpu, sequence: 0, buf: '', connected: false, ready: false, paused: false, pending: false };
         status = isSample ? 'Starting the local decoder…' :
             playback.mode === 'live' ? 'Confirming recording and opening the stream…' : 'Downloading and preparing the recording…';
         current.connectTimer = setTimeout(() => {
-            if (session === current && !current.ready) stop('The local decoder did not start.');
+            if (session === current && !current.ready) { note('startup_timeout'); stop('The local decoder did not start.'); }
         }, isSample ? 4000 : playback.mode === 'live' ? 20000 : 110000);
         socket.on('connect', () => {
             sync();
             if (session !== current) return;
             current.connected = true;
+            note('helper_connected');
             write(current, 'start', playback);
         });
         socket.on('data', (chunk) => {
             sync();
             if (session !== current) return;
             current.buf += chunk.toString('ascii');
-            if (current.buf.length > 2048) return stop('Invalid playback service reply.');
+            if (current.buf.length > 2048) { note('invalid_reply'); return stop('Invalid playback service reply.'); }
             let newline;
             while (session === current && (newline = current.buf.indexOf('\n')) !== -1) {
                 const line = current.buf.slice(0, newline);
                 current.buf = current.buf.slice(newline + 1);
                 let event, reply;
-                try { reply = JSON.parse(line); event = reply.event; } catch (error) { return stop('Invalid playback service reply.'); }
+                try { reply = JSON.parse(line); event = reply.event; } catch (error) { note('invalid_reply'); return stop('Invalid playback service reply.'); }
+                if (Object.prototype.hasOwnProperty.call(TERMINAL, event)) note(event === 'ended' ? 'playback_ended' : event === 'stopped' ? 'playback_stopped' : event, { reason: reply.reason });
                 if (event === 'ready' && !current.ready) {
+                    note('video_ready');
                     clearTimeout(current.connectTimer);
                     current.ready = true;
                     status = isSample ? 'Playing local test clip.' : playback.mode === 'live' ? 'Live preview.' : 'Playing recording.';
                 } else if (current.ready && current.pending && (event === 'paused' || event === 'resumed')) {
+                    note(event === 'paused' ? 'playback_paused' : 'playback_resumed');
                     current.pending = false;
                     current.paused = event === 'paused';
                     status = current.paused ? 'Paused.' : isSample ? 'Playing local test clip.' : 'Playing recording.';
@@ -153,13 +164,13 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
                 else if (event === 'lease_expired' && reply.reason === 'session_limit')
                     stop('Viewing session ended. Select Play to start another session.');
                 else if (Object.prototype.hasOwnProperty.call(TERMINAL, event)) stop(TERMINAL[event]);
-                else stop('Invalid playback service reply.');
+                else { note('invalid_reply'); stop('Invalid playback service reply.'); }
             }
         });
         socket.on('error', (error) => {
-            if (session === current) stop(SOCKET_FAILURES[error.code] || disconnected(current));
+            if (session === current) { note('helper_error', { errno: error.code }); stop(SOCKET_FAILURES[error.code] || disconnected(current)); }
         });
-        socket.on('close', () => { if (session === current) stop(disconnected(current)); });
+        socket.on('close', () => { if (session === current) { note('helper_disconnected'); stop(disconnected(current)); } });
     }
     function disconnected(current) {
         if (!current.connected) return 'Could not connect to the playback helper.';

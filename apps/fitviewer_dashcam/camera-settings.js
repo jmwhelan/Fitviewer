@@ -88,7 +88,7 @@ function startCameraSettings(ctx, settings, spell) {
             settings.save(next);
             refresh();
             status('Saved. Reopen the video or refresh recordings to use these addresses.');
-        } catch (error) { if (!closed) status(error.message || 'Could not save camera address.'); }
+        } catch (error) { if (ctx.diagnostics) ctx.diagnostics.record('settings_error', { errorCode: 'io' }); if (!closed) status(error.message || 'Could not save camera address.'); }
         finally { editing = false; }
     }));
     ['SETTINGS_URLS', 'SETTINGS_URLS_MENU'].forEach((id) => ctx.ui.onClick(id, () => { refresh(); ctx.ui.open('CAMERA_URLS'); }));
