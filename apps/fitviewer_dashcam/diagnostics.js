@@ -200,7 +200,12 @@ function startLogSettings(ctx, log, send = usbRequest) {
             drives = result.code === 'ok' && Array.isArray(result.drives) ? result.drives.slice(0, 4).filter((d) =>
                 typeof d.id === 'string' && /^usb-[a-f0-9]{16}$/.test(d.id) && typeof d.label === 'string' && /^[ -~]{1,40}$/.test(d.label)) : [];
             drives.forEach((drive, i) => { text('LOG_USB_' + i, 'Copy logs to ' + drive.label); ctx.ui.visible('LOG_USB_' + i, true); });
-            text('LOG_USB_STATUS', drives.length ? 'Select a drive to copy the diagnostic log.' : 'No writable USB drive found. Connect one and select Refresh.');
+            const empty = { readonly: 'The connected USB drive is mounted read-only.',
+                unsupported: 'USB mount found, but its backing device could not be verified.',
+                not_mounted: 'No mounted USB drive found. Connect one and select Refresh.' };
+            text('LOG_USB_STATUS', drives.length ? 'Select a drive to copy the diagnostic log.' :
+                result.code !== 'ok' ? 'USB log helper could not inspect drives. Check the helper update.' :
+                empty[result.reason] || 'No writable USB drive found. Connect one and select Refresh.');
         } catch (error) { if (!closed) text('LOG_USB_STATUS', 'USB log helper unavailable. Check the Fit Viewer helper update.'); }
         finally { scanning = false; }
     }

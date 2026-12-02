@@ -1,5 +1,16 @@
 # Fit Viewer vehicle test plan
 
+## USB discovery retest with Fit Viewer 0.4.6
+
+After owner approval, update both Fit Viewer and Fit Viewer local playback to 0.4.6 while parked using the matching ZIP. Confirm the helper update has completed (a pending tool update may require the next normal head-unit start).
+
+1. Use the same USB drive that MGU Store can read. In Settings → Logs → Copy logs to USB, select Refresh drives, then select the drive. Expect Saved: FitViewer-logs/fitviewer-log-….txt.
+2. Check the text file on a computer. Existing USB files must remain intact. Retry with a removed drive: expect a safe refusal, not a saved result.
+3. If the drive is still missing, send the exact new status text: no mounted drive, read-only, unverifiable backing device or helper unavailable. Do not reformat or change permissions just to investigate this report. MGU Store visibility proves readability, not write permission.
+
+The host tests reproduce discovery false negatives but do not establish the owner's exact mount type or on-car success.
+
+
 ## Taller video and rotary controller with Fit Viewer 0.4.5
 
 After owner approval, update both Fit Viewer and Fit Viewer local playback to 0.4.5 while parked using the matching USB ZIP. No automated on-car installation is authorized.

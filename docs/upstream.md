@@ -86,3 +86,8 @@ Reviewed pinned Gen5W `app/src/fitcamx/app/UsbDownloader.java` and `TsHeaderSnif
 ### 0.4.5 controller reference audit
 
 Re-inspected MGU Store at 5a4d953a057a1646b26b79e5b5e2a5114a5d8660: apps/robertn_store/src/store_drawn.js (frontCcu, _ccu, _dial) and src/store.js (_setupController). GPL-3.0-or-later notices remain preserved. The reference uses read-only FrontCCU instance 1 statusRotaryEncoderState when embedded without the renderer controller gate. Fit Viewer implements its own fallback using public kit ctx.focus/onPageFocus and signal subscriptions, numerical/named push enums, 16-bit counter wrap and sequence deduplication. It does not grab the OEM input gate; north/west navigation remains with native HMI. kit/runtime/display.js confirms canvas ownership does not imply a controller gate.
+
+
+### 0.4.6 USB discovery comparison
+
+Re-inspected pinned MGU Store native/mgu-updater/js/sources.js mountPoints/usbSources and updater.conf: Store discovers direct children of /media without source-name or filesystem-driver assumptions. Fit Viewer's independent Python implementation keeps that location boundary and verifies a real block source under /dev. It no longer assumes sd* naming or mountinfo filesystem-root /. No upstream code or new dependency was copied.

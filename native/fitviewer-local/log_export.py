@@ -33,7 +33,6 @@ FIELDS = {
                       'network_changed camera_unsaved no_previous busy rejected invalid protocol_sequence').split()),
     'errno': set('EACCES EPERM EHOSTUNREACH ENETUNREACH ECONNREFUSED ECONNRESET ETIMEDOUT EPIPE ENOENT'.split()),
 }
-FS_TYPES = {'vfat', 'exfat', 'ntfs', 'ntfs3', 'fuseblk', 'ext2', 'ext3', 'ext4'}
 FOLDER = 'FitViewer-logs'
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
@@ -42,8 +41,22 @@ def unescape(value):
     return re.sub(r'\\([0-7]{3})', lambda match: chr(int(match[1], 8)), value)
 
 
-def drives(mounts='/proc/self/mountinfo', root='/media'):
-    # Match Store's direct /media children, with additional block-device and filesystem checks.
+def block_source(device):
+    # Kernel mount metadata may name a vendor node or /dev/disk alias.
+    # Verify the backing node, rather than assuming an sd* name or filesystem driver.
+    if not device.startswith('/dev/') or not os.path.realpath(device).startswith('/dev/'):
+        return False
+    try:
+        return stat.S_ISBLK(os.stat(device).st_mode)
+    except OSError:
+        return False
+
+
+def drives(mounts='/proc/self/mountinfo', root='/media', summary=None):
+    # Match Store's direct /media children, including service-namespace bind mounts.
+    if summary is None:
+        summary = {}
+    summary.update(mounted=0, unsupported=0, readonly=0)
     with open(mounts, 'rb') as source:
         body = source.read(1024 * 1024 + 1)
     if len(body) > 1024 * 1024:
@@ -56,15 +69,21 @@ def drives(mounts='/proc/self/mountinfo', root='/media'):
             mount = unescape(fields[4])
             filesystem, device = fields[separator + 1:separator + 3]
             major, minor = map(int, fields[2].split(':'))
-            if (os.path.dirname(mount) != root or fields[3] != '/' or filesystem not in FS_TYPES or
-                    not re.fullmatch(r'/dev/(?:sd[a-z]+[0-9]*|disk/by-uuid/[A-Za-z0-9-]+)', device)):
+            if os.path.dirname(mount) != root:
                 continue
+            summary['mounted'] += 1
+            if not block_source(unescape(device)):
+                summary['unsupported'] += 1
+                continue
+            readonly = 'ro' in fields[5].split(',') or 'ro' in fields[separator + 3].split(',')
+            if readonly:
+                summary['readonly'] += 1
             leaf = os.path.basename(mount)
             if not leaf or leaf in ('.', '..') or any(ord(c) < 32 for c in leaf):
                 continue
             key = hashlib.sha256((fields[2] + '\0' + device + '\0' + mount).encode()).hexdigest()[:16]
             result.append({'id': 'usb-' + key, 'label': ''.join(c if 32 <= ord(c) <= 126 else '?' for c in leaf)[:40],
-                           'leaf': leaf, 'dev': os.makedev(major, minor), 'readonly': 'ro' in fields[5].split(',')})
+                           'leaf': leaf, 'dev': os.makedev(major, minor), 'readonly': readonly})
         except (IndexError, ValueError):
             continue
     return sorted(result, key=lambda row: row['leaf'])[:4]
@@ -75,7 +94,7 @@ def report(request):
             not re.fullmatch(r'\d{1,3}\.\d{1,3}\.\d{1,3}', request['version']) or
             not isinstance(request['events'], list) or len(request['events']) > 200):
         raise ValueError('invalid report')
-    lines = ['Fit Viewer diagnostic log', 'App version: ' + request['version'], 'USB helper version: 0.4.5',
+    lines = ['Fit Viewer diagnostic log', 'App version: ' + request['version'], 'USB helper version: 0.4.6',
              'Times are UTC as reported by the head unit; elapsedMs is per app run.',
              'Camera addresses, network names, credentials and recording paths are excluded.', '']
     for event in request['events']:
@@ -200,7 +219,10 @@ def serve(conn, uid, mounts='/proc/self/mountinfo', root='/media'):
     try:
         request = receive(conn)
         if request == {'op': 'status'}:
-            result = {'code': 'ok', 'drives': [{k: row[k] for k in ('id', 'label')} for row in drives(mounts, root) if not row['readonly']]}
+            summary = {}
+            available = drives(mounts, root, summary)
+            result = {'code': 'ok', 'drives': [{k: row[k] for k in ('id', 'label')} for row in available if not row['readonly']],
+                      'reason': 'readonly' if summary['readonly'] else 'unsupported' if summary['mounted'] else 'not_mounted'}
         elif request.get('op') == 'export':
             result = export(request, mounts, root)
         else:

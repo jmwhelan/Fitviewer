@@ -9,7 +9,7 @@ const vm = require('vm');
 const { createRequire } = require('module');
 const root = path.resolve(__dirname, '..');
 const store = path.resolve(root, '../mgu-store');
-const usb = path.resolve(process.argv[2] || path.join(root, 'dist/fitviewer-usb-0.4.5'));
+const usb = path.resolve(process.argv[2] || path.join(root, 'dist/fitviewer-usb-0.4.6'));
 const sources = require(path.join(store, 'native/mgu-updater/js/sources'));
 
 async function main() {
@@ -31,7 +31,7 @@ async function main() {
         // Load definitions only; never invoke installer main or vehicle operations.
         vm.runInContext(source.replace(/process\.exit\(main\(\)\);\s*$/, ''), context);
         for (const entry of catalog.components) {
-            assert.strictEqual(entry.version, '0.4.5');
+            assert.strictEqual(entry.version, '0.4.6');
             const bytes = await reader.artifact(entry);
             assert.strictEqual(bytes.length, entry.artifact.size);
             assert.strictEqual(crypto.createHash('sha256').update(bytes).digest('hex'), entry.artifact.sha256);

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import socket
 import struct
+import stat
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -17,6 +18,7 @@ spec.loader.exec_module(logs)
 
 
 class ExportTest(unittest.TestCase):
+    _real_block_source = staticmethod(logs.block_source)
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
@@ -29,8 +31,11 @@ class ExportTest(unittest.TestCase):
         self.mount_line = '41 1 {}:{} / {} rw,nosuid - vfat /dev/sdz1 rw\n'.format(
             os.major(self.drive.stat().st_dev), os.minor(self.drive.stat().st_dev), str(self.drive).replace(' ', r'\040'))
         self.mounts.write_text(self.mount_line)
+        backing = patch.object(logs, 'block_source', side_effect=lambda device: device == '/dev/sdz1')
+        backing.start()
+        self.addCleanup(backing.stop)
         self.identifier = logs.drives(str(self.mounts), str(self.media))[0]['id']
-        self.request = {'op': 'export', 'drive': self.identifier, 'version': '0.4.5', 'events': [
+        self.request = {'op': 'export', 'drive': self.identifier, 'version': '0.4.6', 'events': [
             {'time': '2026-12-02T12:34:56.000Z', 'elapsedMs': 25, 'code': 'lease_expired', 'mode': 'live',
              'reason': 'heartbeat_timeout', 'password': 'SECRET', 'url': 'http://PRIVATE/', 'path': 'PRIVATE_CLIP',
              'errno': 'SECRET', 'errorCode': 'SECRET'}]}
@@ -52,11 +57,11 @@ class ExportTest(unittest.TestCase):
         for secret in ('SECRET', 'PRIVATE', 'PRIVATE_CLIP', 'password', 'http://'):
             self.assertNotIn(secret, body)
         self.assertIn('heartbeat_timeout', body)
-        self.assertIn('0.4.5', body)
+        self.assertIn('0.4.6', body)
 
     def test_only_supported_direct_mounts(self):
-        for wrong in (self.mount_line.replace('vfat', 'nfs'), self.mount_line.replace('/dev/sdz1', 'server:/share'),
-                      self.mount_line.replace(' / ', ' /subdir ')):
+        for wrong in (self.mount_line.replace('/dev/sdz1', 'server:/share'),
+                      self.mount_line.replace('/dev/sdz1', '/dev/unverified')):
             self.mounts.write_text(wrong)
             self.assertEqual(logs.drives(str(self.mounts), str(self.media)), [])
         self.mounts.write_text(self.mount_line.replace(' rw,nosuid ', ' ro,nosuid '))
@@ -64,6 +69,29 @@ class ExportTest(unittest.TestCase):
         self.mounts.write_text('')
         self.assertEqual(self.export()['code'], 'no_usb')
         self.assertFalse(self.copies())
+
+    def test_vendor_filesystems_and_service_bind_mounts(self):
+        for driver in ('vfat', 'exfat', 'fuseblk', 'vendor_usb_fs'):
+            self.mounts.write_text(self.mount_line.replace('vfat', driver).replace(' / ', ' /volume '))
+            self.assertEqual(self.export()['code'], 'saved')
+        self.mounts.write_text(self.mount_line.replace('/dev/sdz1 rw', '/dev/sdz1 ro'))
+        summary = {}
+        self.assertTrue(logs.drives(str(self.mounts), str(self.media), summary)[0]['readonly'])
+        self.assertEqual(summary, dict(mounted=1, unsupported=0, readonly=1))
+
+    def test_block_source_verifies_node_not_spelling(self):
+        # Exercise the real function, separately from the synthetic mount fixture.
+        verify = self._real_block_source
+        with patch.object(logs.os.path, 'realpath', side_effect=lambda value: value), \
+                patch.object(logs.os, 'stat', return_value=Mock(st_mode=stat.S_IFBLK)):
+            self.assertTrue(verify('/dev/vendor-usb1'))
+            self.assertTrue(verify('/dev/disk/by-label/USB'))
+            self.assertFalse(verify('server:/share'))
+            self.assertFalse(verify('/tmp/device'))
+        with patch.object(logs.os, 'stat', return_value=Mock(st_mode=stat.S_IFREG)):
+            self.assertFalse(verify('/dev/regular-file'))
+        with patch.object(logs.os, 'stat', side_effect=FileNotFoundError):
+            self.assertFalse(verify('/dev/missing'))
 
     def test_refuses_replaced_mount_and_symlink_destinations(self):
         self.mounts.write_text(self.mount_line.replace('{}:{}'.format(os.major(self.drive.stat().st_dev), os.minor(self.drive.stat().st_dev)), '199:199'))

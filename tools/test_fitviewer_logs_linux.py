@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ registry.mkdir(parents=True)
 for part in (registry.parent, registry, registry / 'uids.txt'):
     os.chown(part, 12201, 12201)
     part.chmod(0o600 if part.is_file() else 0o700)
+os.mknod('/dev/fitviewer-test-usb', stat.S_IFBLK | 0o600, os.makedev(8, 241))
 media = Path('/media')
 media.mkdir(exist_ok=True)
 drive = media / 'TEST USB'
@@ -53,7 +55,7 @@ with tempfile.TemporaryDirectory() as directory:
     shutil.copyfile(source / 'log_export.py', here / 'log_export.py')
     mounts = here / 'mountinfo'
     device = drive.stat().st_dev
-    mounts.write_text(f'41 1 {os.major(device)}:{os.minor(device)} / /media/TEST\\040USB rw - vfat /dev/sdz1 rw\n')
+    mounts.write_text(f'41 1 {os.major(device)}:{os.minor(device)} / /media/TEST\\040USB rw - vfat /dev/fitviewer-test-usb rw\n')
     program = ('import runpy\n'
                'from pathlib import Path\n'
                'assert "CapEff:\\t0000000000000004" in Path("/proc/self/status").read_text()\n'
@@ -79,7 +81,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert request(13002, {'op': 'export', 'source': '/etc/shadow'}) == {}
         status = request(13001, {'op': 'status'})
         assert status['code'] == 'ok' and status['drives'][0]['label'] == 'TEST USB', status
-        body = {'op': 'export', 'drive': status['drives'][0]['id'], 'version': '0.4.5', 'events': [
+        body = {'op': 'export', 'drive': status['drives'][0]['id'], 'version': '0.4.6', 'events': [
             {'time': '2026-12-02T12:34:56.000Z', 'elapsedMs': 7, 'code': 'lease_expired',
              'reason': 'heartbeat_timeout', 'password': 'PRIVATE_SECRET', 'path': 'PRIVATE_CLIP'}]}
         result = request(13001, body)
