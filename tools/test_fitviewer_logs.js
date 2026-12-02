@@ -10,9 +10,9 @@ const { diagnostics, clean, startLogSettings, COUNT, LIMIT } = require(path.join
 async function main() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fitviewer-logs-'));
     try {
-        const log = diagnostics(dir, '0.4.2');
+        const log = diagnostics(dir, '0.4.3');
         await log.ready;
-        log.record('lease_expired', { mode: 'live', reason: 'heartbeat_timeout', password: 'SECRET', uri: 'PRIVATE_URL', path: 'PRIVATE_CLIP' });
+        log.record('lease_expired', { mode: 'live', reason: 'heartbeat_timeout', stage: 'download', detail: 'http_status', httpStatus: 404, password: 'SECRET', uri: 'PRIVATE_URL', path: 'PRIVATE_CLIP' });
         log.record('SECRET', { errorCode: 'SECRET' });
         const camera = log.camera({ configuration: () => ({}), probeIdentity: () => ({ cancel() {}, result: Promise.reject({ code: 'network', message: 'SECRET', networkCode: 'ECONNREFUSED' }) }) });
         try { await camera.probeIdentity().result; } catch (error) { assert.strictEqual(error.code, 'network'); }
@@ -20,14 +20,15 @@ async function main() {
         let contents = JSON.stringify(log.snapshot());
         assert(!/SECRET|PRIVATE/.test(contents));
         assert(contents.indexOf('ECONNREFUSED') >= 0);
+        assert(contents.indexOf('http_status') >= 0 && contents.indexOf('404') >= 0);
         assert(await log.flush());
         const filename = path.join(dir, 'fitviewer-diagnostics.json');
         assert.strictEqual(fs.statSync(filename).mode & 0o777, 0o600);
         assert(fs.statSync(filename).size < LIMIT);
-        const reloaded = diagnostics(dir, '0.4.2'); await reloaded.ready;
+        const reloaded = diagnostics(dir, '0.4.3'); await reloaded.ready;
         assert.strictEqual(reloaded.events().length, 2);
         log.toggle(); await log.flush();
-        const disabled = diagnostics(dir, '0.4.2');
+        const disabled = diagnostics(dir, '0.4.3');
         disabled.record('decoder_failed');
         await disabled.ready; await disabled.flush();
         assert.strictEqual(disabled.enabled(), false);
@@ -59,11 +60,11 @@ async function main() {
         screen = 'MAIN'; await buttons.LOG_USB_0(); assert.strictEqual(exports, 2);
         screen = 'LOGS'; buttons.LOG_CLEAR(); assert.strictEqual(log.events().length, 0); assert(await log.flush());
         app.emit('shutdown'); await log.flush();
-        const broken = diagnostics(path.join(dir, 'not-present'), '0.4.2'); await broken.ready;
+        const broken = diagnostics(path.join(dir, 'not-present'), '0.4.3'); await broken.ready;
         broken.record('helper_error'); assert.strictEqual(await broken.flush(), false); assert(broken.storageFailed());
         assert.strictEqual(broken.events().length, 1);
         fs.writeFileSync(filename, 'x'.repeat(LIMIT + 1));
-        const oversized = diagnostics(dir, '0.4.2'); await oversized.ready; assert.deepStrictEqual(oversized.events(), []);
+        const oversized = diagnostics(dir, '0.4.3'); await oversized.ready; assert.deepStrictEqual(oversized.events(), []);
         assert.strictEqual(clean({ code: 'SECRET' }), null);
         console.log('Bounded private logging, error capture, persistence, UI and USB copy controls passed on ' + process.version);
     } finally {

@@ -1,5 +1,27 @@
 # Fit Viewer vehicle test plan
 
+## Recorded-video failure diagnosis with Fit Viewer 0.4.3
+
+The owner's live-stream photo confirms real on-car video rendering, while the later log photo shows only `media failed [recording]`. The owner reports failure after several seconds. That generic event covers HTTP transfer and file preparation; it does not identify the actual download status, recording codec, resolution or finalization state. Version 0.4.3 reports those stages separately, without logging filenames, URLs or footage. It is a diagnostic update, not a claim that the owner's recording problem is fixed.
+
+After owner approval, install both **Fit Viewer** and **Fit Viewer local playback** 0.4.3 while parked, using all three matching files in `dist/fitviewer-usb-0.4.3/mgu-repo/fitviewer/` (also in `dist/fitviewer-usb-0.4.3.zip`). If the helper is pending, check after the next normal head-unit start.
+
+1. Keep logging On. Try a completed recording from earlier on the SD card, then repeat the recording that failed. Do not stop or change camera recording to finalize a file for this test.
+2. Photograph the new player error and the corresponding entry in **Settings → Logs**. It should now distinguish download/HTTP status or incomplete transfer from prepare/container parsing, packet reading and unsupported video. Codec/resolution are included where the media reader knows them. An HEVC recording explicitly reports that playback currently requires H.264; excessive resolution reports the existing 1920x1080 limit. This does not add HEVC decoding or on-car transcoding.
+3. Prefer **Copy logs to USB** and share the text report if USB copying works. Stage, detail, HTTP status, byte count, codec and dimensions are safe allowlisted fields; sensitive clip paths and addresses remain excluded. Old stored `media failed` events lack this detail; a new attempt is required.
+4. Check Live still works with camera recording intact. The sustained-live, recording-continuity, recovery and OEM-operation acceptance checks remain pending even though a live frame is now confirmed on the BMW.
+
+The Linux regression fixture now also needs `native/fitviewer-local/build/media-tests/hevc.mp4`. Generate a synthetic unsupported-codec sample with:
+
+```sh
+ffmpeg -hide_banner -loglevel error -f lavfi -i color=size=64x64:rate=1 -t 1 -an \
+  -c:v libx265 -threads 1 -x265-params pools=1:frame-threads=1:log-level=error -tag:v hvc1 \
+  native/fitviewer-local/build/media-tests/hevc.mp4
+```
+
+Use the existing Linux playback fixture command after rebuilding `make -C native/fitviewer-local target`. It verifies supported MP4 and MPEG-TS, HTTP 404, text/XML replies, corrupt data, HEVC rejection and live RTSP through the real media tool with a stand-in decoder. These are simulated-camera tests; they do not identify the owner's actual recorded-file failure.
+
+
 ## Error logs and USB copy with Fit Viewer 0.4.2
 
 After owner approval, while parked with safe power conditions, copy the three files from `dist/fitviewer-usb-0.4.2/mgu-repo/fitviewer/` to `mgu-repo/fitviewer/` on the USB drive, replacing the catalog. They are also in `dist/fitviewer-usb-0.4.2.zip`. Update through **MGU Store → USB** and confirm **Fit Viewer** and **Fit Viewer local playback** both show **0.4.2**. If the tool/socket update is pending, check after the next normal head-unit start. The new helper is required for USB copying.

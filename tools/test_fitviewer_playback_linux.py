@@ -55,7 +55,11 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
             assert chunk, (expected, buffered)
             buffered += chunk
         reply, buffered = buffered.split(b'\\n', 1)
-        assert json.loads(reply)['event'] == expected, (expected, reply)
+        event = json.loads(reply)
+        assert event['event'] == expected, (expected, reply)
+        if expected in ('media_failed', 'unsupported') and os.environ.get('FITVIEWER_EXPECT_DETAIL'):
+            assert event.get('diagnostic', {}).get('detail') == os.environ['FITVIEWER_EXPECT_DETAIL'], event
+            assert 'test.mp4' not in str(event) and '/CARDV' not in str(event), event
 """
 
 with tempfile.TemporaryDirectory() as temp:
@@ -86,10 +90,11 @@ with tempfile.TemporaryDirectory() as temp:
         listener.listen()
         listener.settimeout(5)
 
-        def play(mode, *expected, target='/CARDV/Movie/test.mp4', config=None):
+        def play(mode, *expected, target='/CARDV/Movie/test.mp4', config=None, detail=None):
             with subprocess.Popen([sys.executable, '-c', client, address, mode, target, *expected],
                                   user=APP_UID, group=APP_UID, extra_groups=[],
-                                  env=dict(os.environ, FITVIEWER_TEST_CAMERA=__import__('json').dumps(config) if config else '')) as app:
+                                  env=dict(os.environ, FITVIEWER_TEST_CAMERA=__import__('json').dumps(config) if config else '',
+                                           FITVIEWER_EXPECT_DETAIL=detail or '')) as app:
                 conn, _ = listener.accept()
                 with conn, subprocess.Popen([sys.executable, '-I', str(broker)], stdin=conn) as helper:
                     conn.close()
@@ -126,7 +131,15 @@ with tempfile.TemporaryDirectory() as temp:
 
             class Camera(BaseHTTPRequestHandler):
                 def do_GET(self):
-                    if self.path == '/media/CARDV/Movie/test.mp4':
+                    if self.path == '/media/CARDV/Movie/corrupt.mp4':
+                        body = b'not a video'
+                    elif self.path == '/media/CARDV/Movie/xml.mp4':
+                        body = b'<Function><Status>1</Status></Function>'
+                    elif self.path == '/media/CARDV/Movie/hevc.mp4':
+                        body = (fixture_dir / 'hevc.mp4').read_bytes()
+                    elif self.path == '/media/CARDV/Movie/transport.ts':
+                        body = (fixture_dir / 'recording.ts').read_bytes()
+                    elif self.path == '/media/CARDV/Movie/test.mp4':
                         body = clip
                     elif self.path == '/api/?custom=1&cmd=3014':
                         body = f'<Function><Cmd>2016</Cmd><Status>{int(recording)}</Status></Function>'.encode()
@@ -135,6 +148,7 @@ with tempfile.TemporaryDirectory() as temp:
                         return
                     self.send_response(200)
                     self.send_header('Content-Length', str(len(body)))
+                    if self.path.endswith('/xml.mp4'): self.send_header('Content-Type', 'application/xml')
                     self.end_headers()
                     self.wfile.write(body)
 
@@ -143,6 +157,13 @@ with tempfile.TemporaryDirectory() as temp:
                 thread.start()
                 try:
                     play('recording', 'ready', 'ended', config=config)
+                    play('recording', 'ready', 'ended', target='/CARDV/Movie/transport.ts', config=config)
+                    for name, event, detail in (('missing', 'media_failed', 'http_status'),
+                                                ('corrupt', 'media_failed', 'container_open'),
+                                                ('xml', 'media_failed', 'non_video_response'),
+                                                ('hevc', 'unsupported', 'unsupported_video')):
+                        play('recording', event, target='/CARDV/Movie/' + name + '.mp4', config=config, detail=detail)
+                        assert not list(cache.iterdir()), 'failed recording cache was not cleared'
                     assert not list(cache.iterdir()), 'recording cache was not cleared'
                     play('live', 'recording_unconfirmed', target=f'rtsp://{HOST}/preview', config=config)
                     recording = True

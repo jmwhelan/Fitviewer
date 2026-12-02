@@ -12,7 +12,7 @@ const { createCamera, describeFailure } = require(path.join(app, 'camera'));
 const { parseIdentity, parseRecordings, parseStreamEndpoint } = require(path.join(app, 'camera-xml'));
 const { start } = require(path.join(app, 'connection-screen'));
 const { startVehicleSignals } = require(path.join(app, 'vehicle-signals'));
-const { startLocalSample } = require(path.join(app, 'local-sample'));
+const { startLocalSample, recordingFailure } = require(path.join(app, 'local-sample'));
 const { startCameraChecks } = require(path.join(app, 'camera-checks'));
 const { startRecordings } = require(path.join(app, 'recordings'));
 const { startWifiScreen } = require(path.join(app, 'wifi-screen'));
@@ -819,6 +819,9 @@ async function wifiScreenTest() {
 }
 
 async function main() {
+    assert(recordingFailure('media_failed', { detail: 'http_status', httpStatus: 404 }).includes('HTTP 404'));
+    assert(recordingFailure('unsupported', { codec: 'hevc' }).includes('H.265/HEVC'));
+    assert(recordingFailure('unsupported', { codec: 'h264', width: 3840, height: 2160 }).includes('3840x2160'));
     protocolTests();
     await transportTests();
     await streamFormatTests();

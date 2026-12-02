@@ -19,6 +19,24 @@ MAX_RECORDING = 256 * 1024 * 1024
 MIN_FREE = 128 * 1024 * 1024
 
 
+
+class MediaError(ValueError):
+    def __init__(self, detail, http_status=None):
+        super().__init__(detail)
+        self.detail = detail
+        self.http_status = http_status
+
+
+def diagnostic(directory, stage, detail, **fields):
+    value = dict(stage=stage, detail=detail, **fields)
+    draft = directory / 'media-diagnostic.json.part'
+    try:
+        with draft.open('w', encoding='ascii') as target:
+            json.dump(value, target)
+        draft.replace(directory / 'media-diagnostic.json')
+    except OSError:
+        pass
+
 def safe_recording(path):
     if not isinstance(path, str) or len(path) > 2048:
         return False
@@ -90,18 +108,23 @@ def http_target(config, recording=False):
 
 def download(path, output, connection=http.client.HTTPConnection, config=None):
     if not safe_recording(path):
-        raise ValueError('unsupported recording path')
+        raise MediaError('invalid_path')
     host, port, prefix = http_target(config, recording=True)
     http = connection(host + (':' + str(port) if port != 80 else ''), timeout=5)
     began = time.monotonic()
     try:
         http.request('GET', prefix.rstrip('/') + path, headers={'Accept-Encoding': 'identity'})
         response = http.getresponse()
-        if response.status != 200 or response.getheader('Content-Encoding', 'identity') != 'identity':
-            raise ValueError('unexpected recording response')
+        if response.status != 200:
+            raise MediaError('http_status', response.status)
+        if response.getheader('Content-Encoding', 'identity') != 'identity':
+            raise MediaError('response_encoding')
+        content_type = response.getheader('Content-Type', '').split(';')[0].lower().strip()
+        if content_type in ('text/html', 'text/xml', 'application/xml'):
+            raise MediaError('non_video_response')
         header = response.getheader('Content-Length')
         if header is not None and (not header.isascii() or not header.isdigit() or len(header) > 10):
-            raise ValueError('invalid recording size')
+            raise MediaError('invalid_length')
         size = int(header) if header is not None else None
         if size is not None and not 0 < size <= MAX_RECORDING:
             raise OverflowError('recording size')
@@ -120,8 +143,10 @@ def download(path, output, connection=http.client.HTTPConnection, config=None):
                 if received > MAX_RECORDING or shutil.disk_usage(output.parent).free < MIN_FREE:
                     raise OverflowError('recording size')
                 target.write(chunk)
-            if not received or (size is not None and received != size):
-                raise ValueError('incomplete recording')
+            if not received:
+                raise MediaError('empty_response')
+            if size is not None and received != size:
+                raise MediaError('incomplete_download')
     finally:
         http.close()
 
@@ -192,17 +217,40 @@ def main():
     kind, target, directory = sys.argv[1:4]
     directory = Path(directory)
     media = str(Path(__file__).with_name('fitviewer-media'))
+    stage = 'configuration'
     try:
         config = camera_config(json.loads(sys.argv[4]) if len(sys.argv) == 5 else None)
         if kind == 'live':
             return live(target, directory, media, config)
         if kind == 'recording':
+            stage = 'download'
+            diagnostic(directory, stage, 'started')
             source = directory / 'recording'
             download(target, source, config=config)
+            stage = 'prepare'
+            diagnostic(directory, stage, 'downloaded', bytes=source.stat().st_size)
             os.execv(media, [media, kind, str(source), str(directory)])
     except OverflowError:
+        diagnostic(directory, stage, 'size_or_space')
         return 5
-    except (OSError, ValueError, http.client.HTTPException):
+    except MediaError as error:
+        fields = {'httpStatus': error.http_status} if error.http_status is not None else {}
+        diagnostic(directory, stage, error.detail, **fields)
+        return 2
+    except TimeoutError:
+        diagnostic(directory, stage, 'download_timeout')
+        return 2
+    except http.client.IncompleteRead:
+        diagnostic(directory, stage, 'incomplete_download')
+        return 2
+    except http.client.HTTPException:
+        diagnostic(directory, stage, 'http_protocol')
+        return 2
+    except OSError:
+        diagnostic(directory, stage, 'download_network' if stage == 'download' else 'local_io')
+        return 2
+    except ValueError:
+        diagnostic(directory, stage, 'invalid_configuration')
         return 2
     return 2
 

@@ -22,6 +22,9 @@ CODES = set(('app_started app_shutdown playback_start helper_connected video_rea
              'camera_error wifi_error settings_error export_started export_done export_error logging_enabled logging_disabled logs_cleared').split())
 FIELDS = {
     'mode': {'sample', 'recording', 'live'},
+    'stage': {'configuration', 'download', 'prepare'},
+    'detail': set('started downloaded invalid_path http_status response_encoding non_video_response invalid_length empty_response incomplete_download download_timeout http_protocol download_network local_io invalid_configuration size_or_space initialization container_open stream_info no_video unsupported_video bitstream_filter packet_read'.split()),
+    'codec': {'h264', 'hevc', 'other', 'unknown'},
     'reason': {'protocol_sequence', 'heartbeat_timeout', 'session_limit'},
     'operation': {'identity', 'recordings', 'stream', 'format', 'export', 'status', 'connect', 'restore', 'pair'},
     'errorCode': set(('timeout network camera xml path size http endpoint rtsp cancelled unknown io projection unavailable '
@@ -70,7 +73,7 @@ def report(request):
             not re.fullmatch(r'\d{1,3}\.\d{1,3}\.\d{1,3}', request['version']) or
             not isinstance(request['events'], list) or len(request['events']) > 200):
         raise ValueError('invalid report')
-    lines = ['Fit Viewer diagnostic log', 'App version: ' + request['version'], 'USB helper version: 0.4.2',
+    lines = ['Fit Viewer diagnostic log', 'App version: ' + request['version'], 'USB helper version: 0.4.3',
              'Times are UTC as reported by the head unit; elapsedMs is per app run.',
              'Camera addresses, network names, credentials and recording paths are excluded.', '']
     for event in request['events']:
@@ -82,6 +85,9 @@ def report(request):
         row.update(time=event['time'], elapsedMs=event['elapsedMs'], code=event['code'])
         if type(event.get('httpStatus')) is int and 100 <= event['httpStatus'] <= 599:
             row['httpStatus'] = event['httpStatus']
+        for key, limit in (('bytes', 256 * 1024 * 1024), ('width', 16384), ('height', 16384)):
+            if type(event.get(key)) is int and 0 <= event[key] <= limit:
+                row[key] = event[key]
         lines.append(json.dumps(row, sort_keys=True, ensure_ascii=True))
     body = ('\n'.join(lines) + '\n').encode('ascii')
     if len(body) > MAX_BYTES:

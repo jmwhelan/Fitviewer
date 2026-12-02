@@ -12,6 +12,9 @@ const INFO = ('app_started app_shutdown playback_start helper_connected video_re
     'playback_ended playback_stopped visibility_lost export_started export_done logging_enabled logging_disabled logs_cleared').split(' ');
 const ALLOWED = {
     mode: ['sample', 'recording', 'live'],
+    stage: ['configuration', 'download', 'prepare'],
+    detail: 'started downloaded invalid_path http_status response_encoding non_video_response invalid_length empty_response incomplete_download download_timeout http_protocol download_network local_io invalid_configuration size_or_space initialization container_open stream_info no_video unsupported_video bitstream_filter packet_read'.split(' '),
+    codec: ['h264', 'hevc', 'other', 'unknown'],
     reason: ['protocol_sequence', 'heartbeat_timeout', 'session_limit'],
     operation: ['identity', 'recordings', 'stream', 'format', 'export', 'status', 'connect', 'restore', 'pair'],
     errorCode: ['timeout', 'network', 'camera', 'xml', 'path', 'size', 'http', 'endpoint', 'rtsp', 'cancelled', 'unknown',
@@ -25,6 +28,15 @@ function clean(event) {
     const row = { time: event.time, elapsedMs: event.elapsedMs, code: event.code, level: INFO.indexOf(event.code) < 0 ? 'error' : 'info' };
     Object.keys(ALLOWED).forEach((key) => { if (ALLOWED[key].indexOf(event[key]) >= 0) row[key] = event[key]; });
     if (Number.isInteger(event.httpStatus) && event.httpStatus >= 100 && event.httpStatus <= 599) row.httpStatus = event.httpStatus;
+    for (const [key, limit] of [['bytes', 256 * 1024 * 1024], ['width', 16384], ['height', 16384]]) {
+        if (Number.isInteger(event[key]) && event[key] >= 0 && event[key] <= limit) row[key] = event[key];
+    }
+    return row;
+}
+function mediaFields(value) {
+    if (!value || ALLOWED.stage.indexOf(value.stage) < 0 || ALLOWED.detail.indexOf(value.detail) < 0) return {};
+    const row = clean(Object.assign({}, value, { code: 'media_failed', time: '2000-01-01T00:00:00.000Z', elapsedMs: 0 }));
+    delete row.code; delete row.time; delete row.elapsedMs; delete row.level;
     return row;
 }
 function diagnostics(directory, version) {
@@ -157,7 +169,9 @@ function startLogSettings(ctx, log, send = usbRequest) {
             text('LOG_ROW_' + i, row ? row.time.slice(5, 19).replace('T', ' ') + ' UTC  ' + row.code.replace(/_/g, ' ') +
                 (row.mode ? ' [' + row.mode + ']' : '') + (row.reason ? ' — ' + row.reason.replace(/_/g, ' ') : '') +
                 (row.errorCode ? ' — ' + row.errorCode : '') + (row.errno ? ' ' + row.errno : '') +
-                (row.httpStatus ? ' HTTP ' + row.httpStatus : '') : '');
+                (row.httpStatus ? ' HTTP ' + row.httpStatus : '') + (row.stage ? ' ' + row.stage : '') +
+                (row.detail ? '/' + row.detail.replace(/_/g, ' ') : '') + (row.codec && row.codec !== 'unknown' ? ' ' + row.codec : '') +
+                (row.width && row.height ? ' ' + row.width + 'x' + row.height : '') : '');
         }
         text('LOG_PAGE', rows.length ? 'Page ' + (page + 1) + ' of ' + total + ' · ' + rows.length + (all ? ' events' : ' errors') : 'No errors recorded.');
         ctx.ui.enabled('LOG_PREV', page > 0); ctx.ui.enabled('LOG_NEXT', page + 1 < total);
@@ -210,4 +224,4 @@ function startLogSettings(ctx, log, send = usbRequest) {
     log.ready.then(() => { if (!closed) render(); });
     ctx.app.on('shutdown', () => { closed = true; log.record('app_shutdown'); log.flush(); });
 }
-module.exports = { diagnostics, clean, startLogSettings, usbRequest, LIMIT, COUNT };
+module.exports = { diagnostics, clean, mediaFields, startLogSettings, usbRequest, LIMIT, COUNT };

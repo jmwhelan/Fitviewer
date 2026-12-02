@@ -1,7 +1,7 @@
 # FITCAMX for BMW MGU — Implementation plan
 
 ## 1. Objective and current state
-Create `fitcamx-mgu`, a native iDrive 7 application distributed through MGU Store. The owner has a rooted 2020 BMW X3, working MGU Store, working RideTube playback, working FITCAMX HTTP API and RTSP on an external client, and successful MGU Wi-Fi association with the camera. These are user-reported tests, not automated results. Direct MGU application-context camera requests and integrated decoding remain untested.
+Create `fitcamx-mgu`, a native iDrive 7 application distributed through MGU Store. The owner has a rooted 2020 BMW X3, working MGU Store, working RideTube playback, working FITCAMX HTTP API and RTSP on an external client, and successful MGU Wi-Fi association with the camera. These are user-reported tests, not automated results. The owner supplied a 2026-12-02 photo showing FITCAMX live video rendered inside Fit Viewer on the MGU. Recorded-file playback still fails; sustained live operation, recording continuity, recovery and actual hardware-decoder selection remain unverified.
 
 MVP covers Wi-Fi association, camera status, live preview, and browsing and playing recordings. During feature validation, all Fit Viewer features operate independently of gear, speed, and the Passenger viewing setting. Later work includes front/rear selection, emergency filtering, thumbnails, and USB export. No recording deletion, firmware updates, or replacement of OEM camera functions.
 

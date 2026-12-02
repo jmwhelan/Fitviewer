@@ -146,6 +146,36 @@ def blank_frame(path):
         os.close(fd)
 
 
+
+MEDIA_DETAILS = {'started', 'downloaded', 'invalid_path', 'http_status', 'response_encoding', 'non_video_response',
+                 'invalid_length', 'empty_response', 'incomplete_download', 'download_timeout', 'http_protocol',
+                 'download_network', 'local_io', 'invalid_configuration', 'size_or_space', 'initialization',
+                 'container_open', 'stream_info', 'no_video', 'unsupported_video', 'bitstream_filter', 'packet_read'}
+
+
+def media_diagnostic(directory):
+    try:
+        fd = os.open(str(Path(directory) / 'media-diagnostic.json'), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'rb') as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+                return None
+            body = source.read(1025)
+        if len(body) > 1024:
+            return None
+        value = json.loads(body)
+        if not isinstance(value, dict) or value.get('stage') not in ('configuration', 'download', 'prepare') or value.get('detail') not in MEDIA_DETAILS:
+            return None
+        result = {key: value[key] for key in ('stage', 'detail')}
+        if value.get('codec') in ('h264', 'hevc', 'other', 'unknown'):
+            result['codec'] = value['codec']
+        for key, limit in (('width', 16384), ('height', 16384), ('bytes', 256 * 1024 * 1024), ('httpStatus', 599)):
+            if type(value.get(key)) is int and 0 <= value[key] <= limit:
+                result[key] = value[key]
+        return result
+    except (OSError, ValueError, TypeError, RecursionError):
+        return None
+
 def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None):
     child = None
     job = None
@@ -158,6 +188,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
     result = 'stopped'
     sequence = 0
     expiry_reason = 'heartbeat_timeout'
+    media_error = None
 
     def start_decoder(directory, wait):
         nonlocal child
@@ -172,6 +203,8 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
         message = {'event': event}
         if event == 'lease_expired':
             message['reason'] = expiry_reason
+        if media_error and event in ('media_failed', 'unsupported', 'too_large'):
+            message['diagnostic'] = media_error
         conn.sendall((json.dumps(message) + '\n').encode('ascii'))
 
     def command(s):
@@ -193,6 +226,8 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                     status = job.poll()
                     if status is not None:
                         if status or mode == 'live':
+                            if mode == 'recording' and temporary:
+                                media_error = media_diagnostic(temporary.name)
                             result = {3: 'unsupported', 4: 'recording_unconfirmed', 5: 'too_large'}.get(status, 'media_failed')
                             return
                         start_decoder(temporary.name, wait)

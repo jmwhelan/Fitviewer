@@ -30,7 +30,7 @@ class ExportTest(unittest.TestCase):
             os.major(self.drive.stat().st_dev), os.minor(self.drive.stat().st_dev), str(self.drive).replace(' ', r'\040'))
         self.mounts.write_text(self.mount_line)
         self.identifier = logs.drives(str(self.mounts), str(self.media))[0]['id']
-        self.request = {'op': 'export', 'drive': self.identifier, 'version': '0.4.2', 'events': [
+        self.request = {'op': 'export', 'drive': self.identifier, 'version': '0.4.3', 'events': [
             {'time': '2026-12-02T12:34:56.000Z', 'elapsedMs': 25, 'code': 'lease_expired', 'mode': 'live',
              'reason': 'heartbeat_timeout', 'password': 'SECRET', 'url': 'http://PRIVATE/', 'path': 'PRIVATE_CLIP',
              'errno': 'SECRET', 'errorCode': 'SECRET'}]}
@@ -52,7 +52,7 @@ class ExportTest(unittest.TestCase):
         for secret in ('SECRET', 'PRIVATE', 'PRIVATE_CLIP', 'password', 'http://'):
             self.assertNotIn(secret, body)
         self.assertIn('heartbeat_timeout', body)
-        self.assertIn('0.4.2', body)
+        self.assertIn('0.4.3', body)
 
     def test_only_supported_direct_mounts(self):
         for wrong in (self.mount_line.replace('vfat', 'nfs'), self.mount_line.replace('/dev/sdz1', 'server:/share'),

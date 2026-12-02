@@ -3,6 +3,7 @@
 const net = require('net');
 const { watchScreen } = require('./screen-visibility');
 const { describeFailure } = require('./camera');
+const { mediaFields } = require('./diagnostics');
 
 const SCREEN = 'LOCAL_SAMPLE';
 const SOCKET = '/run/fitviewer-local.sock';
@@ -26,6 +27,31 @@ const SOCKET_FAILURES = {
     EACCES: 'Fit Viewer could not access the playback helper.',
     EPERM: 'Fit Viewer could not access the playback helper.',
 };
+
+function recordingFailure(event, fields) {
+    if (fields.codec === 'hevc') return 'This recording uses H.265/HEVC. Playback currently requires H.264.';
+    if (fields.width > 1920 || fields.height > 1080) return 'Recording is ' + fields.width + 'x' + fields.height + '. Playback currently supports up to 1920x1080.';
+    const messages = {
+        http_status: fields.httpStatus ? 'Recording download returned HTTP ' + fields.httpStatus + '. Check the camera address or try another clip.' : 'Camera rejected the recording download.',
+        response_encoding: 'Camera used an unsupported recording download encoding.',
+        non_video_response: 'Camera returned a web/XML reply instead of the recording.',
+        invalid_path: 'The selected recording path is unsupported.',
+        invalid_length: 'Camera returned an invalid recording size.',
+        empty_response: 'Camera returned an empty recording.',
+        incomplete_download: 'Recording download was incomplete. Try another completed clip.',
+        download_timeout: 'Recording download timed out. Check camera Wi-Fi and retry.',
+        download_network: 'Camera connection failed during the recording download.',
+        http_protocol: 'Camera returned an invalid recording download response.',
+        container_open: 'Downloaded recording could not be opened as video. Try an older completed clip.',
+        stream_info: 'Could not read the downloaded recording format.',
+        no_video: 'The downloaded recording has no supported video track.',
+        bitstream_filter: 'Could not prepare the recording video for playback.',
+        packet_read: 'Could not read the recording video packets. Try another completed clip.',
+        local_io: 'Could not prepare local recording files.',
+        invalid_configuration: 'Camera address settings were rejected by the helper.',
+    };
+    return messages[fields.detail] || TERMINAL[event];
+}
 
 function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCKET)) {
     const { ui } = ctx;
@@ -147,7 +173,8 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
                 current.buf = current.buf.slice(newline + 1);
                 let event, reply;
                 try { reply = JSON.parse(line); event = reply.event; } catch (error) { note('invalid_reply'); return stop('Invalid playback service reply.'); }
-                if (Object.prototype.hasOwnProperty.call(TERMINAL, event)) note(event === 'ended' ? 'playback_ended' : event === 'stopped' ? 'playback_stopped' : event, { reason: reply.reason });
+                if (Object.prototype.hasOwnProperty.call(TERMINAL, event)) note(event === 'ended' ? 'playback_ended' : event === 'stopped' ? 'playback_stopped' : event,
+                    Object.assign({ reason: reply.reason }, mediaFields(reply.diagnostic)));
                 if (event === 'ready' && !current.ready) {
                     note('video_ready');
                     clearTimeout(current.connectTimer);
@@ -163,7 +190,8 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
                     stop('Playback protocol mismatch. Update both Fit Viewer and its helper.');
                 else if (event === 'lease_expired' && reply.reason === 'session_limit')
                     stop('Viewing session ended. Select Play to start another session.');
-                else if (Object.prototype.hasOwnProperty.call(TERMINAL, event)) stop(TERMINAL[event]);
+                else if (Object.prototype.hasOwnProperty.call(TERMINAL, event)) stop(selection.mode === 'recording' ?
+                    recordingFailure(event, mediaFields(reply.diagnostic)) : TERMINAL[event]);
                 else { note('invalid_reply'); stop('Invalid playback service reply.'); }
             }
         });
@@ -203,4 +231,4 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
     return { open, stop: () => stop('Stopped.'), mode: () => selection.mode };
 }
 
-module.exports = { startLocalSample };
+module.exports = { startLocalSample, recordingFailure };

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -24,6 +25,7 @@
  * the camera address at the actual connect, including those requests. */
 static int network_allowed;
 static struct in_addr camera_address;
+static uint64_t input_bytes;
 static volatile sig_atomic_t stopping;
 
 static void stop(int signo)
@@ -103,6 +105,23 @@ static int expired(void *opaque)
     return stopping || av_gettime_relative() >= *(int64_t *)opaque;
 }
 
+/* Fixed-schema diagnostics only: never FFmpeg text, URLs or clip names. */
+static void media_diagnostic(const char *detail, const AVCodecParameters *codec)
+{
+    const char *name = !codec ? "unknown" : codec->codec_id == AV_CODEC_ID_H264 ? "h264" :
+        codec->codec_id == AV_CODEC_ID_HEVC ? "hevc" : "other";
+    char json[256];
+    int length = snprintf(json, sizeof(json),
+        "{\"stage\":\"prepare\",\"detail\":\"%s\",\"codec\":\"%s\",\"width\":%d,\"height\":%d,\"bytes\":%llu}\n",
+        detail, name, codec ? codec->width : 0, codec ? codec->height : 0, (unsigned long long)input_bytes);
+    if (length <= 0 || (size_t)length >= sizeof(json)) return;
+    int fd = open("media-diagnostic.json.part", O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    if (fd < 0) return;
+    int ok = write_all(fd, (const uint8_t *)json, (size_t)length) == 0;
+    close(fd);
+    if (ok) (void)rename("media-diagnostic.json.part", "media-diagnostic.json");
+}
+
 int main(int argc, char **argv)
 {
     if ((argc != 4 && argc != 5) || (strcmp(argv[1], "recording") && strcmp(argv[1], "live"))) return 2;
@@ -112,9 +131,13 @@ int main(int argc, char **argv)
     if (chdir(argv[3])) return 2;
     signal(SIGTERM, stop);
     network_allowed = live;
+    struct stat source_info;
+    if (!live && stat(argv[2], &source_info) == 0 && source_info.st_size > 0) input_bytes = (uint64_t)source_info.st_size;
     av_log_set_level(AV_LOG_QUIET);
     av_max_alloc(32 * 1024 * 1024);
     int result = 2, stream;
+    const char *failure = "initialization";
+    AVCodecParameters *codec = NULL;
     int64_t deadline = av_gettime_relative() + 12000000;
     AVFormatContext *input = avformat_alloc_context();
     AVBSFContext *filter = NULL;
@@ -130,14 +153,23 @@ int main(int argc, char **argv)
     av_dict_set(&options, "protocol_whitelist", live ? "tcp,rtp" : "file", 0);
     av_dict_set(&options, "format_whitelist", live ? "rtsp" : "mov,mpegts", 0);
     if (live) av_dict_set(&options, "rtsp_transport", "tcp", 0);
-    if (avformat_open_input(&input, argv[2], live ? av_find_input_format("rtsp") : NULL, &options) < 0 ||
-        avformat_find_stream_info(input, NULL) < 0 ||
-        (stream = av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0)) < 0)
-        goto done;
+    failure = "container_open";
+    if (avformat_open_input(&input, argv[2], live ? av_find_input_format("rtsp") : NULL, &options) < 0) goto done;
+    stream = av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
+    if (stream >= 0 && input->streams[stream]->codecpar->codec_id != AV_CODEC_ID_NONE &&
+        input->streams[stream]->codecpar->codec_id != AV_CODEC_ID_H264) {
+        codec = input->streams[stream]->codecpar;
+        failure = "unsupported_video"; result = 3; goto done;
+    }
+    failure = "stream_info";
+    if (avformat_find_stream_info(input, NULL) < 0) goto done;
+    failure = "no_video";
+    if ((stream = av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0)) < 0) goto done;
     AVStream *track = input->streams[stream];
-    AVCodecParameters *codec = track->codecpar;
+    codec = track->codecpar;
     if (codec->codec_id != AV_CODEC_ID_H264 || codec->width < 16 || codec->height < 16 ||
         codec->width > 1920 || codec->height > 1080 || codec->width % 2 || codec->height % 2) {
+        failure = "unsupported_video";
         result = 3;
         goto done;
     }
@@ -146,10 +178,12 @@ int main(int argc, char **argv)
     if (rate.num <= 0 || rate.den <= 0) rate = (AVRational){30, 1};
     av_reduce(&rate.num, &rate.den, rate.num, rate.den, 65535);
     if (av_q2d(rate) > 60.0 || av_q2d(rate) < 1.0) {
+        failure = "unsupported_video";
         result = 3;
         goto done;
     }
     out.frame_rate = rate;
+    failure = "bitstream_filter";
     if (av_bsf_alloc(annexb, &filter) < 0 || avcodec_parameters_copy(filter->par_in, codec) < 0)
         goto done;
     filter->time_base_in = track->time_base;
@@ -161,8 +195,10 @@ int main(int argc, char **argv)
     AV_WL16(header + 12, rate.den);
     out.video = open("video.h264.part", O_CREAT | O_EXCL | O_WRONLY, 0600);
     out.index = open("index.bin", O_CREAT | O_EXCL | O_WRONLY, 0600);
+    failure = "local_io";
     if (out.video < 0 || out.index < 0 || write_all(out.index, header, sizeof(header))) goto done;
-    int status;
+    int status = AVERROR(EINVAL);
+    failure = "packet_read";
     while (!stopping && (status = av_read_frame(input, packet)) >= 0) {
         if (packet->stream_index == stream) {
             deadline = av_gettime_relative() + 5000000;
@@ -179,6 +215,7 @@ int main(int argc, char **argv)
         result = 0;
 
 done:
+    if (!live && result) media_diagnostic(failure, codec);
     if (out.video >= 0) close(out.video);
     if (out.index >= 0) close(out.index);
     av_packet_free(&packet);

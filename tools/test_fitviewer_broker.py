@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch, Mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -175,6 +176,18 @@ class BrokerTest(unittest.TestCase):
             with self.subTest(case=case):
                 self.exercise(case)
 
+    def test_media_diagnostic_privacy_and_bounds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / 'media-diagnostic.json'
+            file.write_text(json.dumps({'stage': 'download', 'detail': 'http_status', 'httpStatus': 404,
+                                        'path': 'SECRET_CLIP', 'url': 'SECRET_URL', 'width': True}))
+            self.assertEqual(broker.media_diagnostic(tmp), {'stage': 'download', 'detail': 'http_status', 'httpStatus': 404})
+            file.write_text('x' * 1025)
+            self.assertIsNone(broker.media_diagnostic(tmp))
+            file.unlink()
+            file.symlink_to(Path(tmp) / 'unrelated')
+            self.assertIsNone(broker.media_diagnostic(tmp))
+
     def test_configured_camera_boundaries(self):
         config = {'apiUrl': 'http://192.168.8.1:8080/api/',
                   'recordingsUrl': 'http://192.168.8.1:8081/media/',
@@ -218,6 +231,22 @@ class BrokerTest(unittest.TestCase):
             self.assertEqual(output.read_bytes(), b'clip')
             with self.assertRaises(ValueError):
                 media_job.download(path, output, response(b'', status=302))
+            for data, status, headers, detail in (
+                (b'', 404, {}, 'http_status'),
+                (b'<xml/>', 200, {'Content-Type': 'application/xml'}, 'non_video_response'),
+                (b'', 200, {}, 'empty_response'),
+                (b'ab', 200, {'Content-Length': '3'}, 'incomplete_download'),
+            ):
+
+                if output.exists(): output.unlink()
+                try:
+                    with patch.object(media_job.shutil, 'disk_usage', return_value=Mock(free=2 * 1024**3)):
+                        media_job.download(path, output, response(data, status=status, headers=headers))
+                except media_job.MediaError as error:
+                    self.assertEqual(error.detail, detail)
+                else:
+                    self.fail('expected download detail ' + detail)
+
         for path in ('/CARDV/Movie/%2E%2E/a.mp4', '/CARDV/Movie/a%2fb.mp4', 'http://elsewhere/a.mp4',
                      '/CARDV/Movie/a.mp4?play=1', '/CARDV/Movie/a.tmp'):
             self.assertFalse(media_job.safe_recording(path))

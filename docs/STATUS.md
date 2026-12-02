@@ -295,3 +295,28 @@ Expected: `Linux log helper passed real peer UID checks, read-only capability bo
 For final packaged Node 8 validation, use the pinned Node Docker image and mount/working directory from 0.4.0 above, then run all three commands in sequence: `node tools/test_fitviewer.js dist/fitviewer_dashcam/source/javascript`, `node tools/test_fitviewer_ui.js dist/fitviewer_dashcam/source/javascript`, `node tools/test_fitviewer_logs.js dist/fitviewer_dashcam/source/javascript`.
 
 Next gate: [owner-approved parked log/USB test](vehicle-test-plan.md#error-logs-and-usb-copy-with-fit-viewer-042). Update both app and helper. Actual USB ownership, supported filesystem/mount location, systemd write access, UI readability and playback/OEM coexistence need the vehicle check. No BMW install, USB write or vehicle configuration change was performed by the agent.
+
+
+## 0.4.3 recording failure diagnostics and first live-video evidence
+
+Owner evidence: a BMW photo shows FITCAMX video inside Fit Viewer's Live pane. This confirms on-car video rendering, not hardware-decoder selection, sustained operation, uninterrupted recording, recovery or full Gate D acceptance. The next photo shows one error, `media failed [recording]`, and the owner reports a delay of several seconds. That does not establish whether HTTP download or native preparation failed. No recording fix or actual codec is inferred from the photo.
+
+Inspection confirmed the generic event combined HTTP errors, transfer exceptions and FFmpeg preparation failures. The read-only URL transformation matches the pinned FitCamXtra path mapping (drop drive prefix, preserve path case). No speculative URL rewrites or camera write/recording-control commands were added.
+
+The worker now writes bounded fixed-schema stage diagnostics in its private temporary directory. It distinguishes HTTP status, non-video replies, invalid sizes, empty/incomplete transfers, timeout/network failure, configuration and local I/O errors. The native media reader reports container open, stream discovery, no video, unsupported codec/resolution and packet/filter failures, with safe codec/dimension/byte metadata. Known non-H.264 codecs can be reported before stream analysis needs an unavailable decoder; unknown codec IDs still get normal probing. Existing codec and resolution limits remain. A compiler warning in the updated flow prompted explicit initialization of the packet read status; the rebuilt target passed warnings-as-errors and ABI checks.
+
+The broker reads no more than 1024 bytes of the fixed diagnostic file, refuses symlinks/nonregular or wrong-owner files and forwards only allowlisted enums/bounded numbers. The player gives specific recording errors; the log viewer and USB reporter preserve the same safe fields. Raw FFmpeg diagnostics, camera replies, paths, URLs and footage are not logged. Temporary diagnostics are removed with existing session cleanup. Live behavior, heartbeat, Park-independent feature-validation policy and recording safeguards remain.
+
+Validation completed:
+
+- `npm test` passed on host Node 24.19.0 and pinned Linux AMD64 Node 8.16.2. Tests include specific HTTP/HEVC/resolution messages and persisted safe media-stage fields alongside existing UI, heartbeat and logging regressions.
+- `python3 -B tools/test_fitviewer_broker.py`: 6 tests passed, including diagnostic file bounds/symlink/privacy checks and distinct download failures. HTTP fixtures explicitly simulate adequate free space so their few-byte responses do not depend on host disk capacity; production disk limits are unchanged.
+- `python3 -B tools/test_fitviewer_log_export.py`: 8 tests passed; Wi-Fi regressions: 5 tests passed.
+- `make -C native/fitviewer-local target` passed the pinned Linux AMD64 compiler (`-Wall -Wextra -Werror`) and target ABI check.
+- The isolated Linux playback fixture passed real HTTP MP4 and MPEG-TS preparation, live RTSP, HTTP 404, text/XML instead of video, corrupt-file container-open failure and a real synthetic HEVC MP4 reported as unsupported. It asserted the distinct sanitized diagnostic detail in final IPC replies and cache cleanup after each failed case. No secret clip paths were included in replies. A stand-in decoder was used; on-car rendering is separate owner evidence.
+- `python3 tools/fitviewer_package.py` built app/helper 0.4.3 and `dist/fitviewer-usb-0.4.3.zip`, with synthetic sample index/pixel checks passing. Store discovery, sizes/hashes and both archive validators passed. The media binary is rebuilt; the decoder is unchanged. An earlier undelivered internal package is retained as an ignored diagnostic draft.
+
+Next gate: [owner-approved parked recorded-video retest](vehicle-test-plan.md#recorded-video-failure-diagnosis-with-fit-viewer-043). Update both components, retry an older completed clip and the failing clip, and capture the new exact player/log detail or USB text export. No BMW installation or configuration change was performed. The actual recording playback failure remains unresolved pending that evidence.
+
+
+Final 0.4.3 verification: all three app suites passed against the packaged scripts on Linux AMD64 Node 8.16.2. ZIP CRC checks and Store validation against a temporary extraction passed. `git diff --check` passed after removing test-only trailing whitespace. Commit records the diagnostic improvement; recorded-video playback on the owner's camera remains unresolved until the new stage/detail is captured.
