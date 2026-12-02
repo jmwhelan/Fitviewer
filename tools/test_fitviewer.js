@@ -608,6 +608,12 @@ async function localSampleTest() {
         sockets[0].emit('data', Buffer.from('{"event":"paused"}\n'));
         buttons.SAMPLE_PAUSE();
         assert.strictEqual(commands[2].op, 'resume');
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        assert(commands.some((command) => command.op === 'lease'));
+        commands.forEach((command, index) => {
+            assert.strictEqual(command.sequence, index + 1);
+            assert.strictEqual(command.leaseMs, undefined);
+        });
 
         app.emit('changeVisibility', { visible: false });
         assert(sockets[0].destroyed);
@@ -641,7 +647,8 @@ async function localSampleTest() {
         sockets[3].emit('connect');
         const start = commands[commands.length - 1];
         assert.strictEqual(start.mode, 'sample');
-        assert.strictEqual(typeof start.leaseMs, 'number');
+        assert.strictEqual(start.sequence, 1);
+        assert.strictEqual(start.leaseMs, undefined);
         assert.strictEqual(start.selector, undefined);
         assert.strictEqual(start.passengerSession, undefined);
         sockets[3].emit('data', Buffer.from('{"event":"ready"}\n'));
@@ -666,6 +673,20 @@ async function localSampleTest() {
         sockets[5].emit('close');
         render();
         assert.strictEqual(message, 'Playback helper closed before video started.');
+        for (const [reason, expected] of [
+            ['protocol_sequence', 'Playback protocol mismatch. Update both Fit Viewer and its helper.'],
+            ['session_limit', 'Viewing session ended. Select Play to start another session.'],
+            ['heartbeat_timeout', 'Playback helper heartbeat timed out. Select Play to retry.'],
+        ]) {
+            buttons.SAMPLE_PLAY();
+            const socket = sockets[sockets.length - 1];
+            socket.emit('connect');
+            socket.emit('data', Buffer.from(JSON.stringify({ event: 'lease_expired', reason }) + '\n'));
+            render();
+            assert.strictEqual(message, expected);
+            assert(socket.destroyed);
+        }
+
     } finally {
         app.emit('shutdown');
     }

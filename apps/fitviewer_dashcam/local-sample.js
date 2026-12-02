@@ -10,7 +10,7 @@ const VIDEO_PATH = '/dev/shm/mgu-video-fitviewer-media';
 const VIDEO_ID = 1;
 const NO_RENDERER = 'The local test requires the MGU Store renderer.';
 const TERMINAL = {
-    lease_expired: 'Playback session expired. Select Play to retry.',
+    lease_expired: 'Playback helper heartbeat timed out. Select Play to retry.',
     ended: 'Sample finished. Select Play to replay.',
     stopped: 'Stopped.',
     decoder_failed: 'The local decoder stopped with an error.',
@@ -61,9 +61,9 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
         return gpu;
     }
     function write(current, op, extra) {
-        const [seconds, nanoseconds] = process.hrtime();
-        const leaseMs = seconds * 1000 + Math.floor(nanoseconds / 1e6);
-        if (!current.socket.write(JSON.stringify(Object.assign({ op, leaseMs }, extra, op === 'start' && camera && camera.configuration ? { camera: camera.configuration() } : {})) + '\n')) {
+        // Sequence freshness is checked on this socket; only the helper measures time.
+        const sequence = ++current.sequence;
+        if (!current.socket.write(JSON.stringify(Object.assign({ op, sequence }, extra, op === 'start' && camera && camera.configuration ? { camera: camera.configuration() } : {})) + '\n')) {
             stop('Playback service connection stalled.');
         }
     }
@@ -116,7 +116,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
     function start(gpu, playback) {
         const isSample = playback.mode === 'sample';
         const socket = connect();
-        const current = session = { socket, gpu, buf: '', connected: false, ready: false, paused: false, pending: false };
+        const current = session = { socket, gpu, sequence: 0, buf: '', connected: false, ready: false, paused: false, pending: false };
         status = isSample ? 'Starting the local decoder…' :
             playback.mode === 'live' ? 'Confirming recording and opening the stream…' : 'Downloading and preparing the recording…';
         current.connectTimer = setTimeout(() => {
@@ -137,8 +137,8 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
             while (session === current && (newline = current.buf.indexOf('\n')) !== -1) {
                 const line = current.buf.slice(0, newline);
                 current.buf = current.buf.slice(newline + 1);
-                let event;
-                try { event = JSON.parse(line).event; } catch (error) { return stop('Invalid playback service reply.'); }
+                let event, reply;
+                try { reply = JSON.parse(line); event = reply.event; } catch (error) { return stop('Invalid playback service reply.'); }
                 if (event === 'ready' && !current.ready) {
                     clearTimeout(current.connectTimer);
                     current.ready = true;
@@ -148,6 +148,10 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
                     current.paused = event === 'paused';
                     status = current.paused ? 'Paused.' : isSample ? 'Playing local test clip.' : 'Playing recording.';
                 } else if (event === 'ended' && !isSample) stop('Recording finished.');
+                else if (event === 'lease_expired' && reply.reason === 'protocol_sequence')
+                    stop('Playback protocol mismatch. Update both Fit Viewer and its helper.');
+                else if (event === 'lease_expired' && reply.reason === 'session_limit')
+                    stop('Viewing session ended. Select Play to start another session.');
                 else if (Object.prototype.hasOwnProperty.call(TERMINAL, event)) stop(TERMINAL[event]);
                 else stop('Invalid playback service reply.');
             }

@@ -1,5 +1,18 @@
 # Fit Viewer vehicle test plan
 
+## Playback heartbeat retest with Fit Viewer 0.4.1
+
+The owner's two photos show the 0.4.0 sidebar rendering and the same **Playback session expired** message for a selected recording and Live. They do not establish clock skew, exact expiry timing, camera reachability at failure or decoder behavior. Version 0.4.1 removes the app/helper absolute-clock comparison and allows 1.5 seconds between numbered heartbeats, measured only by the helper. Visibility and connection loss still stop playback immediately.
+
+After owner approval, while parked with safe power conditions, copy the three matching files from `dist/fitviewer-usb-0.4.1/mgu-repo/fitviewer/` to the USB drive's `mgu-repo/fitviewer/` folder, replacing the catalog. They are also in `dist/fitviewer-usb-0.4.1.zip`. Update through **MGU Store → USB** and confirm **both Fit Viewer and Fit Viewer local playback are 0.4.1**; the heartbeat wire format changed. If the helper update is pending, check after the head unit's next normal start.
+
+1. First choose **Settings → Local test clip**, then Play. Expect video, pause/resume and replay. Leave Fit Viewer: the surface must hide and the helper must stop. Return and explicitly select Play again.
+2. Connect to the camera Wi-Fi, refresh Recordings and play one supported clip. Try Live only with recording intact. Confirm normal recording before, during and after the test.
+3. If playback fails, photograph the exact new text and note whether video appeared, whether failure was immediate or delayed and which mode was selected. New messages distinguish **Playback helper heartbeat timed out**, **Playback protocol mismatch** and **Viewing session ended**. The protocol mismatch message requires checking both installed versions. Network, media and recording-confirmation errors remain distinct.
+
+Host and Linux simulations passed; real BMW rendering and expiry behavior require this retest. No installation or on-car configuration change has been performed by the agent.
+
+
 ## Sidebar and camera addresses with Fit Viewer 0.4.0
 
 Owner approval is required before installation. With the BMW parked and safe power conditions, copy the three files from `dist/fitviewer-usb-0.4.0/mgu-repo/fitviewer/` to `mgu-repo/fitviewer/` on the USB drive, replacing the catalog. The same files are in `dist/fitviewer-usb-0.4.0.zip`. Update through **MGU Store → USB** and verify both **Fit Viewer** and **Fit Viewer local playback** show **0.4.0**. Both are required for configurable camera playback and the updated native connection guard.

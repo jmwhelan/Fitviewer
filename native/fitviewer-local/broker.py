@@ -21,7 +21,7 @@ APP_ROOT = '/var/opt/public/oap'
 TOOL_ROOT = Path('/var/opt/fitviewer-local')
 MANAGER_UID = 12201
 FRAME_FILE = '/dev/shm/mgu-video-fitviewer-media'
-HEARTBEAT_MS = 800
+HEARTBEAT_MS = 1500
 MAX_SESSION_MS = 610000
 SIZE = (640, 360)
 HEADER = struct.Struct('<16I')
@@ -69,8 +69,8 @@ def drop_privileges(uid):
     os.umask(0o077)
 
 
-def valid_lease(timestamp, at):
-    return type(timestamp) is int and 0 <= at - timestamp < HEARTBEAT_MS
+def valid_sequence(value, previous):
+    return type(value) is int and value == previous + 1 and 0 < value <= 0x7fffffff
 
 
 def provision_media_cache(root, uid):
@@ -156,6 +156,8 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
     started = mono_ms()
     lease_until = started + 2000
     result = 'stopped'
+    sequence = 0
+    expiry_reason = 'heartbeat_timeout'
 
     def start_decoder(directory, wait):
         nonlocal child
@@ -167,7 +169,10 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
         wait.register(child.stdout, selectors.EVENT_READ, 'decoder')
 
     def send(event):
-        conn.sendall((json.dumps({'event': event}) + '\n').encode('ascii'))
+        message = {'event': event}
+        if event == 'lease_expired':
+            message['reason'] = expiry_reason
+        conn.sendall((json.dumps(message) + '\n').encode('ascii'))
 
     def command(s):
         if not child or os.write(child.stdin.fileno(), s) != len(s):
@@ -181,6 +186,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                 at = mono_ms()
                 deadline = min(lease_until, started + MAX_SESSION_MS)
                 if at >= deadline:
+                    expiry_reason = 'session_limit' if at >= started + MAX_SESSION_MS else 'heartbeat_timeout'
                     result = 'lease_expired'
                     return
                 if job:
@@ -227,6 +233,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                             raise ValueError('invalid message')
                         now = mono_ms()
                         if now >= min(lease_until, started + MAX_SESSION_MS):
+                            expiry_reason = 'session_limit' if now >= started + MAX_SESSION_MS else 'heartbeat_timeout'
                             result = 'lease_expired'
                             return
                         if source == 'decoder':
@@ -242,8 +249,9 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                         op = msg.get('op')
                         if op == 'stop':
                             return
-                        heartbeat = msg.get('leaseMs')
-                        if not valid_lease(heartbeat, now):
+                        incoming_sequence = msg.get('sequence')
+                        if not valid_sequence(incoming_sequence, sequence):
+                            expiry_reason = 'protocol_sequence'
                             result = 'lease_expired'
                             return
                         if op == 'start' and mode is None:
@@ -282,7 +290,8 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                             send('resumed')
                         elif op != 'lease' or mode is None:
                             raise ValueError('invalid command')
-                        lease_until = heartbeat + HEARTBEAT_MS
+                        sequence = incoming_sequence
+                        lease_until = now + HEARTBEAT_MS
     except (OSError, ValueError, RecursionError):
         result = 'decoder_failed'
     finally:

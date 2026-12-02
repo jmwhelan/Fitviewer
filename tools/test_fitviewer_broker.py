@@ -10,6 +10,7 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 
@@ -23,11 +24,12 @@ media_spec.loader.exec_module(media_job)
 
 
 class BrokerTest(unittest.TestCase):
-    def test_lease(self):
-        self.assertTrue(broker.valid_lease(10000, 10000))
-        self.assertTrue(broker.valid_lease(9201, 10000))
-        for timestamp in (None, True, '10000', 10001, 9200, -1):
-            self.assertFalse(broker.valid_lease(timestamp, 10000))
+    def test_sequence(self):
+        self.assertTrue(broker.valid_sequence(1, 0))
+        self.assertTrue(broker.valid_sequence(2, 1))
+        for value in (None, True, '1', 0, -1, 2, 2147483648):
+            self.assertFalse(broker.valid_sequence(value, 0))
+        self.assertFalse(broker.valid_sequence(1, 1))
 
     def test_blanking_renderer_descriptor(self):
         with tempfile.TemporaryDirectory() as d:
@@ -52,21 +54,28 @@ class BrokerTest(unittest.TestCase):
             fake_job = root / 'fake_job.py'
             fake_job.write_text('import sys, time\n'
                                 'from pathlib import Path\n'
+                                f'parent_clock = {broker.mono_ms()}\n'
+                                'origin = time.monotonic_ns() // 1000000\n'
+                                'def clock(): return parent_clock + time.monotonic_ns() // 1000000 - origin\n'
                                 'if sys.argv[1] == "live":\n'
                                 '    if not sys.argv[2].endswith("/stale"): sys.exit(4)\n'
                                 '    proof = Path(sys.argv[3], "recording-confirmed")\n'
-                                '    proof.write_text(str(time.monotonic_ns() // 1000000))\n'
+                                '    proof.write_text(str(clock()))\n'
                                 '    Path(sys.argv[3], "index.bin").write_bytes(bytes(16) + bytes([12, 0, 0, 0]))\n'
-                                '    time.sleep(0.3)\n'
+                                '    due = time.monotonic() + 2\n'
+                                '    while not Path(sys.argv[3], \"decoder-started\").exists() and time.monotonic() < due: time.sleep(0.01)\n'
+                                '    time.sleep(0.2)\n'
                                 '    fresh = proof.with_suffix(".part")\n'
-                                '    fresh.write_text(str(time.monotonic_ns() // 1000000 - 5000))\n'
+                                '    fresh.write_text(str(clock() - 5000))\n'
                                 '    fresh.replace(proof)\n'
                                 '    time.sleep(10)\n'
                                 'Path(sys.argv[3], "video.h264").write_bytes(b"prepare")\n')
             decoder.write_text(f'#!{sys.executable}\n'
                                'import json, sys\n'
+                               'from pathlib import Path\n'
                                f'with open({str(commands)!r}, "w", buffering=1) as log:\n'
                                '    print(json.dumps({"ev": "ready"}), flush=True)\n'
+                               '    Path(sys.argv[2], \"decoder-started\").touch()\n'
                                '    for line in sys.stdin:\n'
                                '        log.write(line)\n'
                                '        if line == "resume\\n":\n'
@@ -85,14 +94,20 @@ class BrokerTest(unittest.TestCase):
             client.settimeout(3)
             with client:
                 with client.makefile('rb') as incoming:
+                    sequence = 0
                     def send(op, **extra):
-                        msg = dict(op=op, leaseMs=broker.mono_ms())
+                        nonlocal sequence
+                        sequence += 1
+                        msg = dict(op=op, sequence=sequence)
                         msg.update(extra)
                         client.sendall((json.dumps(msg) + '\n').encode())
                     def event():
-                        return json.loads(incoming.readline())['event']
+                        reply = json.loads(incoming.readline())
+                        if reply['event'] == 'lease_expired':
+                            self.assertEqual(reply['reason'], 'protocol_sequence' if case in ('refuse', 'stale') else 'heartbeat_timeout')
+                        return reply['event']
                     if case == 'refuse':
-                        send('start', leaseMs=None)
+                        send('start', sequence=None)
                         self.assertEqual(event(), 'lease_expired')
                     elif case == 'recording_unconfirmed':
                         send('start', mode='live', target='rtsp://192.168.1.254/xxx.mov')
@@ -105,7 +120,7 @@ class BrokerTest(unittest.TestCase):
                         if case == 'recording':
                             send('start', mode='recording', target='/CARDV/Movie/a.mp4')
                         else:
-                            send('start')
+                            send('start', leaseMs=10**15 if case == 'clock_offset' else -123456)
                         self.assertEqual(event(), 'ready')
                         if case == 'finish':
                             send('pause')
@@ -114,8 +129,21 @@ class BrokerTest(unittest.TestCase):
                             self.assertEqual(event(), 'resumed')
                             self.assertEqual(event(), 'ended')
                         elif case == 'stale':
-                            send('lease', leaseMs=broker.mono_ms() - broker.HEARTBEAT_MS)
+                            send('lease', sequence=1)
                             self.assertEqual(event(), 'lease_expired')
+                        elif case == 'delayed':
+                            time.sleep(0.95)
+                            send('pause')
+                            self.assertEqual(event(), 'paused')
+                            send('resume')
+                            self.assertEqual(event(), 'resumed')
+                            self.assertEqual(event(), 'ended')
+                        elif case == 'clock_offset':
+                            send('pause', leaseMs=-10**15)
+                            self.assertEqual(event(), 'paused')
+                            send('resume', leaseMs=10**15)
+                            self.assertEqual(event(), 'resumed')
+                            self.assertEqual(event(), 'ended')
                         elif case == 'silence':
                             self.assertEqual(event(), 'lease_expired')
                         elif case.startswith('signals_'):
@@ -143,7 +171,7 @@ class BrokerTest(unittest.TestCase):
                 self.assertEqual(written[1:], ['pause', 'resume'])
 
     def test_session_lifecycle(self):
-        for case in ('refuse', 'finish', 'stale', 'silence', 'disconnect', 'recording', 'recording_unconfirmed', 'live_stale', 'signals_drive', 'signals_stale', 'signals_unknown'):
+        for case in ('refuse', 'finish', 'stale', 'delayed', 'clock_offset', 'silence', 'disconnect', 'recording', 'recording_unconfirmed', 'live_stale', 'signals_drive', 'signals_stale', 'signals_unknown'):
             with self.subTest(case=case):
                 self.exercise(case)
 

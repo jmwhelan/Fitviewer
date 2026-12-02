@@ -33,9 +33,11 @@ import json, os, socket, sys, time
 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
     conn.settimeout(0.15)
     conn.connect(sys.argv[1])
+    sequence = 0
     def send(op, **values):
-        at = time.monotonic_ns() // 1_000_000
-        message = dict(op=op, leaseMs=at, **values)
+        global sequence
+        sequence += 1
+        message = dict(op=op, sequence=sequence, **values)
         if os.environ.get('FITVIEWER_TEST_CAMERA'):
             message['camera'] = json.loads(os.environ['FITVIEWER_TEST_CAMERA'])
         conn.sendall((json.dumps(message) + '\\n').encode())
