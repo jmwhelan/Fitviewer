@@ -31,7 +31,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
     const { ui } = ctx;
     let session = null;
     let status = '';
-    let selection = { mode: 'sample' };
+    let selection = { mode: ctx.initialPlaybackMode || 'sample' };
     let lookup = null;
     const visible = watchScreen(ctx, SCREEN, sync);
 
@@ -63,7 +63,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
     function write(current, op, extra) {
         const [seconds, nanoseconds] = process.hrtime();
         const leaseMs = seconds * 1000 + Math.floor(nanoseconds / 1e6);
-        if (!current.socket.write(JSON.stringify(Object.assign({ op, leaseMs }, extra)) + '\n')) {
+        if (!current.socket.write(JSON.stringify(Object.assign({ op, leaseMs }, extra, op === 'start' && camera && camera.configuration ? { camera: camera.configuration() } : {})) + '\n')) {
             stop('Playback service connection stalled.');
         }
     }
@@ -163,7 +163,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
         return 'Playback helper disconnected during playback.';
     }
     ctx.app.on('entryPointExecute', () => {
-        selection = { mode: 'sample' };
+        selection = { mode: ctx.initialPlaybackMode || 'sample' };
         stop('');
     });
     ctx.app.on('shutdown', () => clearInterval(timer));
@@ -171,16 +171,21 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
         const gpu = sync();
         if (!visible()) return;
         const cv = ctx.canvas(1600, 520).clear('#101010');
+        if (ctx.sidebar && cv.roundRect) {
+            cv.roundRect(350, 24, 720, 405, 10, '#080b10');
+            if (!session || !session.ready) cv.text(selection.mode === 'live' ? 'Live camera' :
+                selection.mode === 'recording' ? 'Recording' : 'Local test clip', 390, 228, 32, '#aab5c4');
+        }
         if (session && session.ready && gpu === session.gpu) {
             gpu.video(VIDEO_ID, VIDEO_PATH);
-            cv.video(VIDEO_ID, 480, 42, 640, 360, 0);
+            cv.video(VIDEO_ID, ctx.sidebar ? 350 : 480, ctx.sidebar ? 24 : 42, ctx.sidebar ? 720 : 640, ctx.sidebar ? 405 : 360, 0);
         }
         const message = !gpu ? NO_RENDERER : status ||
             (selection.mode === 'sample' ? 'Select Play to start the test clip.' : selection.mode === 'live' ? 'Select Play to start live preview.' : 'Select Play to open the recording.');
-        cv.text(message, 100, 426, 26, '#ffffff');
+        cv.text(message, ctx.sidebar ? 350 : 100, ctx.sidebar ? 466 : 426, 24, '#ffffff');
         return ui.image('LOCAL_SAMPLE_GFX', cv);
     });
-    return { open };
+    return { open, stop: () => stop('Stopped.'), mode: () => selection.mode };
 }
 
 module.exports = { startLocalSample };

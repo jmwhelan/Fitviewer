@@ -205,3 +205,37 @@ docker run --rm --platform linux/amd64 --network none -v "$PWD:/w:ro" -w /w \
 The Linux Wi-Fi and playback Docker commands in the preceding status sections still apply with the updated fixture scripts. Expected terminal results are `Linux socket activation, peer UID, saved-network join and explicit return passed` and `Linux playback prepared recordings and live RTSP through the real media job with old storage blocked`.
 
 Next gate: owner-approved parked BMW acceptance in [the 0.3.6 test steps](vehicle-test-plan.md#feature-validation-with-fit-viewer-036). Both app and helper must show 0.3.6 because the heartbeat protocol changed. Actual camera recording continuity, video rendering/hardware decoding, Wi-Fi recovery and OEM operation remain unverified on this version.
+
+
+## 0.4.0 sidebar and editable camera addresses
+
+The main canvas now has a vertical left menu with Live, Recordings and Settings, using camera, recordings-list and gear icons. The player defaults to Live but still waits for explicit Play. Settings groups camera addresses, Wi-Fi, camera checks/information, vehicle signals and the local test clip. Diagnostic/editor screens remain native HMI states. The existing kit owns one renderer canvas; a Fit Viewer adapter translates logical page visibility so leaving the player stops playback, leaving Recordings cancels the list, and returning from native Settings screens preserves the selected section. Native controls and the native recordings list remain available when renderer input routing is unavailable. No upstream kit, RideTube or OEM services were changed.
+
+Camera addresses are stored atomically in mode-0600 `fitviewer-camera.json` under the app data directory. Settings exposes the HTTP API base, recording-download base, live RTSP override and RTSP fallback. Blank optional fields use the configured camera IP and discovery defaults. Validation rejects credentials, queries/fragments, traversal, encoded paths, invalid ports and cross-camera addresses. Addresses support IPv4 and plain HTTP/RTSP paths. The native HMI editor saves only confirmed text; cancellation preserves values. Invalid values and persistence failures preserve the working configuration. Changes cancel pending camera requests and stop playback. Camera protocol commands, codec limits and recording confirmation remain intact.
+
+The authenticated helper passes the bounded configuration to its unprivileged media worker. The worker independently validates addresses and applies custom hosts/ports/path prefixes to downloads and recording-status checks. The native RTSP receiver's connect guard now accepts only the configured camera IPv4 rather than its previous fixed address; redirect/track connections to another host remain denied. The decoder is unchanged. The rebuilt media binary passed the existing target ABI check.
+
+Audited/reused the pinned GPL MGU Store speller; source, copyright and license notes are in [upstream.md](upstream.md#040-sidebar-and-native-address-editing) and THIRD_PARTY_NOTICES.md. Native editor factory, initialization, availability, state and start waits are bounded. No proprietary player or BMW SDK code was copied.
+
+Validation (host, cross-build and isolated simulation only):
+
+- `npm test` passed on host Node 24.19.0 and pinned Linux AMD64 Node 8.16.2. It now runs protocol/screen regressions and `tools/test_fitviewer_ui.js`. New coverage uses the real kit Recorder, checks unique RHMI names, sidebar-to-recording playback, cancellation/late replies when changing pages, native recordings fallback, configuration persistence/reset/errors, direct RTSP override, custom HTTP API paths/fallback, confirmed/cancelled native editing and the exact camera configuration sent to playback IPC.
+- `python3 -B tools/test_fitviewer_broker.py` and `python3 -B tools/test_fitviewer_wifi.py` each passed 5 tests. Configuration boundary cases include non-default IP/ports/paths and refusal of cross-camera addresses.
+- `make -C native/fitviewer-local target` passed on the pinned Linux AMD64 toolchain, including `-Wall -Wextra -Werror` and the ABI validator (`build/fitviewer-media: ok`).
+- The Linux playback fixture passed with a simulated camera at `192.168.8.1:8088`, API path `/api/` and recording prefix `/media/`. It exercised real HTTP recording preparation and live RTSP media preparation through the real service entry point with a stand-in decoder, plus cache provisioning/symlink refusal and recording confirmation. A first run caught the fixed native IP guard; the rebuilt receiver passed the rerun. Expected final output is `Linux configured-camera playback prepared recordings and live RTSP on custom IP, port and paths`.
+- The standalone native RTSP fixture refused a different camera host and produced 71 indexed frames from its simulated TCP stream. It passed with the rebuilt binary.
+- `python3 tools/fitviewer_package.py` built both 0.4.0 archives and `dist/fitviewer-usb-0.4.0.zip`; sample index validation and decoded pixel comparison passed. Both suites then passed against the final packaged scripts on Node 8.16.2.
+- `node tools/test_fitviewer_release.js` passed Store USB discovery, catalog parsing, archive sizes/hashes and both installer validators. ZIP integrity and the same validator against the extracted ZIP passed. The initial, undelivered internal build is preserved under the ignored UI-preview directory; only the final bundle is offered for installation.
+- Actual UI previews were generated and visually inspected for Live, Recordings and Settings. Run `mkdir -p dist/ui-preview-0.4.0` and `FITVIEWER_PREVIEW_DIR=dist/ui-preview-0.4.0 node tools/test_fitviewer_ui.js` to regenerate them from synthetic data. `git diff --check` passed.
+
+Reproduce final packaged compatibility validation:
+
+```sh
+docker run --rm --platform linux/amd64 --network none -v "$PWD:/w:ro" -w /w \
+  node:8.16.2@sha256:850590ec023ab8579c059460f245f62f9fdd8a49eb9d5edbd2ec7fa956885ca5 \
+  sh -c 'node tools/test_fitviewer.js dist/fitviewer_dashcam/source/javascript && node tools/test_fitviewer_ui.js dist/fitviewer_dashcam/source/javascript'
+```
+
+The Linux playback command from 0.3.3 and the native RTSP command in the vehicle test plan use the updated fixtures and rebuilt media binary. Both use isolated Docker networking; the native RTSP fixture passes the expected camera IP to the new guarded CLI.
+
+Next gate: [owner-approved parked 0.4.0 BMW acceptance](vehicle-test-plan.md#sidebar-and-camera-addresses-with-fit-viewer-040). Update both app and helper. No installation or vehicle configuration change was performed. Actual sidebar placement, touch/rotary navigation, editor behavior, video rendering, camera recording preservation and OEM operation remain unverified on this BMW.

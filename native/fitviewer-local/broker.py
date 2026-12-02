@@ -260,8 +260,14 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                                 except OSError:
                                     result = 'cache_unavailable'
                                     return
+                                config = msg.get('camera')
+                                if config is not None and (not isinstance(config, dict) or len(json.dumps(config)) > 2048):
+                                    raise ValueError('invalid camera configuration')
+                                args = [sys.executable, '-I', worker, mode, target, temporary.name]
+                                if config is not None:
+                                    args.append(json.dumps(config))
                                 job = subprocess.Popen(
-                                    [sys.executable, '-I', worker, mode, target, temporary.name],
+                                    args,
                                     stdin=subprocess.DEVNULL, start_new_session=True, env={'PATH': '/usr/bin:/bin'},
                                 )
                             else:

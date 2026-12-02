@@ -29,13 +29,15 @@ cache_parent = tool_root / 'media-cache'
 cache = cache_parent / str(APP_UID)
 
 client = """
-import json, socket, sys, time
+import json, os, socket, sys, time
 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
     conn.settimeout(0.15)
     conn.connect(sys.argv[1])
     def send(op, **values):
         at = time.monotonic_ns() // 1_000_000
         message = dict(op=op, leaseMs=at, **values)
+        if os.environ.get('FITVIEWER_TEST_CAMERA'):
+            message['camera'] = json.loads(os.environ['FITVIEWER_TEST_CAMERA'])
         conn.sendall((json.dumps(message) + '\\n').encode())
     send('start', mode=sys.argv[2], target=sys.argv[3])
     due = time.monotonic() + 8
@@ -82,9 +84,10 @@ with tempfile.TemporaryDirectory() as temp:
         listener.listen()
         listener.settimeout(5)
 
-        def play(mode, *expected, target='/CARDV/Movie/test.mp4'):
+        def play(mode, *expected, target='/CARDV/Movie/test.mp4', config=None):
             with subprocess.Popen([sys.executable, '-c', client, address, mode, target, *expected],
-                                  user=APP_UID, group=APP_UID, extra_groups=[]) as app:
+                                  user=APP_UID, group=APP_UID, extra_groups=[],
+                                  env=dict(os.environ, FITVIEWER_TEST_CAMERA=__import__('json').dumps(config) if config else '')) as app:
                 conn, _ = listener.accept()
                 with conn, subprocess.Popen([sys.executable, '-I', str(broker)], stdin=conn) as helper:
                     conn.close()
@@ -102,7 +105,11 @@ with tempfile.TemporaryDirectory() as temp:
         print('Linux playback entry point rejected a cache symlink and provisioned private app storage', flush=True)
 
         if len(sys.argv) == 4:
+            import test_fitviewer_rtsp
+            test_fitviewer_rtsp.HOST = '192.168.8.1'
             from test_fitviewer_rtsp import HOST, add_camera_address, simulated_camera
+            config = {'apiUrl': f'http://{HOST}:8088/api/', 'recordingsUrl': f'http://{HOST}:8088/media/',
+                      'streamUrl': '', 'fallbackUrl': ''}
 
             # Match the MGU's loader path and camera address in this isolated container.
             loader = Path('/lib/ld-linux-x86-64.so.2')
@@ -117,9 +124,9 @@ with tempfile.TemporaryDirectory() as temp:
 
             class Camera(BaseHTTPRequestHandler):
                 def do_GET(self):
-                    if self.path == '/CARDV/Movie/test.mp4':
+                    if self.path == '/media/CARDV/Movie/test.mp4':
                         body = clip
-                    elif self.path == '/?custom=1&cmd=3014':
+                    elif self.path == '/api/?custom=1&cmd=3014':
                         body = f'<Function><Cmd>2016</Cmd><Status>{int(recording)}</Status></Function>'.encode()
                     else:
                         self.send_error(404)
@@ -129,20 +136,20 @@ with tempfile.TemporaryDirectory() as temp:
                     self.end_headers()
                     self.wfile.write(body)
 
-            with HTTPServer((HOST, 80), Camera) as camera:
+            with HTTPServer((HOST, 8088), Camera) as camera:
                 thread = threading.Thread(target=camera.serve_forever, daemon=True)
                 thread.start()
                 try:
-                    play('recording', 'ready', 'ended')
+                    play('recording', 'ready', 'ended', config=config)
                     assert not list(cache.iterdir()), 'recording cache was not cleared'
-                    play('live', 'recording_unconfirmed', target=f'rtsp://{HOST}/preview')
+                    play('live', 'recording_unconfirmed', target=f'rtsp://{HOST}/preview', config=config)
                     recording = True
                     with simulated_camera(fixture_dir / 'mp4/video.h264', fixture_dir / 'live.h264') as stream:
                         url, seen, errors = stream
-                        play('live', 'ready', 'ended', target=url)
+                        play('live', 'ready', 'ended', target=url, config=config)
                         assert seen[:4] == ['OPTIONS', 'DESCRIBE', 'SETUP', 'PLAY'] and not errors
                     assert not list(cache.iterdir()), 'live cache was not cleared'
                 finally:
                     camera.shutdown()
                     thread.join()
-            print('Linux playback prepared recordings and live RTSP through the real media job with old storage blocked')
+            print('Linux configured-camera playback prepared recordings and live RTSP on custom IP, port and paths')

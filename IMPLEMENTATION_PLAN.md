@@ -5,6 +5,10 @@ Create `fitcamx-mgu`, a native iDrive 7 application distributed through MGU Stor
 
 MVP covers Wi-Fi association, camera status, live preview, and browsing and playing recordings. During feature validation, all Fit Viewer features operate independently of gear, speed, and the Passenger viewing setting. Later work includes front/rear selection, emergency filtering, thumbnails, and USB export. No recording deletion, firmware updates, or replacement of OEM camera functions.
 
+### Navigation and camera settings
+
+Fit Viewer 0.4.0 uses a renderer-drawn vertical left menu with Live, Recordings and Settings. Put diagnostics, camera information, Wi-Fi and the local test clip under Settings. Persist editable HTTP API, recording base, live RTSP override and RTSP fallback addresses in private app data. Blank optional values retain automatic discovery and same-camera defaults. Validate addresses in both app and helper, preserve bounded read-only requests and same-camera connection restrictions, and stop active playback when settings change. Changing addresses does not imply support for a different camera protocol or codec. Validate UI interactions and address persistence on the host, then require owner-approved parked vehicle acceptance.
+
 ### Temporary development policy
 
 Remove Fit Viewer's Park and zero-speed requirements from the iDrive app and its helpers during feature validation. Live preview, recording browsing and playback, the local test clip, camera diagnostics, and explicit Wi-Fi actions must work with any reported gear or speed and with missing, stale, or unavailable vehicle readings. Vehicle signals can still be displayed for diagnostics. Each feature continues to use its normal prerequisites, such as a camera connection and available storage.

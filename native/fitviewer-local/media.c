@@ -23,6 +23,7 @@
 /* The linked RTSP client can follow server redirects and track URLs. Enforce
  * the camera address at the actual connect, including those requests. */
 static int network_allowed;
+static struct in_addr camera_address;
 static volatile sig_atomic_t stopping;
 
 static void stop(int signo)
@@ -35,7 +36,7 @@ int connect(int fd, const struct sockaddr *addr, socklen_t len)
 {
     if (!network_allowed || len < sizeof(struct sockaddr_in) ||
         addr->sa_family != AF_INET ||
-        ((const struct sockaddr_in *)addr)->sin_addr.s_addr != htonl(0xc0a801fe)) {
+        ((const struct sockaddr_in *)addr)->sin_addr.s_addr != camera_address.s_addr) {
         errno = EACCES;
         return -1;
     }
@@ -104,8 +105,10 @@ static int expired(void *opaque)
 
 int main(int argc, char **argv)
 {
-    if (argc != 4 || (strcmp(argv[1], "recording") && strcmp(argv[1], "live"))) return 2;
+    if ((argc != 4 && argc != 5) || (strcmp(argv[1], "recording") && strcmp(argv[1], "live"))) return 2;
     int live = !strcmp(argv[1], "live");
+    if ((live && (argc != 5 || inet_pton(AF_INET, argv[4], &camera_address) != 1)) ||
+        (!live && argc != 4)) return 2;
     if (chdir(argv[3])) return 2;
     signal(SIGTERM, stop);
     network_allowed = live;

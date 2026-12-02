@@ -28,7 +28,7 @@ function describeFailure(error) {
 }
 
 function createCamera(options, describeStream = describe) {
-    const { host = '192.168.1.254', port = 80, timeoutMs = 5000 } = options || {};
+    const { host = '192.168.1.254', port = 80, timeoutMs = 5000, apiPath = '/', streamEndpoint = null, fallbackEndpoint = null } = options || {};
     if (typeof host !== 'string' || net.isIP(host) !== 4 || !Number.isInteger(port) || port < 1 || port > 65535 ||
         !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new Error('Invalid camera endpoint or timeout');
 
@@ -52,7 +52,7 @@ function createCamera(options, describeStream = describe) {
 
             cancel = () => fail('cancelled');
             req = http.get({
-                hostname: host, port, agent: false, path: '/?custom=1&cmd=' + command,
+                hostname: host, port, agent: false, path: apiPath + '?custom=1&cmd=' + command,
                 headers: { Accept: 'application/xml, text/xml', 'Accept-Encoding': 'identity' },
             }, (res) => {
                 res.on('error', (err) => fail('network', err));
@@ -108,7 +108,8 @@ function createCamera(options, describeStream = describe) {
     function streamDetails() {
         let cancelled = false;
         let defaultEndpoint = false;
-        let pending = get(2019, IDENTITY_LIMIT, (bytes) => parseStreamEndpoint(bytes, host));
+        let pending = streamEndpoint ? { result: Promise.resolve(streamEndpoint), cancel() {} } :
+            get(2019, IDENTITY_LIMIT, (bytes) => parseStreamEndpoint(bytes, host));
         const result = pending.result.catch((error) => {
             if (cancelled) throw cameraError('cancelled');
             const unavailable = ['noEndpoint', 'camera', 'xml'].indexOf(error.code) !== -1 ||
@@ -116,7 +117,7 @@ function createCamera(options, describeStream = describe) {
             if (!unavailable) throw error;
             // Probe a fixed same-camera address when this firmware cannot supply one.
             defaultEndpoint = true;
-            return { host, port: 554, uri: 'rtsp://' + host + '/xxx.mov' };
+            return fallbackEndpoint || { host, port: 554, uri: 'rtsp://' + host + '/xxx.mov' };
         }).then((endpoint) => {
             if (cancelled) throw cameraError('cancelled');
             pending = describeStream(endpoint, timeoutMs);

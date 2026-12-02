@@ -100,10 +100,26 @@ def simulated_camera(indexed_video, live_video):
 
 if __name__ == '__main__':
     add_camera_address()
+    # Exercise the native connect guard independently of Python URL validation.
+    with socket.socket() as other, tempfile.TemporaryDirectory() as blocked:
+        other.bind(('127.0.0.1', 0))
+        other.listen(1)
+        other.settimeout(0.2)
+        target = 'rtsp://127.0.0.1:{}/preview'.format(other.getsockname()[1])
+        denied = subprocess.run(WITH_LOADER + ['live', target, blocked, HOST], timeout=5)
+        assert denied.returncode == 2
+        try:
+            conn, _ = other.accept()
+        except socket.timeout:
+            pass
+        else:
+            conn.close()
+            raise AssertionError('native RTSP guard connected to a different host')
+        print('Native RTSP connection guard refused a different camera host')
     with simulated_camera('/work/media-tests/mp4/video.h264', '/work/media-tests/live.h264') as fixture, \
             tempfile.TemporaryDirectory() as target:
         url, seen, errors = fixture
-        process = subprocess.Popen(WITH_LOADER + ['live', url, target])
+        process = subprocess.Popen(WITH_LOADER + ['live', url, target, HOST])
         try:
             index = pathlib.Path(target, 'index.bin')
             frames = 0

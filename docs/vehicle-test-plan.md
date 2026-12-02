@@ -1,5 +1,20 @@
 # Fit Viewer vehicle test plan
 
+## Sidebar and camera addresses with Fit Viewer 0.4.0
+
+Owner approval is required before installation. With the BMW parked and safe power conditions, copy the three files from `dist/fitviewer-usb-0.4.0/mgu-repo/fitviewer/` to `mgu-repo/fitviewer/` on the USB drive, replacing the catalog. The same files are in `dist/fitviewer-usb-0.4.0.zip`. Update through **MGU Store → USB** and verify both **Fit Viewer** and **Fit Viewer local playback** show **0.4.0**. Both are required for configurable camera playback and the updated native connection guard.
+
+1. Expect a left sidebar with **Live**, **Recordings**, and **Settings**, with camera, list, and gear icons. Check touch and rotary selection. Live opens without automatically starting a network stream; Play remains explicit.
+2. In Settings, verify camera addresses, Wi-Fi, camera checks, camera information, vehicle signals and the local test clip are accessible. Return from every native screen with the HMI Back control; the Settings page should remain selected. The kit preserves HMI/native controls if renderer input routing is unavailable; Recordings then uses the native list.
+3. In **Settings → Camera addresses**, select a field and replace its full address with the HMI text editor, then confirm OK. Back/cancel must preserve the old value. Invalid values must show an error and preserve the working configuration. A successful save must survive closing and reopening Fit Viewer.
+4. **HTTP API address** defaults to `http://192.168.1.254/`. The client appends its read-only `?custom=1&cmd=...` queries to that path. **Recording base address** is optional; blank uses the HTTP API origin (same IP and port). A custom base must end in `/`; the validated SD-card path is appended underneath it.
+5. **Live RTSP address** is optional; blank keeps camera URL discovery. An explicit value uses that stream directly, with the normal codec and recording checks. **Fallback RTSP address** is optional; blank uses `rtsp://<configured camera IP>/xxx.mov` when discovery is unsupported. Changing the HTTP camera IP automatically changes these blank defaults. Clear any old explicit overrides before changing to another IP, then set new overrides as needed.
+6. Addresses currently support IPv4, explicit ports and plain HTTP/RTSP paths. All fields must refer to the same camera IP. Authentication, hostnames, URL queries/fragments and encoded path segments are not supported. These settings change connection addresses; they do not add new camera commands or codecs. **Reset camera addresses** restores all defaults.
+7. Refresh Recordings, play a supported recording and test Live preview with recording intact. Switching the sidebar, losing foreground/focus, opening another HMI screen or losing the helper/renderer must stop playback and hide video. Confirm camera recording and OEM functions before, during and after the checks. Do not drive to test the temporary gear/speed-independent policy.
+
+Host previews are generated from the actual UI recorder with `mkdir -p dist/ui-preview-0.4.0` followed by `FITVIEWER_PREVIEW_DIR=dist/ui-preview-0.4.0 node tools/test_fitviewer_ui.js`. The preview uses synthetic metadata, with no live camera or vehicle. Actual BMW sidebar placement, touch/controller interaction, text-editor behavior, video rendering and recording preservation remain manual acceptance checks.
+
+
 ## Feature validation with Fit Viewer 0.3.6
 
 This version implements the temporary policy in IMPLEMENTATION_PLAN.md: Fit Viewer's features no longer depend on Park, zero speed, fresh vehicle signals or Passenger viewing. The Passenger viewing menu is removed. Vehicle signals remain diagnostic only. Earlier sections below describe historical releases and their former eligibility checks.

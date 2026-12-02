@@ -128,6 +128,7 @@ def package():
                          'javascript/connection-screen.js', 'javascript/vehicle-signals.js',
                          'javascript/local-sample.js', 'javascript/screen-visibility.js',
                          'javascript/camera-checks.js', 'javascript/rtsp-description.js',
+                         'javascript/sidebar.js', 'javascript/camera-settings.js', 'javascript/speller.js',
                          'javascript/recordings.js', 'javascript/wifi-screen.js',
                          'node_modules/sax/lib/sax.js', 'node_modules/sax/LICENSE.md',
                          'rhmiData/uiDescriptions/ID7/application.xml', 'LICENSE', 'LICENSE.kit'):

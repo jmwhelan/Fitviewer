@@ -147,6 +147,23 @@ class BrokerTest(unittest.TestCase):
             with self.subTest(case=case):
                 self.exercise(case)
 
+    def test_configured_camera_boundaries(self):
+        config = {'apiUrl': 'http://192.168.8.1:8080/api/',
+                  'recordingsUrl': 'http://192.168.8.1:8081/media/',
+                  'streamUrl': 'rtsp://192.168.8.1:8554/front', 'fallbackUrl': ''}
+        self.assertEqual(media_job.http_target(config), ('192.168.8.1', 8080, '/api/'))
+        self.assertEqual(media_job.http_target(config, True), ('192.168.8.1', 8081, '/media/'))
+        self.assertTrue(media_job.safe_live(config['streamUrl'], config))
+        self.assertFalse(media_job.safe_live('rtsp://192.168.1.254/front', config))
+        for value in ('http://user:secret@192.168.8.1/', 'http://192.168.8.1/%2e/',
+                      'http://192.168.8.1/?cmd=2001', 'http://192.168.8.1:65536/',
+                      'http://192.168.8.1/../', 'http://localhost/'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                media_job.camera_config(dict(config, apiUrl=value))
+        for key in ('recordingsUrl', 'streamUrl', 'fallbackUrl'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                media_job.camera_config(dict(config, **{key: 'rtsp://192.168.8.2/front'}))
+
     def test_camera_download_and_recording_status(self):
         def response(data, status=200, headers=None, request_path=None):
             class Response(io.BytesIO):

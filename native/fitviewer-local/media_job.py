@@ -1,6 +1,8 @@
 """Acquire camera media with the Fit Viewer app UID, then prepare decoder input."""
 
 import http.client
+import ipaddress
+import json
 import os
 import re
 import shutil
@@ -36,20 +38,64 @@ def safe_recording(path):
     return parts[-1].lower().endswith(('.mp4', '.mov', '.ts'))
 
 
-def safe_live(uri):
-    pattern = r'rtsp://192\.168\.1\.254(?::([1-9][0-9]{0,4}))?(/[A-Za-z0-9._~/-]+)'
-    match = re.fullmatch(pattern, uri) if isinstance(uri, str) and len(uri) < 300 else None
-    return bool(match and int(match[1] or 554) <= 65535 and
-                all(part not in ('', '.', '..') for part in match[2][1:].split('/')))
+def camera_address(value, scheme):
+    pattern = scheme + r'://([0-9.]+)(?::([1-9][0-9]{0,4}))?(/[A-Za-z0-9._~/-]*)'
+    match = re.fullmatch(pattern, value) if isinstance(value, str) and len(value) <= 280 else None
+    if not match or int(match[2] or 1) > 65535:
+        raise ValueError('invalid camera address')
+    ipaddress.IPv4Address(match[1])
+    parts = match[3][1:].split('/')
+    if any(part in ('.', '..') or (not part and i < len(parts) - 1) for i, part in enumerate(parts)):
+        raise ValueError('invalid camera address path')
+    return match[1], int(match[2] or (80 if scheme == 'http' else 554)), match[3]
 
 
-def download(path, output, connection=http.client.HTTPConnection):
+def camera_config(raw=None):
+    values = {'apiUrl': 'http://' + HOST + '/', 'recordingsUrl': '', 'streamUrl': '', 'fallbackUrl': ''}
+    if raw is not None:
+        if not isinstance(raw, dict) or set(raw) != set(values):
+            raise ValueError('invalid camera configuration')
+        values.update(raw)
+    api = camera_address(values['apiUrl'], 'http')
+    for key in ('recordingsUrl', 'streamUrl', 'fallbackUrl'):
+        value = values[key]
+        if not isinstance(value, str):
+            raise ValueError('invalid camera configuration')
+        if value:
+            parsed = camera_address(value, 'http' if key == 'recordingsUrl' else 'rtsp')
+            if parsed[0] != api[0] or (key != 'recordingsUrl' and parsed[2].endswith('/')):
+                raise ValueError('cross-camera address or invalid stream path')
+    if values['recordingsUrl'] and not values['recordingsUrl'].endswith('/'):
+        raise ValueError('invalid recording base')
+    return values
+
+
+def safe_live(uri, config=None):
+    try:
+        host, _, path = camera_address(uri, 'rtsp')
+        api = camera_address(camera_config(config)['apiUrl'], 'http')
+        return host == api[0] and not path.endswith('/')
+    except (ValueError, TypeError):
+        return False
+
+
+def http_target(config, recording=False):
+    values = camera_config(config)
+    host, port, api_path = camera_address(values['apiUrl'], 'http')
+    if recording:
+        return camera_address(values['recordingsUrl'] or 'http://' + host +
+                              (':' + str(port) if port != 80 else '') + '/', 'http')
+    return host, port, api_path
+
+
+def download(path, output, connection=http.client.HTTPConnection, config=None):
     if not safe_recording(path):
         raise ValueError('unsupported recording path')
-    http = connection(HOST, timeout=5)
+    host, port, prefix = http_target(config, recording=True)
+    http = connection(host + (':' + str(port) if port != 80 else ''), timeout=5)
     began = time.monotonic()
     try:
-        http.request('GET', path, headers={'Accept-Encoding': 'identity'})
+        http.request('GET', prefix.rstrip('/') + path, headers={'Accept-Encoding': 'identity'})
         response = http.getresponse()
         if response.status != 200 or response.getheader('Content-Encoding', 'identity') != 'identity':
             raise ValueError('unexpected recording response')
@@ -80,10 +126,11 @@ def download(path, output, connection=http.client.HTTPConnection):
         http.close()
 
 
-def recording_active(connection=http.client.HTTPConnection):
-    http = connection(HOST, timeout=1.5)
+def recording_active(connection=http.client.HTTPConnection, config=None):
+    host, port, api_path = http_target(config)
+    http = connection(host + (':' + str(port) if port != 80 else ''), timeout=1.5)
     try:
-        http.request('GET', '/?custom=1&cmd=3014', headers={'Accept-Encoding': 'identity'})
+        http.request('GET', api_path + '?custom=1&cmd=3014', headers={'Accept-Encoding': 'identity'})
         response = http.getresponse()
         if response.status != 200 or response.getheader('Content-Encoding', 'identity') != 'identity':
             return False
@@ -110,8 +157,8 @@ def recording_active(connection=http.client.HTTPConnection):
         http.close()
 
 
-def live(address, directory, media):
-    if not safe_live(address) or not recording_active():
+def live(address, directory, media, config=None):
+    if not safe_live(address, config) or not recording_active(config=config):
         return 4
     if shutil.disk_usage(directory).free < MIN_FREE + MAX_RECORDING:
         return 5
@@ -122,11 +169,12 @@ def live(address, directory, media):
         stamp.replace(directory / 'recording-confirmed')
 
     confirm()
-    child = subprocess.Popen([media, 'live', address, str(directory)], stdin=subprocess.DEVNULL)
+    host = http_target(config)[0]
+    child = subprocess.Popen([media, 'live', address, str(directory), host], stdin=subprocess.DEVNULL)
     try:
         while child.poll() is None:
             time.sleep(1)
-            if not recording_active():
+            if not recording_active(config=config):
                 return 4
             confirm()
         return child.returncode
@@ -141,15 +189,16 @@ def live(address, directory, media):
 
 
 def main():
-    kind, target, directory = sys.argv[1:]
+    kind, target, directory = sys.argv[1:4]
     directory = Path(directory)
     media = str(Path(__file__).with_name('fitviewer-media'))
     try:
+        config = camera_config(json.loads(sys.argv[4]) if len(sys.argv) == 5 else None)
         if kind == 'live':
-            return live(target, directory, media)
+            return live(target, directory, media, config)
         if kind == 'recording':
             source = directory / 'recording'
-            download(target, source)
+            download(target, source, config=config)
             os.execv(media, [media, kind, str(source), str(directory)])
     except OverflowError:
         return 5

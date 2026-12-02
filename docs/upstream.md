@@ -62,3 +62,10 @@ Gen5W reports recording pauses on some preview paths. FitCamXtra reported H.265 
 After the local clip rendered on the BMW, Fit Viewer 0.2.2 added the `2019` query and a bounded RTSP `DESCRIBE` request. FitCamXtra's `FitCamXtra/Platform/RTSPClient.swift` uses `DESCRIBE` before `SETUP` and `PLAY` to read SDP video payload mappings. Fit Viewer stops after the description and reports recognized codecs from advertised video payloads. The owner camera can advertise a format without delivering video or proving recording continuity. [RTSP DESCRIBE specification](https://www.rfc-editor.org/rfc/rfc2326.html#section-10.2)
 
 Sources: FitCamXtra `docs/{FIRMWARE_API,GUESSWORK}.md`, `FitCamXtra/Core/Camera/{CameraCommand,CameraClient}.swift` and `FitCamXtra/Core/Files/FileListParser.swift`; Gen5W `AGENT_GUIDE.md`, `app/src/fitcamx/app/{WifiBridge,CameraClient,ClipItem,XmlListParser}.java` and `tests/FitcamUnitTests.java`.
+
+
+## 0.4.0 sidebar and native address editing
+
+Inspected the pinned Store's `apps/robertn_store/src/{store_drawn.js,store_ui.js,speller.js}`, `package/rhmiData/uiDescriptions/ID7/application.xml`, manifest and README/license. The Store draws its navigation through the renderer rather than a special sidebar RHMI widget. Fit Viewer independently draws its sidebar on its existing kit's single MAIN canvas; `kit/runtime/display.js` supports one renderer-owned canvas and routes `Recorder.target` hit regions through touch and rotary focus. Logical page visibility is translated to retain playback/list cancellation on navigation. Native diagnostic states remain separate. No new renderer registration, OEM state or input-gate changes are required.
+
+The reused GPL Store speller opens use case `02076b22-d19b-4aef-9e8c-0d7305d8b88c` via the existing SDK factory. Notify input is parameter 102, confirmation is 105, and the title is parameter 4. Existing kit platform proxies already include UseCaseInstance, UseCaseProvider and UseCaseRegistry. The local controller calls no undocumented vehicle API. Source reuse and copyright are recorded in THIRD_PARTY_NOTICES.md. Its actual editor behavior on this BMW remains a manual acceptance check.

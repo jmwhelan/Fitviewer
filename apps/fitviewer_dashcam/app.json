@@ -2,34 +2,77 @@
   "id": "fitviewer_dashcam",
   "title": "Fit Viewer",
   "description": "FITCAMX live preview and SD recordings for BMW iDrive.",
-  "version": "0.3.6",
+  "version": "0.4.0",
   "vendor": "Fit Viewer",
   "license": "GPL-3.0-or-later",
   "loggingId": "OFVW",
   "iconGlyph": "FV",
-  "mguHmi": ["ID7"],
+  "mguHmi": [
+    "ID7"
+  ],
   "mguInternet": true,
-  "npmDependencies": { "sax": "1.4.3" },
+  "npmDependencies": {
+    "sax": "1.4.3"
+  },
   "signals": {
-    "de.bmw.infrastructure.VehicleInformation": { "statusGearboxDrive": "s", "DataPowerTrain2": "s" },
-    "de.bmw.infotainment.vehicle.Vehicle2": { "statusCarSpeed2": "rs" }
+    "de.bmw.infrastructure.VehicleInformation": {
+      "statusGearboxDrive": "s",
+      "DataPowerTrain2": "s"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    }
   },
   "screens": [
     {
       "name": "MAIN",
-      "kind": "menu",
+      "kind": "canvas",
       "title": "Fit Viewer",
-      "items": [
-        ["button", "OPEN_LIVE_PREVIEW", "Live preview"],
-        ["button", "OPEN_RECORDINGS", "Recordings"],
-        ["button", "OPEN_WIFI", "Wi-Fi"],
-        ["button", "CHECK_CAMERA", "Check camera"],
-        ["text", "CAMERA_STATUS", "Connect to the camera Wi-Fi, then check the camera."],
-        ["text", "CAMERA_MODEL"],
-        ["text", "CAMERA_FIRMWARE"],
-        ["button", "OPEN_VEHICLE_SIGNALS", "Vehicle signals"],
-        ["button", "OPEN_LOCAL_SAMPLE", "Local test clip"],
-        ["button", "OPEN_CAMERA_CHECKS", "Camera checks"]
+      "buttons": [
+        [
+          "NAV_LIVE",
+          "Live"
+        ],
+        [
+          "NAV_RECORDINGS",
+          "Recordings"
+        ],
+        [
+          "NAV_SETTINGS",
+          "Settings"
+        ],
+        [
+          "SAMPLE_PLAY",
+          "Play"
+        ],
+        [
+          "SAMPLE_PAUSE",
+          "Pause / resume"
+        ],
+        [
+          "SAMPLE_STOP",
+          "Stop"
+        ],
+        [
+          "BAR_REFRESH",
+          "Refresh"
+        ],
+        [
+          "BAR_PREV",
+          "Previous page"
+        ],
+        [
+          "BAR_NEXT",
+          "Next page"
+        ],
+        [
+          "SETTINGS_URLS",
+          "Camera addresses"
+        ],
+        [
+          "OPEN_SETTINGS_TOOLS",
+          "More settings"
+        ]
       ]
     },
     {
@@ -37,20 +80,26 @@
       "kind": "menu",
       "title": "Vehicle signals",
       "items": [
-        ["text", "SELECTOR_STAGE", "Selector stage: waiting for data"],
-        ["text", "CURRENT_GEAR", "Gear: waiting for data"],
-        ["text", "POWERTRAIN_SELECTOR", "Powertrain selector: waiting for data"],
-        ["text", "VEHICLE_SPEED", "Speed: waiting for data"]
-      ]
-    },
-    {
-      "name": "LOCAL_SAMPLE",
-      "kind": "canvas",
-      "title": "Fit Viewer playback",
-      "buttons": [
-        ["SAMPLE_PLAY", "Play"],
-        ["SAMPLE_PAUSE", "Pause / resume"],
-        ["SAMPLE_STOP", "Stop"]
+        [
+          "text",
+          "SELECTOR_STAGE",
+          "Selector stage: waiting for data"
+        ],
+        [
+          "text",
+          "CURRENT_GEAR",
+          "Gear: waiting for data"
+        ],
+        [
+          "text",
+          "POWERTRAIN_SELECTOR",
+          "Powertrain selector: waiting for data"
+        ],
+        [
+          "text",
+          "VEHICLE_SPEED",
+          "Speed: waiting for data"
+        ]
       ]
     },
     {
@@ -58,10 +107,24 @@
       "kind": "menu",
       "title": "Camera checks",
       "items": [
-        ["button", "RUN_CAMERA_CHECKS", "Run checks"],
-        ["text", "CHECKS_STATUS", "Select Run checks while connected to the camera Wi-Fi."],
-        ["text", "CHECKS_CODEC"],
-        ["text", "CHECKS_SD"]
+        [
+          "button",
+          "RUN_CAMERA_CHECKS",
+          "Run checks"
+        ],
+        [
+          "text",
+          "CHECKS_STATUS",
+          "Select Run checks while connected to the camera Wi-Fi."
+        ],
+        [
+          "text",
+          "CHECKS_CODEC"
+        ],
+        [
+          "text",
+          "CHECKS_SD"
+        ]
       ]
     },
     {
@@ -69,15 +132,51 @@
       "kind": "menu",
       "title": "Recordings",
       "items": [
-        ["button", "RECORDINGS_REFRESH", "Refresh"],
-        ["text", "RECORDINGS_STATUS", "Select Refresh to read the camera SD card."],
-        ["button", "RECORDING_0", ""],
-        ["button", "RECORDING_1", ""],
-        ["button", "RECORDING_2", ""],
-        ["button", "RECORDING_3", ""],
-        ["button", "RECORDING_4", ""],
-        ["button", "RECORDINGS_PREV", "Previous page"],
-        ["button", "RECORDINGS_NEXT", "Next page"]
+        [
+          "button",
+          "RECORDINGS_REFRESH",
+          "Refresh"
+        ],
+        [
+          "text",
+          "RECORDINGS_STATUS",
+          "Select Refresh to read the camera SD card."
+        ],
+        [
+          "button",
+          "RECORDING_0",
+          ""
+        ],
+        [
+          "button",
+          "RECORDING_1",
+          ""
+        ],
+        [
+          "button",
+          "RECORDING_2",
+          ""
+        ],
+        [
+          "button",
+          "RECORDING_3",
+          ""
+        ],
+        [
+          "button",
+          "RECORDING_4",
+          ""
+        ],
+        [
+          "button",
+          "RECORDINGS_PREV",
+          "Previous page"
+        ],
+        [
+          "button",
+          "RECORDINGS_NEXT",
+          "Next page"
+        ]
       ]
     },
     {
@@ -85,13 +184,153 @@
       "kind": "menu",
       "title": "Wi-Fi",
       "items": [
-        ["button", "WIFI_CONNECT", "Connect to dashcam"],
-        ["button", "WIFI_RESTORE", "Return to previous Wi-Fi"],
-        ["text", "WIFI_CURRENT"],
-        ["text", "WIFI_CAMERA"],
-        ["text", "WIFI_PREVIOUS"],
-        ["text", "WIFI_STATUS", "Checking Wi-Fi…"],
-        ["button", "WIFI_PAIR", "Pair current Wi-Fi as dashcam"]
+        [
+          "button",
+          "WIFI_CONNECT",
+          "Connect to dashcam"
+        ],
+        [
+          "button",
+          "WIFI_RESTORE",
+          "Return to previous Wi-Fi"
+        ],
+        [
+          "text",
+          "WIFI_CURRENT"
+        ],
+        [
+          "text",
+          "WIFI_CAMERA"
+        ],
+        [
+          "text",
+          "WIFI_PREVIOUS"
+        ],
+        [
+          "text",
+          "WIFI_STATUS",
+          "Checking Wi-Fi\u2026"
+        ],
+        [
+          "button",
+          "WIFI_PAIR",
+          "Pair current Wi-Fi as dashcam"
+        ]
+      ]
+    },
+    {
+      "name": "SETTINGS_TOOLS",
+      "kind": "menu",
+      "title": "Settings",
+      "items": [
+        [
+          "button",
+          "SETTINGS_URLS_MENU",
+          "Camera addresses"
+        ],
+        [
+          "button",
+          "OPEN_WIFI",
+          "Wi-Fi"
+        ],
+        [
+          "button",
+          "OPEN_VEHICLE_SIGNALS",
+          "Vehicle signals"
+        ],
+        [
+          "button",
+          "OPEN_LOCAL_SAMPLE",
+          "Local test clip"
+        ],
+        [
+          "button",
+          "OPEN_CAMERA_CHECKS",
+          "Camera checks"
+        ],
+        [
+          "button",
+          "OPEN_CAMERA_INFO",
+          "Camera information"
+        ]
+      ]
+    },
+    {
+      "name": "CAMERA_INFO",
+      "kind": "menu",
+      "title": "Camera information",
+      "items": [
+        [
+          "button",
+          "CHECK_CAMERA",
+          "Check camera"
+        ],
+        [
+          "text",
+          "CAMERA_STATUS",
+          "Connect to the camera Wi-Fi, then check the camera."
+        ],
+        [
+          "text",
+          "CAMERA_MODEL"
+        ],
+        [
+          "text",
+          "CAMERA_FIRMWARE"
+        ]
+      ]
+    },
+    {
+      "name": "CAMERA_URLS",
+      "kind": "menu",
+      "title": "Camera addresses",
+      "items": [
+        [
+          "button",
+          "EDIT_API",
+          "HTTP API address"
+        ],
+        [
+          "text",
+          "VALUE_API"
+        ],
+        [
+          "button",
+          "EDIT_RECORDINGS",
+          "Recording base address"
+        ],
+        [
+          "text",
+          "VALUE_RECORDINGS"
+        ],
+        [
+          "button",
+          "EDIT_STREAM",
+          "Live RTSP address"
+        ],
+        [
+          "text",
+          "VALUE_STREAM"
+        ],
+        [
+          "button",
+          "EDIT_FALLBACK",
+          "Fallback RTSP address"
+        ],
+        [
+          "text",
+          "VALUE_FALLBACK"
+        ],
+        [
+          "text",
+          "URL_STATUS",
+          "Enter a full URL. Leave optional addresses empty for automatic defaults."
+        ],
+        [
+          "button",
+          "RESET_URLS",
+          "Reset camera addresses"
+        ]
       ]
     }
   ]

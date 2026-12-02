@@ -12,6 +12,7 @@ const FAILED = {
 
 function start(ctx, camera) {
     const { ui } = ctx;
+    const screen = ctx.connectionScreen || 'MAIN';
     let active = null;
     let closed = false;
     const status = (message) => ui.text('CAMERA_STATUS', message, 0, 'Text', { literal: true });
@@ -28,7 +29,7 @@ function start(ctx, camera) {
     }
 
     ui.onClick('CHECK_CAMERA', async () => {
-        if (closed || active || !ui.isVisible('MAIN') || !ui.hasFocus('MAIN')) return;
+        if (closed || active || !ui.isVisible(screen) || !ui.hasFocus(screen)) return;
         const request = active = camera.probeIdentity();
         details(null);
         status('Checking camera…');
@@ -48,8 +49,8 @@ function start(ctx, camera) {
             if (active === request) active = null;
         }
     });
-    ui.onVisible((name, visible) => { if (name === 'MAIN' && !visible) reset(); });
-    ui.onFocus((name, focused) => { if (name === 'MAIN' && !focused) reset(); });
+    ui.onVisible((name, visible) => { if (name === screen && !visible) reset(); });
+    ui.onFocus((name, focused) => { if (name === screen && !focused) reset(); });
     ctx.app.on('changeVisibility', (event) => { if (event && event.visible === false) reset(); });
     ctx.app.on('shutdown', () => { closed = true; reset(); });
 }
