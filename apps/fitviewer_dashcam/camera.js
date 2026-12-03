@@ -2,7 +2,7 @@
 
 const http = require('http');
 const net = require('net');
-const { parseIdentity, parseRecordings, parseStreamEndpoint, cameraError } = require('./camera-xml');
+const { parseIdentity, parseRecordings, parseStreamEndpoint, parseViewAck, parseRecordingActive, cameraError } = require('./camera-xml');
 const { describe } = require('./rtsp-description');
 
 const IDENTITY_LIMIT = 64 * 1024;
@@ -32,7 +32,7 @@ function createCamera(options, describeStream = describe) {
     if (typeof host !== 'string' || net.isIP(host) !== 4 || !Number.isInteger(port) || port < 1 || port > 65535 ||
         !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new Error('Invalid camera endpoint or timeout');
 
-    function get(command, limit, parse, remainingMs = timeoutMs) {
+    function get(command, limit, parse, remainingMs = timeoutMs, parameter) {
         let cancel;
         const result = new Promise((resolve, reject) => {
             let req;
@@ -52,7 +52,7 @@ function createCamera(options, describeStream = describe) {
 
             cancel = () => fail('cancelled');
             req = http.get({
-                hostname: host, port, agent: false, path: apiPath + '?custom=1&cmd=' + command,
+                hostname: host, port, agent: false, path: apiPath + '?custom=1&cmd=' + command + (parameter === undefined ? '' : '&par=' + parameter),
                 headers: { Accept: 'application/xml, text/xml', 'Accept-Encoding': 'identity' },
             }, (res) => {
                 res.on('error', (err) => fail('network', err));
@@ -130,9 +130,29 @@ function createCamera(options, describeStream = describe) {
         return { result, cancel: () => { cancelled = true; pending.cancel(); } };
     }
 
+    function switchView(view) {
+        if (!Number.isInteger(view) || view < 0 || view > 2) throw cameraError('view');
+        let cancelled = false;
+        let pending = get(3014, IDENTITY_LIMIT, parseRecordingActive);
+        const result = pending.result.then(() => {
+            if (cancelled) throw cameraError('cancelled');
+            pending = get(3028, IDENTITY_LIMIT, parseViewAck, timeoutMs, view);
+            return pending.result;
+        }).then(() => {
+            if (cancelled) throw cameraError('cancelled');
+            pending = get(3014, IDENTITY_LIMIT, parseRecordingActive);
+            return pending.result;
+        }).then(() => {
+            if (cancelled) throw cameraError('cancelled');
+            return view;
+        });
+        return { result, cancel: () => { cancelled = true; pending.cancel(); } };
+    }
+
     return {
         probeIdentity,
         streamDetails,
+        switchView,
         probeStreamFormat() {
             const request = streamDetails();
             return { result: request.result.then((details) => details.format), cancel: request.cancel };

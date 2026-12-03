@@ -89,6 +89,26 @@ function label(node, names) {
     return null;
 }
 
+function parseViewAck(bytes) {
+    const root = parseDocument(bytes);
+    if (root.name !== 'FUNCTION' || !checkReply(root, 3028)) invalid();
+    return true;
+}
+
+function parseRecordingActive(bytes) {
+    const root = parseDocument(bytes);
+    if (root.name !== 'FUNCTION') invalid();
+    const matches = [];
+    root.children.forEach((node, i) => {
+        if (node.name !== 'CMD' || node.text.trim() !== '2016') return;
+        const status = root.children[i + 1];
+        if (node.children.length || !status || status.name !== 'STATUS' || status.children.length) invalid();
+        matches.push(status.text.trim());
+    });
+    if (matches.length !== 1 || matches[0] !== '1') throw cameraError('recordingUnconfirmed');
+    return true;
+}
+
 function parseIdentity(bytes, command = 3504) {
     const root = parseDocument(bytes);
     if (root.name !== 'FUNCTION') invalid();
@@ -159,4 +179,4 @@ function parseRecordings(bytes) {
     return records;
 }
 
-module.exports = { cameraError, parseIdentity, parseRecordings, parseStreamEndpoint };
+module.exports = { parseViewAck, parseRecordingActive, cameraError, parseIdentity, parseRecordings, parseStreamEndpoint };

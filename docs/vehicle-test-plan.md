@@ -260,3 +260,12 @@ For Live, note the elapsed time and exact stop message, then inspect Settings > 
 Host reproduction: `npm test`, `python3 -B tools/test_fitviewer_broker.py`, `make -C native/fitviewer-local target`, and the isolated playback Docker command in STATUS.md (0.3.3) using the rebuilt helper. Expected native ABI output: `build/fitviewer-media: ok`; fixture completion: `Linux configured-camera playback prepared recordings and live RTSP on custom IP, port and paths`. Stand-in decoder only; actual GPU/rendering acceptance remains on the vehicle.
 
 0.4.8 also caps RTSP keepalive spacing at five seconds while media packets arrive. Test live for at least 60 seconds and capture the exact stop message if it still fails around the owner-reported 15-second mark. The change is a candidate for omitted RTSP timeout metadata; actual cause remains unconfirmed.
+
+
+## Live view button with Fit Viewer 0.4.9
+
+Owner-operated parked acceptance only; no automatic installation or camera configuration change. Update app and helper from the 0.4.9 USB catalog. The Live control strip should show Play, Stop, View from top to bottom, vertically centered. The View button must be absent in recordings and the local test clip; touch and rotary activation should invoke the same action.
+
+With camera recording confirmed, start Live and select View: the local preview should stop briefly, select Front, then reconnect. Further successful selections cycle Rear then Dual and back to Front. Verify the actual image matches the status label and recording remains intact before/during/after each switch. If the camera refuses a view or recording cannot be confirmed, expect an explicit status and stopped playback; there is no recording-stop fallback. After Stop, selecting View may select the next camera layout but must not start playback. Navigate away or select Stop during a switch: late replies must not restart video. Recheck the 0.4.8 live-duration and SD-streaming acceptance items separately. Stop testing if recording or OEM behavior degrades.
+
+Host commands: `npm test`, `python3 tools/fitviewer_package.py`, `node tools/test_fitviewer_release.js`. Use the pinned Node 8 packaged-runtime command in STATUS.md with all four test suites. Native binaries require no rebuild for this app-only feature.

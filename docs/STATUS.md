@@ -403,3 +403,17 @@ docker run --rm --platform linux/amd64 --network none --cap-add NET_ADMIN \
 ```
 
 Expected final output: `RTSP stayed active beyond 15 seconds with five-second read-only keepalives`. Existing fixtures under build/media-tests are required, as in the earlier native media test preparation steps.
+
+
+## 0.4.9 Live view switch
+
+Owner explicitly requested camera view switching below Play/Stop. Added a Live-only View button below Stop, with all three controls vertically centered in the existing control strip. The same action has a descriptive native fallback label and participates in drawn touch/rotary focus targets. It cycles Front (0), Rear (1), Dual (2), starting with Front because the initial camera selection is unknown. Selection is session-only; labels report acknowledged choices rather than assuming the initial stream's layout.
+
+Protocol-only re-audit of pinned Gen5W 450d22c683806e4c5adcc78c9bd1a96448949c81: CameraClient.java VIEW_FRONT/VIEW_REAR/VIEW_DUAL and the non-disruptive 3028 fast path. No implementation code was copied. Fit Viewer adds only explicitly requested cmd=3028&par=0/1/2; it does not implement the reference's fallback that stops recording or changes movie mode. Bounded 3014 queries must confirm cmd=2016 status=1 before sending 3028 and again after a strict cmd=3028/status=0 acknowledgment. Unsupported, malformed, missing or inactive recording replies leave playback stopped. Actual command mapping and recording continuity on this firmware remain owner acceptance checks.
+
+The local preview stops and drops its surface before switching, avoiding decoder format changes in an existing session. If Live was ready, successful completion rediscovers/validates the stream and restarts through the normal recording-protected helper path. A stopped preview remains stopped. Repeated clicks are ignored during requests. Stop, navigation/visibility/focus/renderer loss, settings changes and shutdown cancel pending work and prevent late replies restarting playback. Cancellation cannot retract a command already received by the camera. Network requests remain same-camera, non-redirecting, bounded, with five-second deadlines per step; no automatic retries or configuration writes are added.
+
+`npm test` passed all four suites on host Node 24.19.0. New fake-camera tests assert exact 3014/3028/3014 requests for all three modes, invalid parameter rejection, inactive recording refusal before/after switching, malformed/negative replies, cancellation and timeout. UI fixtures assert the third target lies 84 pixels below Stop and the group is centered, active playback restarts once, stopped/refused/cancelled switching never restarts, and the action is absent from recordings. Existing lifecycle, logging, controller and protocol tests passed. Final package and Node 8 validation follow below. Native helper binaries and service behavior are unchanged from 0.4.8.
+
+
+Final 0.4.9 validation: all four suites passed against the final packaged scripts on pinned Linux AMD64 Node 8.16.2. `python3 tools/fitviewer_package.py` passed synthetic sample index/pixel checks and produced `dist/fitviewer-usb-0.4.9.zip`. `node tools/test_fitviewer_release.js` passed Store discovery, artifact sizes/SHA-256 and both installer validators. ZIP CRC passed; media and decoder executables match 0.4.8 byte-for-byte. Rendered preview inspected at `dist/ui-preview-0.4.9/live.png`. `git diff --check` passed. No BMW install or camera command was performed; the next gate is the owner-operated parked 0.4.9 test in vehicle-test-plan.md.

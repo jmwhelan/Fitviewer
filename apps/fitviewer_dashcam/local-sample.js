@@ -64,6 +64,8 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
     let status = '';
     let selection = { mode: ctx.initialPlaybackMode || 'sample' };
     let lookup = null;
+    let view = null;
+    const viewNames = ['Front', 'Rear', 'Dual'];
     function note(code, extra) {
         if (ctx.diagnostics) ctx.diagnostics.record(code, Object.assign({ mode: selection.mode }, extra));
     }
@@ -113,7 +115,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
     function open(mode, target) {
         stop('');
         selection = { mode, target };
-        if (ui.visible) ui.visible('SAMPLE_PAUSE', mode !== 'live');
+        if (ui.visible) { ui.visible('SAMPLE_PAUSE', mode !== 'live'); ui.visible('SAMPLE_VIEW', mode === 'live'); }
         if (ctx.hideButton) ctx.hideButton('SAMPLE_PAUSE', mode === 'live');
         ui.open(SCREEN);
     }
@@ -127,7 +129,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
             write(session, session.paused ? 'resume' : 'pause');
         }
     });
-    ui.onClick('SAMPLE_PLAY', () => {
+    function play() {
         const gpu = sync();
         if (session || lookup || !gpu) return;
         if (selection.mode !== 'live') return start(gpu, selection);
@@ -149,7 +151,30 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
             lookup = null;
             status = describeFailure(error);
         });
+    }
+    ui.onClick('SAMPLE_PLAY', play);
+    ui.onClick('SAMPLE_VIEW', () => {
+        const gpu = sync();
+        if (!gpu || selection.mode !== 'live' || lookup || (session && !session.ready)) return;
+        const resume = !!session;
+        const next = view === null ? 0 : (view + 1) % 3;
+        stop('Switching to ' + viewNames[next] + ' view…');
+        const request = lookup = camera.switchView(next);
+        request.result.then(() => {
+            if (!sync() || lookup !== request) return;
+            lookup = null;
+            view = next;
+            status = viewNames[view] + ' view selected. Select Play to preview.';
+            if (resume) play();
+        }, (error) => {
+            if (lookup !== request) return;
+            lookup = null;
+            status = error.code === 'recordingUnconfirmed' ? 'View switch stopped: camera recording could not be confirmed.' :
+                error.code === 'camera' ? 'Camera refused this view. The view may be unsupported.' :
+                'View switch could not be confirmed. Check camera Wi-Fi and retry.';
+        });
     });
+    if (ui.visible) ui.visible('SAMPLE_VIEW', selection.mode === 'live');
     function start(gpu, playback) {
         note('playback_start');
         const isSample = playback.mode === 'sample';
@@ -191,7 +216,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
                     note('video_ready');
                     clearTimeout(current.connectTimer);
                     current.ready = true;
-                    status = isSample ? 'Playing local test clip.' : playback.mode === 'live' ? 'Live preview.' : 'Playing recording.';
+                    status = isSample ? 'Playing local test clip.' : playback.mode === 'live' ? 'Live preview' + (view === null ? '.' : ': ' + viewNames[view] + '.') : 'Playing recording.';
                 } else if (current.ready && current.pending && (event === 'paused' || event === 'resumed')) {
                     note(event === 'paused' ? 'playback_paused' : 'playback_resumed');
                     current.pending = false;
@@ -219,6 +244,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
     }
     ctx.app.on('entryPointExecute', () => {
         selection = { mode: ctx.initialPlaybackMode || 'sample' };
+        view = null;
         stop('');
     });
     ctx.app.on('shutdown', () => clearInterval(timer));

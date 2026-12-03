@@ -84,6 +84,48 @@ async function rejects(promise, expected, networkCode) {
     assert.fail('Expected ' + expected);
 }
 
+async function viewSwitchTests() {
+    const seen = [], sockets = new Set();
+    let handler;
+    const active = '<Function><Cmd>2016</Cmd><Status>1</Status></Function>';
+    const ack = '<Function><Cmd>3028</Cmd><Status>0</Status></Function>';
+    const server = http.createServer((req, res) => { seen.push(req.url); handler(req, res); });
+    server.on('connection', (socket) => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const camera = createCamera({ host: '127.0.0.1', port: server.address().port, apiPath: '/api/', timeoutMs: 100 });
+    try {
+        for (const view of [0, 1, 2]) {
+            seen.length = 0;
+            handler = (req, res) => res.end(req.url.indexOf('cmd=3028') >= 0 ? ack : active);
+            assert.strictEqual(await camera.switchView(view).result, view);
+            assert.deepStrictEqual(seen, ['/api/?custom=1&cmd=3014', '/api/?custom=1&cmd=3028&par=' + view, '/api/?custom=1&cmd=3014']);
+        }
+        for (const view of [-1, 3, '1', true, 1.5]) assert.throws(() => camera.switchView(view), code('view'));
+        for (const state of ['0', '-1']) {
+            seen.length = 0;
+            handler = (req, res) => res.end(active.replace('<Status>1', '<Status>' + state));
+            await rejects(camera.switchView(0).result, 'recordingUnconfirmed');
+            assert.strictEqual(seen.length, 1);
+        }
+        for (const reply of [ack.replace('<Status>0', '<Status>-256'), '<Function/>', ack.replace('3028', '2001')]) {
+            seen.length = 0;
+            handler = (req, res) => res.end(req.url.indexOf('cmd=3028') >= 0 ? reply : active);
+            await rejects(camera.switchView(1).result, reply.indexOf('-256') >= 0 ? 'camera' : 'xml');
+            assert.strictEqual(seen.length, 2);
+        }
+        let checks = 0;
+        handler = (req, res) => res.end(req.url.indexOf('cmd=3028') >= 0 ? ack : ++checks === 1 ? active : active.replace('<Status>1', '<Status>0'));
+        await rejects(camera.switchView(2).result, 'recordingUnconfirmed');
+        handler = () => {};
+        const cancelled = camera.switchView(0); cancelled.cancel();
+        await rejects(cancelled.result, 'cancelled');
+        await rejects(camera.switchView(0).result, 'timeout');
+    } finally {
+        sockets.forEach((socket) => socket.destroy());
+        await new Promise((resolve) => server.close(resolve));
+    }
+}
+
 async function transportTests() {
     let handle;
     const seen = [];
@@ -827,6 +869,7 @@ async function main() {
     assert(recordingFailure('unsupported', { codec: 'h264', width: 3840, height: 2160 }).includes('3840x2160'));
     protocolTests();
     await transportTests();
+    await viewSwitchTests();
     await streamFormatTests();
     await screenTests();
     await cameraChecksTest();

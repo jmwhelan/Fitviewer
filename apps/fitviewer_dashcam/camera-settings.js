@@ -55,9 +55,9 @@ function cameraSettings(directory, makeCamera = createCamera) {
         listeners.forEach((fn) => fn());
     }
     const camera = { configuration: () => Object.assign({}, saved) };
-    ['probeIdentity', 'listRecordings', 'streamDetails', 'probeStreamFormat'].forEach((method) => {
-        camera[method] = () => {
-            const request = client[method]();
+    ['probeIdentity', 'listRecordings', 'streamDetails', 'probeStreamFormat', 'switchView'].forEach((method) => {
+        camera[method] = (...args) => {
+            const request = client[method](...args);
             pending.add(request);
             request.result.then(() => pending.delete(request), () => pending.delete(request));
             return request;

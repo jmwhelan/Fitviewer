@@ -18,8 +18,8 @@ const ALLOWED = {
     codec: ['h264', 'hevc', 'other', 'unknown'],
     exception: ['AttributeError', 'TypeError', 'MemoryError', 'RuntimeError', 'NotImplementedError', 'ImportError', 'OtherError'],
     reason: ['protocol_sequence', 'heartbeat_timeout', 'session_limit'],
-    operation: ['identity', 'recordings', 'stream', 'format', 'export', 'status', 'connect', 'restore', 'pair'],
-    errorCode: ['timeout', 'network', 'camera', 'xml', 'path', 'size', 'http', 'endpoint', 'rtsp', 'cancelled', 'unknown',
+    operation: ['identity', 'recordings', 'stream', 'format', 'view', 'export', 'status', 'connect', 'restore', 'pair'],
+    errorCode: ['timeout', 'network', 'camera', 'xml', 'path', 'size', 'http', 'endpoint', 'rtsp', 'cancelled', 'recordingUnconfirmed', 'view', 'unknown',
         'io', 'projection', 'unavailable', 'network_changed', 'camera_unsaved', 'no_previous', 'busy', 'rejected', 'invalid', 'protocol_sequence'],
     errno: ['EACCES', 'EPERM', 'EHOSTUNREACH', 'ENETUNREACH', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ENOENT'],
 };
@@ -108,10 +108,10 @@ function diagnostics(directory, version) {
     }
     function camera(client) {
         const wrapper = { configuration: () => client.configuration() };
-        const methods = { probeIdentity: 'identity', listRecordings: 'recordings', streamDetails: 'stream', probeStreamFormat: 'format' };
+        const methods = { probeIdentity: 'identity', listRecordings: 'recordings', streamDetails: 'stream', probeStreamFormat: 'format', switchView: 'view' };
         Object.keys(methods).forEach((method) => {
-            wrapper[method] = () => {
-                const request = client[method]();
+            wrapper[method] = (...args) => {
+                const request = client[method](...args);
                 return { cancel: request.cancel, result: request.result.catch((error) => {
                     if (error.code !== 'cancelled') record('camera_error', { operation: methods[method], errorCode: error.code || 'unknown',
                         errno: error.networkCode, httpStatus: error.httpStatus });

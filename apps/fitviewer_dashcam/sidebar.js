@@ -4,7 +4,7 @@ const { startController } = require('./controller');
 
 const NAV = [['live', 'Live'], ['recordings', 'Recordings'], ['settings', 'Settings']];
 const BACKGROUND = '#101318', PANEL = '#171d25', BLUE = '#409cff', WHITE = '#f3f6fa', MUTED = '#aab5c4';
-const BAR = ['NAV_LIVE', 'NAV_RECORDINGS', 'NAV_SETTINGS', 'SAMPLE_PLAY', 'SAMPLE_PAUSE', 'SAMPLE_STOP',
+const BAR = ['NAV_LIVE', 'NAV_RECORDINGS', 'NAV_SETTINGS', 'SAMPLE_PLAY', 'SAMPLE_PAUSE', 'SAMPLE_STOP', 'SAMPLE_VIEW',
     'BAR_REFRESH', 'BAR_PREV', 'BAR_NEXT', 'SETTINGS_URLS', 'OPEN_SETTINGS_TOOLS'];
 function icon(cv, type, x, y, color) {
     if (type === 'live') {
@@ -40,7 +40,11 @@ function playbackButton(cv, x, y, type, action) {
     cv.roundRect(x, y, size, size, 12, '#253447');
     if (type === 'play') cv.polyline([[x + 25, y + 17], [x + 45, y + 32], [x + 25, y + 47], [x + 25, y + 17]], 3, ink);
     else if (type === 'pause') { cv.fillRect(x + 21, y + 19, 7, 26, ink); cv.fillRect(x + 36, y + 19, 7, 26, ink); }
-    else cv.roundRect(x + 21, y + 21, 22, 22, 2, ink);
+    else if (type === 'view') {
+        cv.polyline([[x + 16, y + 23], [x + 48, y + 23], [x + 40, y + 16]], 3, ink);
+        cv.polyline([[x + 48, y + 34], [x + 16, y + 34], [x + 24, y + 41]], 3, ink);
+        cv.text('View', x + 13, y + 56, 17, ink);
+    } else cv.roundRect(x + 21, y + 21, 22, 22, 2, ink);
     cv.target(x, y, size, size, action, type, 12);
 }
 
@@ -138,10 +142,11 @@ function createSidebar(ctx) {
         if (page === 'player') {
             const controls = playbackLayout(cv.extra).controls;
             const pause = !playback || playback.mode() !== 'live';
-            controls.y -= ((pause ? 3 : 2) * controls.size + (pause ? 2 : 1) * controls.gap) / 2;
+            controls.y -= (3 * controls.size + 2 * controls.gap) / 2;
             playbackButton(cv, controls.x, controls.y, 'play', () => invoke('SAMPLE_PLAY'));
             if (pause) playbackButton(cv, controls.x, controls.y + controls.size + controls.gap, 'pause', () => invoke('SAMPLE_PAUSE'));
             playbackButton(cv, controls.x, controls.y + (pause ? 2 : 1) * (controls.size + controls.gap), 'stop', () => invoke('SAMPLE_STOP'));
+            if (!pause) playbackButton(cv, controls.x, controls.y + 2 * (controls.size + controls.gap), 'view', () => invoke('SAMPLE_VIEW'));
         }
         bars();
         controller.present(cv);

@@ -101,7 +101,10 @@ async function sidebarTest() {
         canvas: drawing, loop: (screen, fps, fn) => loops.push(fn) };
     const shell = createSidebar(ctx);
     const config = Object.assign({}, DEFAULTS, { apiUrl: 'http://192.168.8.1:8080/' });
+    let viewResolve, viewReject, viewCancelled = 0;
+    const viewRequests = [];
     const camera = { configuration: () => config,
+        switchView(view) { viewRequests.push(view); return { result: new Promise((resolve, reject) => { viewResolve = resolve; viewReject = reject; }), cancel() { viewCancelled++; } }; },
         streamDetails: () => ({ result: Promise.resolve({ format: 'H.264', endpoint: { uri: 'rtsp://192.168.8.1/front' } }), cancel() {} }),
         listRecordings: () => ({ result: new Promise((resolve) => { pendingResolve = resolve; }), cancel() { cancelled++; } }) };
     const playback = startLocalSample(shell.ctx, camera, () => {
@@ -124,11 +127,38 @@ async function sidebarTest() {
         const stopTarget = cv.targets.find((t) => t.key === 'stop');
         assert.strictEqual(playTarget.w, 64); assert.strictEqual(stopTarget.h, 64);
         assert.strictEqual(cv.targets.some((t) => t.key === 'pause'), false);
+        const viewTarget = cv.targets.find((t) => t.key === 'view');
+        assert.strictEqual(viewTarget.x, stopTarget.x);
+        assert.strictEqual(viewTarget.y - stopTarget.y, 84);
+        assert.strictEqual((playTarget.y + viewTarget.y + viewTarget.h) / 2, 242);
         tap('play');
         await flush();
         lastSocket.emit('connect');
         assert.strictEqual(commands[0].mode, 'live');
         assert.deepStrictEqual(commands[0].camera, config);
+        lastSocket.emit('data', Buffer.from('{"event":"ready"}\n'));
+        const oldSocket = lastSocket;
+        tap('view'); tap('view');
+        assert(oldSocket.destroyed);
+        assert.deepStrictEqual(viewRequests, [0]);
+        viewResolve(0); await flush(); await flush();
+        assert.notStrictEqual(lastSocket, oldSocket);
+        lastSocket.emit('connect');
+        lastSocket.emit('data', Buffer.from('{"event":"ready"}\n'));
+        tap('stop');
+        const count = socketList.length;
+        tap('view'); viewResolve(1); await flush();
+        assert.deepStrictEqual(viewRequests, [0, 1]);
+        assert.strictEqual(socketList.length, count, 'stopped video stays stopped');
+        tap('view'); viewReject({ code: 'camera' }); await flush();
+        assert.strictEqual(socketList.length, count, 'refused switch must not restart');
+        tap('view');
+        assert.deepStrictEqual(viewRequests, [0, 1, 2, 2]);
+        tap('stop');
+        assert.strictEqual(viewCancelled, 1);
+        viewResolve(2); await flush();
+        assert.strictEqual(socketList.length, count, 'cancelled switch must not restart');
+
         tap('nav:recordings');
         assert(lastSocket.destroyed);
         render();
@@ -138,6 +168,7 @@ async function sidebarTest() {
         render();
         tap('RECORDING_0');
         render();
+        assert(!cv.targets.some((t) => t.key === 'view'));
         tap('play');
         lastSocket.emit('connect');
         assert.strictEqual(commands[commands.length - 1].target, '/CARDV/Movie/test.mp4');
