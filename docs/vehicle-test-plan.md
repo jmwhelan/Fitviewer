@@ -249,3 +249,14 @@ The BMW reported the alternate selector as `P` (0 seconds since receipt) and zer
 | During the last planned test session where practical | Release | Verify update, rollback and uninstall alongside RideTube. Confirm removing Fit Viewer clears only its files. Capture Store and relevant component versions along with the results. |
 
 The candidate requires the camera to report active recording before and during live preview. Confirm continuous SD footage on the real camera before relying on preview. Any vehicle installation remains an explicit owner action.
+
+
+## Progressive recordings and centered controls with Fit Viewer 0.4.8
+
+Manual owner acceptance only; no automatic on-car installation. Update both Fit Viewer and fitviewer-local to 0.4.8 from the USB catalog. With safe parked power conditions, verify Play/Stop lie between the left navigation and video and the complete group is vertically centered. Open an older completed recording: expect “Opening recording stream…” followed by playback without waiting for a full-file download. Test Stop during opening/playback, Pause/Resume, navigation away and Wi-Fi loss. Prepared temporary files must disappear after stopping. HTTP byte-range support on the actual camera remains unconfirmed; MP4 metadata at the end of a file can prevent progressive playback when the server cannot seek. H.265 and video above 1080p remain unsupported.
+
+For Live, note the elapsed time and exact stop message, then inspect Settings > Logs. Native media errors now retain prepare/detail and process exit status. Recording-unconfirmed still stops preview immediately and is not automatically retried. Verify recording continuity on the camera before/during/after preview. This release does not establish a fix for sustained live operation; its bounded 256 MiB prepared-video buffer and approximately ten-minute session limit remain. Verify view switching as a separate owner-confirmed behavior. The read-only USB result in the supplied photo is not repaired by mounting or changing drive permissions.
+
+Host reproduction: `npm test`, `python3 -B tools/test_fitviewer_broker.py`, `make -C native/fitviewer-local target`, and the isolated playback Docker command in STATUS.md (0.3.3) using the rebuilt helper. Expected native ABI output: `build/fitviewer-media: ok`; fixture completion: `Linux configured-camera playback prepared recordings and live RTSP on custom IP, port and paths`. Stand-in decoder only; actual GPU/rendering acceptance remains on the vehicle.
+
+0.4.8 also caps RTSP keepalive spacing at five seconds while media packets arrive. Test live for at least 60 seconds and capture the exact stop message if it still fails around the owner-reported 15-second mark. The change is a candidate for omitted RTSP timeout metadata; actual cause remains unconfirmed.

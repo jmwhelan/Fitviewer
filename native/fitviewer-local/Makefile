@@ -26,7 +26,7 @@ $(FFMPEG)/.configured: $(FFMPEG)/configure Makefile
 	cd $(FFMPEG) && ./configure --disable-everything --disable-autodetect --disable-doc --disable-programs \
 		--disable-x86asm --disable-debug --disable-avdevice --disable-avfilter --disable-swscale \
 		--disable-swresample --disable-postproc --enable-small --enable-network \
-		--enable-protocol=file,tcp,rtp,udp --enable-demuxer=mov,mpegts,rtsp,rtp,sdp \
+		--enable-protocol=file,http,tcp,rtp,udp --enable-demuxer=mov,mpegts,rtsp,rtp,sdp \
 		--enable-parser=h264 --enable-decoder=h264 --enable-bsf=h264_mp4toannexb,extract_extradata
 	touch $@
 

@@ -235,19 +235,15 @@ def main():
         if kind == 'live':
             return live(target, directory, media, config)
         if kind == 'recording':
-            stage = 'download'
-            diagnostic(directory, stage, 'started')
-            source = directory / 'recording'
-            last = {}
-            def progress(detail, **fields):
-                nonlocal last_step
-                last_step = detail
-                last.update(fields)
-                diagnostic(directory, stage, detail, **last)
-            download(target, source, config=config, progress=progress)
+            if not safe_recording(target):
+                raise MediaError('invalid_path')
+            host, port, prefix = http_target(config, recording=True)
+            address = 'http://' + host + (':' + str(port) if port != 80 else '') + prefix.rstrip('/') + target
+            if shutil.disk_usage(directory).free < MIN_FREE + MAX_RECORDING:
+                raise OverflowError('cache free space')
             stage = 'prepare'
-            diagnostic(directory, stage, 'downloaded', bytes=source.stat().st_size)
-            os.execv(media, [media, kind, str(source), str(directory)])
+            diagnostic(directory, stage, 'started')
+            os.execv(media, [media, 'recording', address, str(directory), host])
     except OverflowError:
         diagnostic(directory, stage, 'size_or_space')
         return 5

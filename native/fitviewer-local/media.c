@@ -13,6 +13,11 @@
 
 #include <libavcodec/bsf.h>
 #include <libavformat/avformat.h>
+/* Private API, pinned to FFmpeg 7.1.5 by the reproducible build. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#include <libavformat/rtsp.h>
+#pragma GCC diagnostic pop
 #include <libavutil/intreadwrite.h>
 #include <libavutil/time.h>
 
@@ -126,11 +131,11 @@ int main(int argc, char **argv)
 {
     if ((argc != 4 && argc != 5) || (strcmp(argv[1], "recording") && strcmp(argv[1], "live"))) return 2;
     int live = !strcmp(argv[1], "live");
-    if ((live && (argc != 5 || inet_pton(AF_INET, argv[4], &camera_address) != 1)) ||
-        (!live && argc != 4)) return 2;
+    int remote = argc == 5;
+    if ((live && !remote) || (remote && inet_pton(AF_INET, argv[4], &camera_address) != 1)) return 2;
     if (chdir(argv[3])) return 2;
     signal(SIGTERM, stop);
-    network_allowed = live;
+    network_allowed = remote;
     struct stat source_info;
     if (!live && stat(argv[2], &source_info) == 0 && source_info.st_size > 0) input_bytes = (uint64_t)source_info.st_size;
     av_log_set_level(AV_LOG_QUIET);
@@ -150,11 +155,24 @@ int main(int argc, char **argv)
     input->probesize = 1024 * 1024;
     input->max_analyze_duration = 3000000;
     input->interrupt_callback = (AVIOInterruptCB){expired, &deadline};
-    av_dict_set(&options, "protocol_whitelist", live ? "tcp,rtp" : "file", 0);
+    av_dict_set(&options, "protocol_whitelist", live ? "tcp,rtp" : remote ? "http,tcp" : "file", 0);
     av_dict_set(&options, "format_whitelist", live ? "rtsp" : "mov,mpegts", 0);
     if (live) av_dict_set(&options, "rtsp_transport", "tcp", 0);
+    if (remote && !live) {
+        av_dict_set(&options, "rw_timeout", "5000000", 0);
+        av_dict_set(&options, "multiple_requests", "0", 0);
+        av_dict_set(&options, "short_seek_size", "1048576", 0);
+    }
     failure = "container_open";
     if (avformat_open_input(&input, argv[2], live ? av_find_input_format("rtsp") : NULL, &options) < 0) goto done;
+    if (live) {
+        /* Some cameras omit Session timeout. FFmpeg then defaults to 60 s
+         * and sends its first keepalive after 30 s. Preserve a shorter
+         * advertised timeout; otherwise keep this read-only session alive
+         * at least every five seconds, using FFmpeg's negotiated method. */
+        RTSPState *rt = input->priv_data;
+        if (rt->timeout > 10) rt->timeout = 10;
+    }
     stream = av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
     if (stream >= 0 && input->streams[stream]->codecpar->codec_id != AV_CODEC_ID_NONE &&
         input->streams[stream]->codecpar->codec_id != AV_CODEC_ID_H264) {
@@ -197,15 +215,26 @@ int main(int argc, char **argv)
     out.index = open("index.bin", O_CREAT | O_EXCL | O_WRONLY, 0600);
     failure = "local_io";
     if (out.video < 0 || out.index < 0 || write_all(out.index, header, sizeof(header))) goto done;
+    int64_t began = av_gettime_relative();
     int status = AVERROR(EINVAL);
     failure = "packet_read";
     while (!stopping && (status = av_read_frame(input, packet)) >= 0) {
+        if (remote && input->pb && input->pb->bytes_read > MAX_BYTES) {
+            failure = "size_or_space"; result = 5; goto done;
+        }
         if (packet->stream_index == stream) {
             deadline = av_gettime_relative() + 5000000;
             if (av_bsf_send_packet(filter, packet) < 0) goto done;
             while ((status = av_bsf_receive_packet(filter, packet)) >= 0) {
-                if (append(&out, packet)) goto done;
+                if (append(&out, packet)) { failure = "size_or_space"; result = 5; goto done; }
                 av_packet_unref(packet);
+                /* Keep SD-card reads close to playback instead of downloading
+                 * the entire clip before rendering. The decoder tails .part. */
+                if (remote && !live) {
+                    int64_t due = began + av_rescale_q(out.count, av_inv_q(out.frame_rate), (AVRational){1, 1000000}) - 2000000;
+                    while (!stopping && av_gettime_relative() < due) av_usleep(10000);
+                    deadline = av_gettime_relative() + 5000000;
+                }
             }
             if (status != AVERROR(EAGAIN)) goto done;
         }
@@ -215,7 +244,7 @@ int main(int argc, char **argv)
         result = 0;
 
 done:
-    if (!live && result) media_diagnostic(failure, codec);
+    if (result) media_diagnostic(failure, codec);
     if (out.video >= 0) close(out.video);
     if (out.index >= 0) close(out.index);
     av_packet_free(&packet);

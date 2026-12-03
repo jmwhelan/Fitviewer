@@ -91,3 +91,10 @@ Re-inspected MGU Store at 5a4d953a057a1646b26b79e5b5e2a5114a5d8660: apps/robertn
 ### 0.4.6 USB discovery comparison
 
 Re-inspected pinned MGU Store native/mgu-updater/js/sources.js mountPoints/usbSources and updater.conf: Store discovers direct children of /media without source-name or filesystem-driver assumptions. Fit Viewer's independent Python implementation keeps that location boundary and verifies a real block source under /dev. It no longer assumes sd* naming or mountinfo filesystem-root /. No upstream code or new dependency was copied.
+
+
+### Progressive HTTP and RTSP keepalive, 0.4.8
+
+Inspected the already pinned FFmpeg 7.1.5 sources (`libavformat/http.c`, `rtspdec.c`, `rtsp.h`). HTTP supports byte-range access and bounded short read-ahead, enabling native demuxing directly from a validated same-camera recording URL. Same-camera connect enforcement remains active for redirects/track URLs; remote recording protocols are restricted to http/tcp and formats to mov/mpegts. New http support uses the existing LGPL static libraries, with no additional dependency or copied Gen5W implementation. The Python full-download function remains for its existing regression fixtures but is no longer called by recording playback.
+
+RTSP `rtsp_read_packet` schedules OPTIONS or GET_PARAMETER at half RTSPState.timeout. Its fallback timeout is 60 seconds. Fit Viewer caps values above 10 seconds after open and before probing, preserving shorter advertised values. This uses the private structure from the exact pinned build headers; re-audit before any FFmpeg upgrade. Synthetic tests verify periodic OPTIONS beyond 15 seconds without an advertised timeout. The owner's actual timeout metadata and root cause remain unverified.

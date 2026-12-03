@@ -159,7 +159,16 @@ with tempfile.TemporaryDirectory() as temp:
                     else:
                         self.send_error(404)
                         return
-                    self.send_response(200)
+                    length = len(body)
+                    offset = 0
+                    if self.path.startswith('/media/') and self.headers.get('Range'):
+                        offset = int(self.headers['Range'].split('=')[1].split('-')[0])
+                        self.send_response(206)
+                        self.send_header('Content-Range', f'bytes {offset}-{length - 1}/{length}')
+                        body = body[offset:]
+                    else:
+                        self.send_response(200)
+                    self.send_header('Accept-Ranges', 'bytes')
                     self.send_header('Content-Length', str(len(body)))
                     if self.path.endswith('/xml.mp4'): self.send_header('Content-Type', 'application/xml')
                     self.end_headers()
@@ -168,7 +177,10 @@ with tempfile.TemporaryDirectory() as temp:
                     if self.path.endswith('/slow.mp4'):
                         part = max(1, len(body) // 4)
                         for offset in range(0, len(body), part):
-                            self.wfile.write(body[offset:offset+part]); self.wfile.flush(); time.sleep(0.25)
+                            try:
+                                self.wfile.write(body[offset:offset+part]); self.wfile.flush(); time.sleep(0.25)
+                            except (BrokenPipeError, ConnectionResetError):
+                                break
                     else:
                         self.wfile.write(body)
 
@@ -179,9 +191,9 @@ with tempfile.TemporaryDirectory() as temp:
                     play('recording', 'ready', 'ended', config=config)
                     play('recording', 'ready', 'ended', target='/CARDV/Movie/slow.mp4', config=config)
                     play('recording', 'ready', 'ended', target='/CARDV/Movie/transport.ts', config=config)
-                    for name, event, detail in (('missing', 'media_failed', 'http_status'),
+                    for name, event, detail in (('missing', 'media_failed', 'container_open'),
                                                 ('corrupt', 'media_failed', 'container_open'),
-                                                ('xml', 'media_failed', 'non_video_response'),
+                                                ('xml', 'media_failed', 'container_open'),
                                                 ('hevc', 'unsupported', 'unsupported_video')):
                         play('recording', event, target='/CARDV/Movie/' + name + '.mp4', config=config, detail=detail)
                         assert not list(cache.iterdir()), 'failed recording cache was not cleared'

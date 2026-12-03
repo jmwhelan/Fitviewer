@@ -18,7 +18,7 @@ const TERMINAL = {
     decoder_failed: 'The local decoder stopped with an error.',
     unsupported: 'This video format is unsupported. Try an H.264 recording up to 1080p.',
     recording_unconfirmed: 'Preview stopped because recording could not be confirmed.',
-    too_large: 'This recording exceeds the cache limit or available space.',
+    too_large: 'Video reached the buffer limit or available space.',
     cache_unavailable: 'BMW temporary video storage is unavailable. The local test clip is still available.',
     media_failed: 'The camera video could not be read. Check the camera Wi-Fi.',
 };
@@ -47,9 +47,9 @@ function recordingFailure(event, fields) {
         download_timeout: 'Recording download timed out. Check camera Wi-Fi and retry.',
         download_network: 'Camera connection failed during the recording download.',
         http_protocol: 'Camera returned an invalid recording download response.',
-        container_open: 'Downloaded recording could not be opened as video. Try an older completed clip.',
-        stream_info: 'Could not read the downloaded recording format.',
-        no_video: 'The downloaded recording has no supported video track.',
+        container_open: 'Recording stream could not be opened as video. Try an older completed clip.',
+        stream_info: 'Could not read the recording stream format.',
+        no_video: 'The recording has no supported video track.',
         bitstream_filter: 'Could not prepare the recording video for playback.',
         packet_read: 'Could not read the recording video packets. Try another completed clip.',
         local_io: 'Could not prepare local recording files.',
@@ -156,7 +156,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
         const socket = connect();
         const current = session = { socket, gpu, sequence: 0, buf: '', connected: false, ready: false, paused: false, pending: false };
         status = isSample ? 'Starting the local decoder…' :
-            playback.mode === 'live' ? 'Confirming recording and opening the stream…' : 'Downloading and preparing the recording…';
+            playback.mode === 'live' ? 'Confirming recording and opening the stream…' : 'Opening recording stream…';
         current.connectTimer = setTimeout(() => {
             if (session === current && !current.ready) { note('startup_timeout'); stop('The local decoder did not start.'); }
         }, isSample ? 4000 : playback.mode === 'live' ? 20000 : 110000);
@@ -182,7 +182,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
                     const fields = mediaFields(reply.diagnostic);
                     status = fields.detail === 'receiving' ? 'Downloading recording: ' + (Number(fields.bytes || 0) / 1048576).toFixed(1) +
                         (fields.totalBytes ? ' / ' + (fields.totalBytes / 1048576).toFixed(1) : '') + ' MB' :
-                        fields.stage === 'prepare' ? 'Preparing the downloaded recording…' : 'Opening the recording download…';
+                        fields.stage === 'prepare' ? 'Preparing recording stream…' : 'Opening recording stream…';
                     continue;
                 }
                 if (Object.prototype.hasOwnProperty.call(TERMINAL, event)) note(event === 'ended' ? 'playback_ended' : event === 'stopped' ? 'playback_stopped' : event,

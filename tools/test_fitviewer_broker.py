@@ -74,7 +74,12 @@ class BrokerTest(unittest.TestCase):
                                 '    fresh.write_text(str(clock() - 5000))\n'
                                 '    fresh.replace(proof)\n'
                                 '    time.sleep(10)\n'
-                                'Path(sys.argv[3], "video.h264").write_bytes(b"prepare")\n')
+                                'Path(sys.argv[3], "video.h264.part").write_bytes(b"prepare")\n'
+                                'Path(sys.argv[3], "index.bin").write_bytes(bytes(16) + bytes([12, 0, 0, 0]))\n'
+                                'due = time.monotonic() + 2\n'
+                                'while not Path(sys.argv[3], "decoder-started").exists() and time.monotonic() < due: time.sleep(0.01)\n'
+                                'assert Path(sys.argv[3], "decoder-started").exists(), "decoder waited for full recording"\n'
+                                'Path(sys.argv[3], "video.h264.part").rename(Path(sys.argv[3], "video.h264"))\n')
             decoder.write_text(f'#!{sys.executable}\n'
                                'import json, sys\n'
                                'from pathlib import Path\n'
@@ -190,11 +195,23 @@ class BrokerTest(unittest.TestCase):
 
     def test_unexpected_worker_exception_is_sanitized(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(media_job.sys, 'argv', ['media_job.py', 'recording', '/CARDV/Movie/private.mp4', tmp]), \
-                patch.object(media_job, 'download', side_effect=AttributeError('SECRET_URL PRIVATE_CLIP')):
+                patch.object(media_job.os, 'execv', side_effect=AttributeError('SECRET_URL PRIVATE_CLIP')):
             self.assertEqual(media_job.main(), 2)
             value = json.loads((Path(tmp) / 'media-diagnostic.json').read_text())
-            self.assertEqual(value, {'stage': 'download', 'detail': 'worker_exception', 'exception': 'AttributeError', 'step': 'started'})
+            self.assertEqual(value, {'stage': 'prepare', 'detail': 'worker_exception', 'exception': 'AttributeError', 'step': 'started'})
             self.assertNotIn('SECRET', json.dumps(value))
+
+    def test_recording_uses_validated_http_stream(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(media_job.sys, 'argv', ['media_job.py', 'recording', '/CARDV/Movie/clip.mp4', tmp]), \
+                patch.object(media_job.os, 'execv') as execute, patch.object(media_job, 'download') as download:
+            media_job.main()
+            download.assert_not_called()
+            args = execute.call_args[0][1]
+            self.assertEqual(args[1:], ['recording', 'http://192.168.1.254/CARDV/Movie/clip.mp4', tmp, '192.168.1.254'])
+            execute.reset_mock()
+            media_job.sys.argv[2] = '/CARDV/Movie/../private.mp4'
+            self.assertEqual(media_job.main(), 2)
+            execute.assert_not_called()
 
     def test_media_diagnostic_privacy_and_bounds(self):
         with tempfile.TemporaryDirectory() as tmp:

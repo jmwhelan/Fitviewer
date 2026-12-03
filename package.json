@@ -1,6 +1,6 @@
 {
   "name": "fitviewer-development",
-  "version": "0.4.6",
+  "version": "0.4.8",
   "private": true,
   "scripts": {
     "test": "node tools/test_fitviewer.js && node tools/test_fitviewer_ui.js && node tools/test_fitviewer_logs.js && node tools/test_fitviewer_controller.js"

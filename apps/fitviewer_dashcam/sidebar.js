@@ -137,8 +137,9 @@ function createSidebar(ctx) {
             playback && playback.mode() === 'sample' ? 'settings' : 'live' : page, select);
         if (page === 'player') {
             const controls = playbackLayout(cv.extra).controls;
-            playbackButton(cv, controls.x, controls.y, 'play', () => invoke('SAMPLE_PLAY'));
             const pause = !playback || playback.mode() !== 'live';
+            controls.y -= ((pause ? 3 : 2) * controls.size + (pause ? 2 : 1) * controls.gap) / 2;
+            playbackButton(cv, controls.x, controls.y, 'play', () => invoke('SAMPLE_PLAY'));
             if (pause) playbackButton(cv, controls.x, controls.y + controls.size + controls.gap, 'pause', () => invoke('SAMPLE_PAUSE'));
             playbackButton(cv, controls.x, controls.y + (pause ? 2 : 1) * (controls.size + controls.gap), 'stop', () => invoke('SAMPLE_STOP'));
         }

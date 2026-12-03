@@ -232,7 +232,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                     status = job.poll()
                     if status is not None:
                         if status or mode == 'live':
-                            if mode == 'recording' and temporary:
+                            if temporary:
                                 media_error = media_diagnostic(temporary.name) or {'stage': 'worker', 'detail': 'worker_exit'}
                                 if status < 0:
                                     media_error['workerSignal'] = min(-status, 64)
@@ -240,8 +240,17 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                                     media_error['workerExit'] = min(status, 255)
                             result = {3: 'unsupported', 4: 'recording_unconfirmed', 5: 'too_large'}.get(status, 'media_failed')
                             return
-                        start_decoder(temporary.name, wait)
+                        if child is None:
+                            start_decoder(temporary.name, wait)
                         job = None
+                    elif mode == 'recording' and child is None:
+                        try:
+                            with (Path(temporary.name) / 'index.bin').open('rb') as source:
+                                source.seek(16)
+                                if int.from_bytes(source.read(4), 'little') >= 12:
+                                    start_decoder(temporary.name, wait)
+                        except FileNotFoundError:
+                            pass
                     elif mode == 'recording' and at >= progress_at:
                         progress_at = at + 250
                         progress = media_diagnostic(temporary.name)

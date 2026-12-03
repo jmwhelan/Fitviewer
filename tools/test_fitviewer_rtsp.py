@@ -25,7 +25,7 @@ def nals(path):
     return [nal for nal in re.split(rb'\x00\x00\x00?\x01', pathlib.Path(path).read_bytes()) if nal]
 
 @contextmanager
-def simulated_camera(indexed_video, live_video):
+def simulated_camera(indexed_video, live_video, cycles=1, realtime=False):
     sets = nals(indexed_video)
     sps = next(nal for nal in sets if nal[0] & 31 == 7)
     pps = next(nal for nal in sets if nal[0] & 31 == 8)
@@ -50,6 +50,19 @@ def simulated_camera(indexed_video, live_video):
             with listener.accept()[0] as conn:
                 conn.settimeout(15)
                 commands = conn.makefile('rb')
+                lock = threading.Lock()
+                def transmit():
+                    try:
+                        seq = 1
+                        for i in range(len(groups) * cycles):
+                            group = groups[i % len(groups)]
+                            for j, nal in enumerate(group):
+                                packet = struct.pack('!BBHII', 0x80, 0x80 | 96 if j == len(group)-1 else 96, seq & 65535, i*3750, 0x12345678) + nal
+                                with lock: conn.sendall(b'$\x00' + struct.pack('!H', len(packet)) + packet)
+                                seq += 1
+                            if realtime: time.sleep(1 / 24)
+                    except (OSError, ValueError):
+                        pass
                 while True:
                     req = commands.readline()
                     if not req:
@@ -76,14 +89,10 @@ def simulated_camera(indexed_video, live_video):
                         extra = 'Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\nSession: 12345\r\n'
                     elif verb == 'PLAY':
                         extra = 'Session: 12345\r\nRTP-Info: url={}/trackID=0;seq=1;rtptime=0\r\n'.format(url)
-                    conn.sendall(b'RTSP/1.0 200 OK\r\nCSeq: ' + headers[b'cseq'] + b'\r\n' + extra.encode() + b'\r\n' + body)
+                    with lock:
+                        conn.sendall(b'RTSP/1.0 200 OK\r\nCSeq: ' + headers[b'cseq'] + b'\r\n' + extra.encode() + b'\r\n' + body)
                     if verb == 'PLAY':
-                        seq = 1
-                        for i, group in enumerate(groups):
-                            for j, nal in enumerate(group):
-                                packet = struct.pack('!BBHII', 0x80, 0x80 | 96 if j == len(group)-1 else 96, seq, i*3750, 0x12345678) + nal
-                                conn.sendall(b'$\x00' + struct.pack('!H', len(packet)) + packet)
-                                seq += 1
+                        threading.Thread(target=transmit, daemon=True).start()
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as error:
@@ -136,3 +145,18 @@ if __name__ == '__main__':
             if process.poll() is None:
                 process.terminate()
                 process.wait(timeout=3)
+
+    with simulated_camera('/work/media-tests/mp4/video.h264', '/work/media-tests/live.h264', cycles=8, realtime=True) as fixture, tempfile.TemporaryDirectory() as target:
+        url, seen, errors = fixture
+        process = subprocess.Popen(WITH_LOADER + ['live', url, target, HOST])
+        try:
+            due = time.monotonic() + 18
+            while time.monotonic() < due:
+                assert process.poll() is None, (process.returncode, seen, errors)
+                time.sleep(0.1)
+            assert seen.count('OPTIONS') >= 4, (seen, errors)
+            assert not errors, errors
+            print('RTSP stayed active beyond 15 seconds with five-second read-only keepalives')
+        finally:
+            process.terminate()
+            process.wait(timeout=3)

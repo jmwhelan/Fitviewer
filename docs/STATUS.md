@@ -368,3 +368,38 @@ The USB page distinguishes absent mounted media, read-only mounts, unverifiable 
 Validation completed: python3 -B tools/test_fitviewer_log_export.py passed 10 tests, including vendor driver/bind records, source block verification, superblock read-only state, privacy, quota, unplug and symlink refusal. The isolated pinned Linux helper fixture passed real peer UID/capability checks and a sanitized copy using synthetic mount metadata and a synthetic block node (no physical USB). npm test passed on host Node 24.19.0. All four suites passed against packaged scripts on pinned Linux AMD64 Node 8.16.2, including the new status messages. An initial UI test ran Refresh while MAIN was active and correctly did nothing; its setup was corrected to LOG_USB, with production behavior unchanged. python3 tools/fitviewer_package.py built both 0.4.6 components and the USB ZIP; sample index/pixels passed. node tools/test_fitviewer_release.js passed Store discovery, hashes and installer validation. ZIP CRC and unchanged native binaries were checked separately.
 
 Reproduce with npm test, python3 -B tools/test_fitviewer_log_export.py, the pinned Linux USB-helper Docker command above, python3 tools/fitviewer_package.py and node tools/test_fitviewer_release.js. Use the packaged Node 8 command from 0.4.5. Both app and helper must be updated together. No on-car installation/configuration was performed; recording playback remains unresolved.
+
+
+## 0.4.8 progressive recordings, centered controls and RTSP keepalive
+
+Owner confirms switching camera views works on the BMW. Photos show actual live rendering, a later recording-unconfirmed event and a separate HTTP 200 download/receiving worker exit 2. USB now reports a read-only mount; no remount or configuration change is authorized or attempted.
+
+Controls move into the strip between navigation and video; the complete two-button Live or three-button recording group is vertically centered relative to the video. Video retains its previous width and height.
+
+Recording playback now passes a validated same-camera HTTP URL to the pinned FFmpeg demuxer instead of first downloading a complete file in Python. HTTP range requests permit seeking container metadata on cameras that support them. The existing decoder tails the published index and growing Annex-B file after 12 packets. Reads are paced approximately two seconds ahead; normal FFmpeg probing/read-ahead can fetch more. No original recording copy is retained. The temporary prepared-video cache remains bounded at 256 MiB and is cleared on stop/disconnect. H.264 up to 1080p remains required. Visibility, authenticated helper lifecycle and camera recording safeguards remain.
+
+Live failures now preserve sanitized native diagnostic and worker exit/signal details. Packet/output limits return an explicit buffer-limit result. The keepalive fix candidate below additionally addresses the owner-reported timing; no on-car cure is claimed. A single unsuccessful recording check still fails closed; the 256 MiB live session output limit remains. Sustained real-camera operation remains unresolved.
+
+Initial host checks: all four npm suites pass after updating the old right-side control assertion; seven broker tests pass after moving the exception fixture from the retired download invocation to native process launch. Linux cross-build/ABI and range-capable recording pipeline checks passed. The initial slow HTTP fixture did not support byte-range requests and failed packet reads; the updated range-capable fixture passed. This remains a real-camera compatibility requirement, not evidence that the camera supports ranges.
+
+
+The owner subsequently reports Live stops at about 15 seconds; exact player message is pending their next vehicle visit. Source audit of pinned FFmpeg 7.1.5 `libavformat/rtspdec.c:rtsp_read_packet` and `rtsp.h:RTSPState.timeout` shows its default 60-second RTSP timeout delays keepalive until 30 seconds when SETUP omits timeout. Fit Viewer caps that timeout at 10 seconds, preserving shorter advertised values, so FFmpeg sends its negotiated read-only OPTIONS/GET_PARAMETER at least every five seconds while packets arrive. This is a plausible fix candidate, not a confirmed diagnosis. It relies on the private RTSPState layout at the pinned source revision; changing FFmpeg requires re-audit. Recording-status failure still stops preview immediately. No cmd=3016 or camera write commands were introduced.
+
+The intermediate 0.4.7 archives were an undelivered internal draft before the live keepalive change; the reviewable release is 0.4.8.
+
+
+Final validation: `npm test` passed all four suites on host Node 24.19.0; all four passed against final packaged scripts on pinned Linux AMD64 Node 8.16.2. `python3 -B tools/test_fitviewer_broker.py` passed eight tests, including starting the decoder while the recording worker is still producing its .part file, validation of the same-camera HTTP URL, traversal rejection and cleanup/lifecycle regressions. `make -C native/fitviewer-local target` passed compilation and target ABI validation. The isolated Linux playback fixture passed MP4, slow range-capable HTTP, MPEG-TS, missing/corrupt/XML/HEVC replies and live recording-status refusal, with a stand-in decoder and real media binary. HTTP error and non-video responses now fail native container-open validation rather than Python download validation. The isolated native RTSP fixture passed cross-host connection rejection, indexed RTP publication, and an 18-second real-time session with at least three subsequent read-only OPTIONS keepalives when SETUP omits timeout. This is synthetic host evidence, not real-camera/MGU acceptance.
+
+`python3 tools/fitviewer_package.py` produced both 0.4.8 components and `dist/fitviewer-usb-0.4.8.zip`; sample index and decoded pixel checks passed. `node tools/test_fitviewer_release.js` passed Store USB discovery, catalog sizes/SHA-256 and both installer validators. ZIP CRC passed. Preview visually inspected at `dist/ui-preview-0.4.8/live.png`. No vehicle installation/configuration change occurred. Follow the 0.4.8 parked test steps in vehicle-test-plan.md, updating both components and verifying at least 60 seconds of Live plus an older completed recording.
+
+Reproduce the sustained RTSP test from the project root:
+
+```sh
+docker run --rm --platform linux/amd64 --network none --cap-add NET_ADMIN \
+  -v "$PWD/native/fitviewer-local/build:/work:ro" \
+  -v "$PWD/tools/test_fitviewer_rtsp.py:/test.py:ro" \
+  python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 \
+  python3 /test.py
+```
+
+Expected final output: `RTSP stayed active beyond 15 seconds with five-second read-only keepalives`. Existing fixtures under build/media-tests are required, as in the earlier native media test preparation steps.
