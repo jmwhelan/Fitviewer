@@ -1,0 +1,102 @@
+import {test,before,after,beforeEach} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {randomBytes,createHash} from 'node:crypto';
+import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
+const root=fileURLToPath(new URL('..',import.meta.url));
+const fixture=JSON.parse(readFileSync(new URL('../../../docs/reporting/fixtures/report-v1.json',import.meta.url)));
+const secret=()=>randomBytes(32).toString('hex'), id=()=>randomBytes(16).toString('hex');
+const hash=value=>createHash('sha256').update(value).digest('hex');
+let mf,db;
+before(async()=>{
+ execFileSync(process.execPath,[root+'/node_modules/wrangler/bin/wrangler.js','deploy','--dry-run','--outdir','../../dist/issue-reporter-test'],{cwd:root,stdio:'pipe'});
+ mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:readFileSync(root+'/../../dist/issue-reporter-test/worker.js','utf8'),compatibilityDate:'2026-12-04',d1Databases:['DB'],bindings:{REPORTS_ENABLED:'true'}}));
+ db=await mf.getD1Database('DB');
+ // SQLite's own complete_statement parser respects the semicolons inside triggers.
+ const statements=JSON.parse(execFileSync('python3',['-c',
+  "import sqlite3,json,sys; s=''; out=[]\nfor line in sys.stdin:\n s+=line\n if sqlite3.complete_statement(s): out.append(s); s=''\nassert not s.strip(); print(json.dumps(out))"],{input:readFileSync(root+'/migrations/0001_enrollment.sql'),encoding:'utf8'}));
+ for(const sql of statements) await db.prepare(sql).run();
+});
+after(async()=>{if(mf) await mf.dispose();});
+beforeEach(async()=>{await db.batch(['DELETE FROM reports','DELETE FROM pairings','DELETE FROM rate_counters'].map(sql=>db.prepare(sql)));});
+async function call(path,body,credential,method) {
+ const headers={}; if(body!==undefined) headers['content-type']='application/json'; if(credential) headers.authorization='Bearer '+credential;
+ const response=await mf.dispatchFetch('https://report.test'+path,{method:method||(body!==undefined?'POST':'GET'),headers,...(body!==undefined?{body:JSON.stringify(body)}:{})});
+ return {status:response.status,body:await response.json(),headers:response.headers};
+}
+async function enroll(approve=true) {
+ const credential=secret(),proof=secret();
+ const start=await call('/v1/pairings',{schemaVersion:1,credential,proof}); assert.equal(start.status,201);
+ const pairingId=start.body.pairingId;
+ if(approve) await db.prepare("UPDATE pairings SET state='approved',credential_expires_at=? WHERE id=?").bind(Math.floor(Date.now()/1000)+3600,pairingId).run();
+ return {credential,proof,pairingId};
+}
+function report(reportId=id(),eventId=id()) { const value=structuredClone(fixture); value.reportId=reportId; value.event.id=eventId; return value; }
+test('pairing needs full proof and owner approval; database contains hashes only',async()=>{
+ const device=await enroll(false), value={schemaVersion:1,pairingId:device.pairingId,proof:device.proof};
+ assert.equal((await call('/v1/pairings/status',value)).body.state,'pending');
+ assert.equal((await call('/v1/pairings/status',{...value,proof:secret()})).status,401);
+ assert.equal((await call('/v1/reports',report(),device.credential)).status,401);
+ const row=await db.prepare('SELECT * FROM pairings').first();
+ assert.equal(row.proof_hash,hash(device.proof)); assert.equal(row.credential_hash,hash(device.credential));
+ assert(!JSON.stringify(row).includes(device.proof)); assert(!JSON.stringify(row).includes(device.credential));
+ await db.prepare("UPDATE pairings SET state='approved',credential_expires_at=? WHERE id=?").bind(Math.floor(Date.now()/1000)+3600,device.pairingId).run();
+ assert.equal((await call('/v1/pairings/status',value)).body.state,'approved');
+ assert.equal((await call('/v1/reports',report(),device.credential)).status,202);
+ await db.prepare("UPDATE pairings SET state='revoked' WHERE id=?").bind(device.pairingId).run();
+ assert.equal((await call('/v1/reports',report(),device.credential)).status,401);
+ assert.equal((await call('/v1/pairings/status',value)).status,401);
+});
+test('expired pending and approved credentials fail closed',async()=>{
+ const device=await enroll(false);
+ await db.prepare('UPDATE pairings SET expires_at=0 WHERE id=?').bind(device.pairingId).run();
+ assert.equal((await call('/v1/pairings/status',{schemaVersion:1,pairingId:device.pairingId,proof:device.proof})).status,401);
+ await db.prepare("UPDATE pairings SET state='approved',credential_expires_at=0 WHERE id=?").bind(device.pairingId).run();
+ assert.equal((await call('/v1/reports',report(),device.credential)).status,401);
+});
+test('concurrent duplicate reports reserve one row; changed payload/ID/event conflict',async()=>{
+ const {credential}=await enroll(),value=report();
+ const replies=await Promise.all(Array.from({length:12},()=>call('/v1/reports',value,credential)));
+ assert(replies.every(r=>r.status===202));
+ assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM reports').first()).n,1);
+ assert.equal((await call('/v1/reports',{...value,helperVersion:'0.4.10'},credential)).status,409);
+ assert.equal((await call('/v1/reports',{...value,reportId:id()},credential)).status,409);
+ const row=await db.prepare('SELECT * FROM reports').first(); assert.equal(row.state,'reserved');
+ assert.equal(row.payload_hash,hash(JSON.stringify(JSON.parse(row.body))));
+});
+test('status is scoped to approved installation and never leaks report contents',async()=>{
+ const a=await enroll(),b=await enroll(),value=report(); await call('/v1/reports',value,a.credential);
+ assert.equal((await call('/v1/reports/'+value.reportId,undefined,b.credential)).status,404);
+ const own=await call('/v1/reports/'+value.reportId,undefined,a.credential);
+ assert.deepEqual(own.body,{schemaVersion:1,reportId:value.reportId,state:'reserved'});
+ assert.equal(own.headers.get('cache-control'),'no-store');
+ assert.equal((await call('/v1/reports',value,b.credential)).status,409);
+});
+test('concurrent device quota admits exactly five reservations',async()=>{
+ const {credential}=await enroll(); const replies=await Promise.all(Array.from({length:12},()=>call('/v1/reports',report(),credential)));
+ assert.equal(replies.filter(r=>r.status===202).length,5); assert.equal(replies.filter(r=>r.status===429).length,7);
+ assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM reports').first()).n,5);
+});
+test('global quota admits exactly twenty reservations across installations',async()=>{
+ const devices=[]; for(let i=0;i<5;i++) devices.push(await enroll());
+ const replies=await Promise.all(devices.flatMap(d=>Array.from({length:5},()=>call('/v1/reports',report(),d.credential))));
+ assert.equal(replies.filter(r=>r.status===202).length,20); assert.equal(replies.filter(r=>r.status===429).length,5);
+});
+test('strict validation rejects sensitive fields, oversized bodies, wrong methods and paths',async()=>{
+ const {credential}=await enroll();
+ assert.equal((await call('/v1/reports',{...report(),password:'never echo this'},credential)).status,422);
+ const value=report(); value.event.path='/private/clip.mov';
+ assert.equal((await call('/v1/reports',value,credential)).status,422);
+ assert.equal((await call('/v1/reports',{padding:'x'.repeat(17000)},credential)).status,413);
+ assert.equal((await call('/v1/pairings',{schemaVersion:1,proof:secret(),credential:secret(),extra:1})).status,422);
+ assert.equal((await call('/v1/pairings',undefined,undefined,'GET')).status,405);
+ assert.equal((await call('/unknown',undefined)).status,404);
+ assert.equal((await call('/v1/reports?token=secret',report(),credential)).status,400);
+ assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM reports').first()).n,0);
+});
+test('pairing starts have an atomic global per-minute cap',async()=>{
+ const replies=await Promise.all(Array.from({length:20},()=>call('/v1/pairings',{schemaVersion:1,credential:secret(),proof:secret()})));
+ assert.equal(replies.filter(r=>r.status===201).length,10); assert.equal(replies.filter(r=>r.status===429).length,10);
+});
