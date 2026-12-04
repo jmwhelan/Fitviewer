@@ -1,3 +1,5 @@
+import {deliver,reconcile,cleanup} from '../src/delivery.mjs';
+import {testEnv,fake} from './helpers.mjs';
 import {test,before,after,beforeEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -16,7 +18,7 @@ before(async()=>{
  db=await mf.getD1Database('DB');
  // SQLite's own complete_statement parser respects the semicolons inside triggers.
  const statements=JSON.parse(execFileSync('python3',['-c',
-  "import sqlite3,json,sys; s=''; out=[]\nfor line in sys.stdin:\n s+=line\n if sqlite3.complete_statement(s): out.append(s); s=''\nassert not s.strip(); print(json.dumps(out))"],{input:readFileSync(root+'/migrations/0001_enrollment.sql'),encoding:'utf8'}));
+  "import sqlite3,json,sys; s=''; out=[]\nfor line in sys.stdin:\n s+=line\n if sqlite3.complete_statement(s): out.append(s); s=''\nassert not s.strip(); print(json.dumps(out))"],{input:readFileSync(root+'/migrations/0001_enrollment.sql','utf8')+'\n'+readFileSync(root+'/migrations/0002_delivery.sql','utf8'),encoding:'utf8'}));
  for(const sql of statements) await db.prepare(sql).run();
 });
 after(async()=>{if(mf) await mf.dispose();});
@@ -99,4 +101,38 @@ test('strict validation rejects sensitive fields, oversized bodies, wrong method
 test('pairing starts have an atomic global per-minute cap',async()=>{
  const replies=await Promise.all(Array.from({length:20},()=>call('/v1/pairings',{schemaVersion:1,credential:secret(),proof:secret()})));
  assert.equal(replies.filter(r=>r.status===201).length,10); assert.equal(replies.filter(r=>r.status===429).length,10);
+});
+
+test('parallel delivery claims once; lost response reconciles without a second POST',async()=>{
+ const device=await enroll(),value=report(),now=Math.floor(Date.now()/1000);await call('/v1/reports',value,device.credential);
+ const f=fake({lostResponse:true}),options={fetch:f.fetch};
+ await Promise.all(Array.from({length:8},()=>deliver(db,testEnv,value.reportId,device.pairingId,now,options)));
+ assert.equal(f.creates,1);
+ let row=await db.prepare('SELECT * FROM reports WHERE id=?').bind(value.reportId).first();assert.equal(row.state,'uncertain');
+ row=await reconcile(db,testEnv,row,now+31,options);assert.equal(row.state,'created');assert.equal(row.issue_number,37);assert.equal(f.creates,1);
+ assert.equal((await db.prepare('SELECT body FROM reports WHERE id=?').bind(value.reportId).first()).body,null);
+});
+test('lost result persistence stays in_flight, survives new client and reconciles',async()=>{
+ const device=await enroll(),value=report(),now=Math.floor(Date.now()/1000);await call('/v1/reports',value,device.credential);
+ const f=fake(),options={fetch:f.fetch};
+ const failing={prepare(sql){if(sql.startsWith("UPDATE reports SET state='created'"))return {bind(){return {run(){throw new Error('simulated storage failure')}}}};return db.prepare(sql);}};
+ await assert.rejects(deliver(failing,testEnv,value.reportId,device.pairingId,now,options));
+ let row=await db.prepare('SELECT * FROM reports WHERE id=?').bind(value.reportId).first();assert.equal(row.state,'in_flight');
+ await deliver(db,testEnv,value.reportId,device.pairingId,now+31,{fetch:f.fetch});assert.equal(f.creates,1);
+ row=await reconcile(db,testEnv,row,now+31,{fetch:f.fetch});assert.equal(row.state,'created');assert.equal(f.creates,1);
+});
+test('definitive rejection and missing reconciliation require review, never blind retry',async()=>{
+ const device=await enroll(),value=report(),now=Math.floor(Date.now()/1000);await call('/v1/reports',value,device.credential);
+ const f=fake({createStatus:422});await deliver(db,testEnv,value.reportId,device.pairingId,now,{fetch:f.fetch});
+ let row=await db.prepare('SELECT * FROM reports WHERE id=?').bind(value.reportId).first();assert.equal(row.state,'needs_review');
+ await deliver(db,testEnv,value.reportId,device.pairingId,now+31,{fetch:f.fetch});assert.equal(f.creates,1);
+ await db.prepare("UPDATE reports SET state='uncertain',updated_at=? WHERE id=?").bind(now,value.reportId).run();
+ row=await db.prepare('SELECT * FROM reports WHERE id=?').bind(value.reportId).first();
+ const missing=fake();row=await reconcile(db,testEnv,row,now+31,{fetch:missing.fetch});assert.equal(row.state,'needs_review');assert.equal(missing.creates,0);
+});
+test('bounded cleanup removes stale private bodies but preserves duplicate/outcome metadata',async()=>{
+ const device=await enroll(),value=report(),now=Math.floor(Date.now()/1000);await call('/v1/reports',value,device.credential);
+ await db.prepare("UPDATE reports SET state='uncertain',created_at=? WHERE id=?").bind(now-8*86400,value.reportId).run();
+ await cleanup(db,now);const row=await db.prepare('SELECT * FROM reports WHERE id=?').bind(value.reportId).first();
+ assert.equal(row.body,null);assert.equal(row.state,'needs_review');assert.equal(row.id,value.reportId);assert(row.payload_hash);
 });

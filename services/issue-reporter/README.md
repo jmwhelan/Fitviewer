@@ -1,6 +1,6 @@
 # Fit Viewer issue reporter (in development)
 
-Phase 2 implements enrollment and report reservation. It makes no GitHub calls yet. Nothing is deployed by these instructions' local commands. Ordinary camera use has no dependency on this service.
+Phases 2–3 implement enrollment, report reservation, GitHub App delivery and conservative reconciliation. The committed configuration disables submissions; tests use a fake GitHub API. Nothing is deployed by these instructions' local commands. Ordinary camera use has no dependency on this service.
 
 ## Local setup and checks
 
@@ -14,7 +14,7 @@ npm run migrate:local
 npm run dev
 ```
 
-Tests run the bundled Worker and migration against local Cloudflare D1, with no GitHub calls. Local `wrangler dev` can accept HTTP on localhost; the production handler requires HTTPS. Integration tests use an HTTPS request URL. `REPORTS_ENABLED=false` is the default; an approved installation receives 503 reporting_not_ready for submissions until setup is complete.
+Tests run the bundled Worker and migration against local Cloudflare D1, with a mocked GitHub API. Local `wrangler dev` can accept HTTP on localhost; the production handler requires HTTPS. Integration tests use an HTTPS request URL. `REPORTS_ENABLED=false` is the default; an approved installation receives 503 reporting_not_ready for submissions until setup is complete.
 
 ## Enrollment contract
 
@@ -33,12 +33,24 @@ The CLI asks to type the fingerprint again. Approval is a guarded update of one 
 
 ## Report reservations and limits
 
-Authorization is `Bearer <device credential>`. POST `/v1/reports` uses the strict shared v1 contract, 16 KiB UTF-8 maximum and a two-second request-body deadline. GET `/v1/reports/:id` returns only the authenticated installation's minimal state. Repeated IDs with the same canonical payload return the existing reservation; conflicting IDs/payloads/events return 409. Reservation is not a claim that an issue exists. There is no automatic GitHub processing in Phase 2.
+Authorization is `Bearer <device credential>`. POST `/v1/reports` uses the strict shared v1 contract, 16 KiB UTF-8 maximum and a two-second request-body deadline. GET `/v1/reports/:id` returns only the authenticated installation's minimal state. Repeated IDs with the same canonical payload return the existing reservation; conflicting IDs/payloads/events return 409. Reservation is not a claim that an issue exists. With valid server configuration, the submitting request claims a reserved report once and creates its exact approved title/body. Uncertain/in-flight outcomes can be reconciled on later explicit status checks, but are never made eligible for another creation POST.
 
 Indexed SQLite triggers enforce five new reports per installation and twenty globally in a rolling 24-hour period, atomically with insertion. Pairing limits are ten starts per UTC minute, twenty unexpired pending and one hundred starts per rolling day. All recognized requests share a 120/minute cap. These limits protect service work; provider traffic quotas can still be exhausted by hostile traffic. No IP addresses are stored. Service errors are fixed codes, with no request/credential/SQL-body logging or echo. No CORS, redirects, arbitrary destinations, camera URLs or credentials in query strings are supported.
 
 ## Deployment review (not performed)
 
-Before live deployment, create the separately approved D1 database, replace the all-zero local placeholder UUID in wrangler.toml, apply migrations with `wrangler d1 migrations apply DB --remote`, and deploy with submissions disabled. The earlier login has Worker permissions only; D1 setup needs an appropriate Cloudflare login. Keep server keys in Wrangler secrets and out of source/config variables. Check plan availability and CPU/row limits before enabling submissions. Retention cleanup and GitHub integration are subsequent phases; this scaffold must not be enabled as a production submission service yet.
+Before live deployment, create the separately approved D1 database, replace the all-zero local placeholder UUID in wrangler.toml, apply migrations with `wrangler d1 migrations apply DB --remote`, and deploy with submissions disabled. The earlier login has Worker permissions only; D1 setup needs an appropriate Cloudflare login. Keep server keys in Wrangler secrets and out of source/config variables. Check plan availability and CPU/row limits before enabling submissions. A GitHub App and the setup/CPU/end-to-end gates below are required before enabling production submissions.
 
 D1 transactions and local migration behavior follow [Cloudflare's D1 database API](https://developers.cloudflare.com/d1/worker-api/d1-database/) and [migration documentation](https://developers.cloudflare.com/workers/wrangler/commands/d1/).
+
+## GitHub App setup — owner configuration still required
+
+Register an App on GitHub with repository **Issues: read and write**, required metadata access, no webhook, and installation restricted to **jmwhelan/Fitviewer**. No Contents, Actions or administration permission is needed. Record its numeric App ID, installation ID, repository ID and bot user ID as GITHUB_APP_ID, GITHUB_INSTALLATION_ID, GITHUB_REPOSITORY_ID and GITHUB_BOT_ID. These are configuration identifiers, not device inputs. Install the App only on the intended repository. Keep GITHUB_PRIVATE_KEY in a Worker secret. The adapter accepts PKCS#8 PEM (`BEGIN PRIVATE KEY`); convert a downloaded PKCS#1 key locally with OpenSSL and restrictive file permissions before secure secret entry. Never paste private keys into chat, source or shell arguments.
+
+From this directory, `npx wrangler secret put GITHUB_PRIVATE_KEY` prompts for the secret without putting it in source. Non-secret numeric IDs can be configured as reviewed Wrangler variables. Token minting explicitly requests only the configured repository ID and Issues write permission. GitHub API version is pinned to 2026-03-10. Only api.github.com and the fixed Fitviewer issue routes are used; redirects are refused. Installation tokens expire, are cached in memory only and never returned to the device. See [GitHub's installation authentication documentation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation).
+
+Delivery transitions reserved → in_flight before the issue POST, then created with an issue number and no retained body. Network/5xx/malformed-success outcomes become uncertain. Definitive rejection becomes needs_review; there is no automatic creation retry. If saving the issue number fails, in_flight remains durable. After thirty seconds an explicit status read can reconcile at most two pages of recent issues, matching exact canonical title/body and the configured bot ID. Missing/ambiguous matches become needs_review; an unsuccessful lookup remains pending. Report status never constructs a link from an arbitrary server URL. An operator-resolution UI is still future work; never delete an uncertain row to retry it.
+
+Hourly bounded cleanup deletes expired rate-counter rows and expired unreferenced enrollments, and removes report bodies after seven days while preserving ID/hash/outcome metadata. Completed reports drop bodies immediately. Metadata currently stays retained, with hard ceilings of 1,000 report and enrollment rows; the service fails closed at capacity. Thirty-day outcome-metadata deletion remains deferred until duplicate retention policy is reviewed. This conservative deviation avoids re-enabling an old event after deleting its tombstone.
+
+Before enabling REPORTS_ENABLED, prove configured secrets, free-tier CPU budget (including cold RSA signing), local/mocked tests and synthetic live authentication. Creating one clearly marked real test issue needs separate owner approval. There has been no live service/D1 deployment or real issue creation for this implementation. A reporting timeout may mean the issue exists; the client must preserve its report ID and check status, never generate a fresh report as a retry.

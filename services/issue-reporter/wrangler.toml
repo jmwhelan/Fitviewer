@@ -16,3 +16,6 @@ migrations_dir = "migrations"
 
 [observability]
 enabled = false
+
+[triggers]
+crons = ["17 * * * *"]

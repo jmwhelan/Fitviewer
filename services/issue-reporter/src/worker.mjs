@@ -1,4 +1,5 @@
 import contract from '../../../apps/fitviewer_dashcam/report-contract.js';
+import {deliver,reconcile,cleanup} from './delivery.mjs';
 const HEX32 = /^[a-f0-9]{32}$/, SECRET = /^[a-f0-9]{64}$/;
 const encoder = new TextEncoder();
 class Refusal extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
@@ -90,8 +91,9 @@ async function handle(request,env) {
     }
     const installation=await auth(request,db,now);
     if(status) {
-        const row=await db.prepare('SELECT id,state,issue_number FROM reports WHERE id=? AND installation_id=?').bind(status[1],installation).first();
+        let row=await db.prepare('SELECT * FROM reports WHERE id=? AND installation_id=?').bind(status[1],installation).first();
         if(!row) refuse(404,'not_found');
+        row=await reconcile(db,env,row,now);
         return reply(200,result(row));
     }
     if(env.REPORTS_ENABLED!=='true') refuse(503,'reporting_not_ready');
@@ -102,9 +104,11 @@ async function handle(request,env) {
     // A transactional unique ID/event reservation prevents concurrent duplicates. No GitHub call in Phase 2.
     const existing=()=>db.prepare('SELECT id,installation_id,event_id,payload_hash,state,issue_number FROM reports WHERE id=? OR (installation_id=? AND event_id=?)')
         .bind(report.reportId,installation,report.event.id).all();
-    const respond=rows=> {
+    const respond=async rows=> {
         if(rows.length!==1 || rows[0].installation_id!==installation || rows[0].id!==report.reportId || rows[0].payload_hash!==hash) refuse(409,'report_conflict');
-        return reply(rows[0].state==='created'?200:202,result(rows[0]));
+        await deliver(db,env,report.reportId,installation,now);
+        const latest=await db.prepare('SELECT id,state,issue_number FROM reports WHERE id=? AND installation_id=?').bind(report.reportId,installation).first();
+        return reply(latest.state==='created'?200:202,result(latest));
     };
     const prior=await existing();
     if(prior.results.length) return respond(prior.results);
@@ -116,9 +120,10 @@ async function handle(request,env) {
         if(prior.results.length) return respond(prior.results);
         throw error;
     }
-    return reply(202,{schemaVersion:1,reportId:report.reportId,state:'reserved'});
+    return respond([{id:report.reportId,installation_id:installation,payload_hash:hash}]);
 }
 export default {
+    async scheduled(event,env) { await cleanup(env.DB,Math.floor(Date.now()/1000)); },
     async fetch(request,env) {
         try { return await handle(request,env); }
         catch(error) {
