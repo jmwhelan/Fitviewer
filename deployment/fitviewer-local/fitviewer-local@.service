@@ -1,0 +1,17 @@
+[Unit]
+Description=Fit Viewer local playback session
+PartOf=fitviewer-local.socket
+
+[Service]
+ExecStart=/var/opt/mgu-python/current/bin/python3 -I /var/opt/fitviewer-local/current/broker.py
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=yes
+# CHOWN assigns the fixed, private cache directory before switching to the app UID.
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_READ_SEARCH CAP_CHOWN
+ProtectHome=yes
+PrivateTmp=yes
+RuntimeMaxSec=615s
+TimeoutStopSec=2s
+LimitCORE=1

@@ -1,0 +1,14 @@
+[Unit]
+Description=Fit Viewer local playback socket
+
+[Socket]
+ListenStream=/run/fitviewer-local.sock
+SocketGroup=tm_oap_app
+SocketMode=0660
+Accept=yes
+Backlog=4
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

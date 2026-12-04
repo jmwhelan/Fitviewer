@@ -1,0 +1,14 @@
+[Unit]
+Description=Fit Viewer saved Wi-Fi switch
+PartOf=fitviewer-wifi.socket
+
+[Service]
+ExecStart=/var/opt/mgu-python/current/bin/python3 -I /var/opt/fitviewer-local/current/wifi_control.py
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+TimeoutStopSec=2s
+LimitCORE=1

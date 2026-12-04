@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "components": [
+    {
+      "id": "fitviewer_dashcam",
+      "kind": "app",
+      "path": "apps/fitviewer_dashcam",
+      "title": "Fit Viewer",
+      "description": "Work in progress: FITCAMX live preview and SD recordings. Parked testing only.",
+      "mguHmi": [
+        "ID7"
+      ],
+      "requires": {
+        "fitviewer-local": "0.4.9",
+        "mgu-render": "0.6.11"
+      },
+      "build": {
+        "python": "tools/build_fitviewer_unit.py",
+        "args": [
+          "{id}",
+          "{version}"
+        ],
+        "shared": [
+          "kit",
+          "vendor/sax",
+          "package-lock.json",
+          "LICENSE",
+          "THIRD_PARTY_LICENSES"
+        ]
+      }
+    },
+    {
+      "id": "fitviewer-local",
+      "kind": "tool",
+      "path": "deployment/fitviewer-local",
+      "mguHmi": [
+        "ID7"
+      ],
+      "uninstallable": true
+    }
+  ]
+}

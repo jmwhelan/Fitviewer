@@ -52,6 +52,20 @@ Do not rely on Fit Viewer to configure the dashcam, preserve footage, or establi
 - A FITCAMX camera reachable from the head unit over Wi-Fi and exposing the supported HTTP/XML and RTSP protocol. Support is not guaranteed for every FITCAMX chipset or firmware.
 - Sufficient temporary storage and a supported H.264 stream/recording.
 
+## Add Fit Viewer as an MGU Store source
+
+In MGU Store's source settings, add **`jmwhelan/Fitviewer`** (or `https://github.com/jmwhelan/Fitviewer`) and select **Releases**. The dedicated [`catalog` release](https://github.com/jmwhelan/Fitviewer/releases/tag/catalog) lists both the app and its native helper, with dependencies, ID7 compatibility, sizes, and SHA-256 hashes. Adding this source exposes experimental 0.4.9 builds; it does not make them a stable release or install them without your action.
+
+For an HTTPS catalog source, use:
+
+```text
+https://github.com/jmwhelan/Fitviewer/releases/download/catalog/catalog.json
+```
+
+Developers can instead select **branch `main`**. Its root [`mgu-repo.json`](mgu-repo.json) builds the app offline on the head unit with Node 8/Python 3.12 and installs the committed prebuilt helper. No compiler, npm download, or proprietary SDK in the repository is needed. Installation downloads still need connectivity. Do not select **Tags** for `v0.4.9`: that earlier tag predates the Store repository manifest. Prereleases alone are skipped by normal Store release discovery, which is why the separate catalog is provided.
+
+Use one source/channel for an installation, rather than installing duplicate copies from several origins. Fit Viewer currently requires its original app ID for helper authentication; a branch build deliberately refuses an automatically renamed duplicate. See [MGU Store deployment](docs/mgu-store-deployment.md) for publishing, validation, and regeneration instructions.
+
 ## Download and install
 
 Use the matching app/helper files from the [0.4.9 prerelease](https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.9), or check [all releases](https://github.com/jmwhelan/Fitviewer/releases).
