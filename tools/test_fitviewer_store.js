@@ -48,7 +48,7 @@ async function main() {
         } };
         net.cached = net.get;
         const remote = sources.reader({ type: 'github', repo: 'jmwhelan/Fitviewer', channel: 'releases', id: 'fitviewer-test' },
-            { net, githubApi: 'https://api.github.com', tokenFor: () => '', version: '0.4.9', maxRepoBytes: 50 << 20, maxBuildBytes: 200 << 20 });
+            { net, githubApi: 'https://api.github.com', tokenFor: () => '', version: catalog.components[0].version, maxRepoBytes: 50 << 20, maxBuildBytes: 200 << 20 });
         const listed = await remote.catalog();
         assert.strictEqual(listed.mode, 'catalog');
         assert.strictEqual(listed.components.length, 2);

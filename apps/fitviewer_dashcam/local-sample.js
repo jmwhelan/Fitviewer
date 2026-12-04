@@ -267,7 +267,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
         cv.text(message, ctx.sidebar ? layout.status.x : 100, ctx.sidebar ? layout.status.y : 426, 24, '#ffffff');
         return ui.image('LOCAL_SAMPLE_GFX', cv);
     });
-    return { open, stop: () => stop('Stopped.'), mode: () => selection.mode };
+    return { open, play, stop: () => stop('Stopped.'), mode: () => selection.mode };
 }
 
 module.exports = { startLocalSample, recordingFailure };

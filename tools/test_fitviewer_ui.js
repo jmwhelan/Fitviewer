@@ -162,24 +162,26 @@ async function sidebarTest() {
         tap('nav:recordings');
         assert(lastSocket.destroyed);
         render();
-        const refresh = tap('refresh');
+        assert(pendingResolve, 'entering Recordings starts the list request');
         pendingResolve([{ path: '/CARDV/Movie/test.mp4', size: 1024, time: null }]);
-        await refresh;
+        await flush();
         render();
+        const beforeRecording = socketList.length;
         tap('RECORDING_0');
         render();
         assert(!cv.targets.some((t) => t.key === 'view'));
+        assert.strictEqual(socketList.length, beforeRecording + 1, 'clip selection automatically opens one playback session');
         tap('play');
+        assert.strictEqual(socketList.length, beforeRecording + 1, 'Play during startup must not duplicate sessions');
         lastSocket.emit('connect');
         assert.strictEqual(commands[commands.length - 1].target, '/CARDV/Movie/test.mp4');
         lastSocket.emit('data', Buffer.from(JSON.stringify({ event: 'progress', diagnostic: { stage: 'download', detail: 'receiving', bytes: 1048576, totalBytes: 2097152 } }) + '\n'));
         assert(!lastSocket.destroyed);
         render();
         tap('nav:recordings'); render();
-        const late = tap('refresh');
         tap('nav:settings');
         assert.strictEqual(cancelled, 1);
-        pendingResolve([{ path: '/CARDV/Movie/late.mp4', size: 1 }]); await late;
+        pendingResolve([{ path: '/CARDV/Movie/late.mp4', size: 1 }]); await flush();
         render();
         tap('setting:0');
         assert.strictEqual(top, 'CAMERA_URLS');
@@ -196,8 +198,8 @@ async function sidebarTest() {
         own = false;
         buttons.NAV_RECORDINGS();
         assert.strictEqual(top, 'RECORDINGS');
-        const nativeRefresh = buttons.RECORDINGS_REFRESH();
-        pendingResolve([]); await nativeRefresh;
+        assert.strictEqual(labels.RECORDINGS_STATUS, 'Reading the SD card…');
+        pendingResolve([]); await flush();
         assert.strictEqual(labels.RECORDINGS_STATUS, 'No recordings found.');
     } finally { application.emit('shutdown'); }
 }

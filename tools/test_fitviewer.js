@@ -739,7 +739,7 @@ async function recordingsTest() {
     const application = new EventEmitter();
     const actions = {}, labels = {}, rows = {};
     let shown = false, changeVisibility, requested = 0, selection;
-    let listingRequest, cancelled = false;
+    let listingRequest, cancelled = false, played = 0;
     const ui = {
         onClick: (id, action) => { actions[id] = action; },
         onVisible: (action) => { changeVisibility = action; },
@@ -758,18 +758,19 @@ async function recordingsTest() {
             return { result: Promise.resolve(clips), cancel() {} };
         },
     };
-    const playback = { open: (mode, file) => { selection = [mode, file]; } };
+    const playback = { open: (mode, file) => { selection = [mode, file]; }, play: () => { played++; } };
     startRecordings({ app: application, ui }, camera, playback);
     try {
         actions.OPEN_RECORDINGS();
-        await actions.RECORDINGS_REFRESH();
-        assert.strictEqual(requested, 1);
+        await new Promise(setImmediate);
+        assert.strictEqual(requested, 1, 'opening automatically reads the SD card once');
         assert(labels.RECORDING_4.indexOf('clip4.mp4') !== -1);
         actions.RECORDINGS_NEXT();
         assert(labels.RECORDING_0.indexOf('clip5.mp4') !== -1);
         assert.strictEqual(rows.RECORDING_1, false);
         actions.RECORDING_0();
         assert.deepStrictEqual(selection, ['recording', '/CARDV/Movie/clip5.mp4']);
+        assert.strictEqual(played, 1, 'selection starts playback automatically');
         shown = false;
         changeVisibility('RECORDINGS', false);
         assert.strictEqual(rows.RECORDING_0, false);
@@ -777,9 +778,10 @@ async function recordingsTest() {
         selection = null;
         actions.RECORDING_0();
         assert.strictEqual(selection, null);
+        assert.strictEqual(played, 1, 'hidden selection must not play');
 
         actions.OPEN_RECORDINGS();
-        await actions.RECORDINGS_REFRESH();
+        await new Promise(setImmediate);
         actions.RECORDING_0();
         assert.deepStrictEqual(selection, ['recording', '/CARDV/Movie/clip0.mp4']);
 
@@ -791,6 +793,16 @@ async function recordingsTest() {
         resolveListing(clips);
         await refresh;
         assert.strictEqual(rows.RECORDING_0, false);
+        listingRequest = Promise.reject({ code: 'network' });
+        application.emit('changeVisibility', { visible: true });
+        await new Promise(setImmediate);
+        const failedCount = requested;
+        changeVisibility('RECORDINGS', true);
+        assert.strictEqual(requested, failedCount, 'failed auto-load does not retry on duplicate visibility events');
+        assert(labels.RECORDINGS_STATUS.indexOf('Could not read') >= 0);
+        listingRequest = Promise.resolve([]);
+        await actions.RECORDINGS_REFRESH();
+        assert.strictEqual(labels.RECORDINGS_STATUS, 'No recordings found.');
     } finally {
         application.emit('shutdown');
     }

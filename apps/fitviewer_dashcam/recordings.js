@@ -40,6 +40,7 @@ function startRecordings(ctx, camera, playback) {
             page = 0;
             status(READY);
             render();
+            if (shown) refresh();
         }
         return shown;
     }
@@ -49,7 +50,7 @@ function startRecordings(ctx, camera, playback) {
         render();
     }
     ui.onClick('OPEN_RECORDINGS', () => ui.open(SCREEN));
-    ui.onClick('RECORDINGS_REFRESH', async () => {
+    async function refresh() {
         if (!sync() || pending) return;
         const request = pending = camera.listRecordings();
         clips = [];
@@ -67,7 +68,8 @@ function startRecordings(ctx, camera, playback) {
         } finally {
             if (pending === request) pending = null;
         }
-    });
+    }
+    ui.onClick('RECORDINGS_REFRESH', refresh);
     ui.onClick('RECORDINGS_PREV', () => { if (sync() && page > 0) { page--; showPage(); } });
     ui.onClick('RECORDINGS_NEXT', () => {
         if (sync() && (page + 1) * PAGE_SIZE < clips.length) { page++; showPage(); }
@@ -77,9 +79,10 @@ function startRecordings(ctx, camera, playback) {
             if (!sync()) return;
             const clip = clips[page * PAGE_SIZE + i];
             if (clip && clip.size > 256 * 1024 * 1024) return status('This recording exceeds the 256 MB cache limit.');
-            if (clip) playback.open('recording', clip.path);
+            if (clip) { playback.open('recording', clip.path); playback.play(); }
         });
     }
+    sync();
 }
 
 module.exports = { startRecordings };
