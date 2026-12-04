@@ -172,6 +172,8 @@ The immediate work is to verify sustained Live playback, progressive playback on
 
 Bug reports should include reproducible steps, exact sanitized errors, firmware/codec details if known, and whether the test was on a host, simulator, or real MGU. Do not post passwords, private footage, raw personal camera paths, or proprietary BMW files. Changes should include relevant error/cancellation/cleanup checks and update the evidence in `docs/STATUS.md`.
 
+Per-error GitHub reporting is proposed in the [reporting implementation plan](docs/issue-reporting-plan.md). It is not implemented in the current release.
+
 ## License and credits
 
 Fit Viewer is **GPL-3.0-or-later**, building on RideTube by JustAnotherPU and the credited decoder/application-kit contributors. Existing copyrights remain with their respective owners. See [LICENSE](LICENSE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES), and the pinned revisions in [docs/upstream.md](docs/upstream.md).

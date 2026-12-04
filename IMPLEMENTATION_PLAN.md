@@ -194,3 +194,8 @@ Track milestones A–E in `docs/STATUS.md` as NOT STARTED / IN PROGRESS / HOST P
 - Final public app name, package IDs, licensing and distribution remote.
 
 All estimates and implementation choices here are proposed engineering guidance, not audited source facts. Resolve them using pinned upstream source and real device evidence.
+
+
+## Optional per-error GitHub reporting — proposed
+
+See [the implementation plan](docs/issue-reporting-plan.md) for log-row selection, preview/explicit approval, a Cloudflare Worker/D1 service, repository-restricted GitHub App authentication, owner-approved device enrollment, bounded offline reports, duplicate reconciliation and rollout gates. This is a proposed optional reporting feature; it does not make cloud/internet necessary for camera viewing and has not been implemented or deployed.

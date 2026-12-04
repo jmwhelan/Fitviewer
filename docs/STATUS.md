@@ -469,3 +469,8 @@ Final 0.4.11 package validation: the decoder was rebuilt with clean native-sourc
 
 
 0.4.11 publication complete: https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.11. All five remote asset sizes and SHA-256 digests matched local files before advancing the Store catalog. The public Store-reader test then verified that both indexed components were exactly version 0.4.11 and their downloaded hashes matched the local catalog. Source and regenerated helper binaries are on main. No MGU install/configuration change was made. The next gate is the owner-operated parked retest of the same 2560×1440 clip, with both app and helper updated; real hardware support/performance remains unverified.
+
+
+## Per-error GitHub reporting plan
+
+Owner requested a plan, following the proposal to use their free Cloudflare account. Added docs/issue-reporting-plan.md and links from the main implementation plan/README. The plan covers the existing log-viewer changes, stable event snapshots, public-report preview and consent, independent Node 8 HTTPS transport, owner-approved enrollment, a Worker/D1 service with GitHub App credentials only server-side, indexed quotas, bounded offline/manual retry, and explicit reconciliation of ambiguous GitHub creation outcomes. It includes proposed limits/retention, source layout, tests, free-tier CPU benchmarking and owner approval gates for live resources, one synthetic GitHub issue and any parked car install. Official GitHub/Cloudflare docs were checked; no account resources, credentials, issues or vehicle changes were created. This turn changes planning documentation only, so runtime tests are not applicable; document links and whitespace are checked before delivery.
