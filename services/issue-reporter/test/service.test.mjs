@@ -11,15 +11,15 @@ const root=fileURLToPath(new URL('..',import.meta.url));
 const fixture=JSON.parse(readFileSync(new URL('../../../docs/reporting/fixtures/report-v1.json',import.meta.url)));
 const secret=()=>randomBytes(32).toString('hex'), id=()=>randomBytes(16).toString('hex');
 const hash=value=>createHash('sha256').update(value).digest('hex');
-let mf,db;
+let mf,db,migrationStatements;
 before(async()=>{
  execFileSync(process.execPath,[root+'/node_modules/wrangler/bin/wrangler.js','deploy','--dry-run','--outdir','../../dist/issue-reporter-test'],{cwd:root,stdio:'pipe'});
  mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:readFileSync(root+'/../../dist/issue-reporter-test/worker.js','utf8'),compatibilityDate:'2026-12-04',d1Databases:['DB'],bindings:{REPORTS_ENABLED:'true'}}));
  db=await mf.getD1Database('DB');
  // SQLite's own complete_statement parser respects the semicolons inside triggers.
- const statements=JSON.parse(execFileSync('python3',['-c',
+ migrationStatements=JSON.parse(execFileSync('python3',['-c',
   "import sqlite3,json,sys; s=''; out=[]\nfor line in sys.stdin:\n s+=line\n if sqlite3.complete_statement(s): out.append(s); s=''\nassert not s.strip(); print(json.dumps(out))"],{input:readFileSync(root+'/migrations/0001_enrollment.sql','utf8')+'\n'+readFileSync(root+'/migrations/0002_delivery.sql','utf8'),encoding:'utf8'}));
- for(const sql of statements) await db.prepare(sql).run();
+ for(const sql of migrationStatements) await db.prepare(sql).run();
 });
 after(async()=>{if(mf) await mf.dispose();});
 beforeEach(async()=>{await db.batch(['DELETE FROM reports','DELETE FROM pairings','DELETE FROM rate_counters'].map(sql=>db.prepare(sql)));});
@@ -135,4 +135,21 @@ test('bounded cleanup removes stale private bodies but preserves duplicate/outco
  await db.prepare("UPDATE reports SET state='uncertain',created_at=? WHERE id=?").bind(now-8*86400,value.reportId).run();
  await cleanup(db,now);const row=await db.prepare('SELECT * FROM reports WHERE id=?').bind(value.reportId).first();
  assert.equal(row.body,null);assert.equal(row.state,'needs_review');assert.equal(row.id,value.reportId);assert(row.payload_hash);
+});
+
+test('configured Worker enrollment-to-issue HTTP flow uses mocked GitHub and suppresses duplicate POSTs',async()=>{
+ const f=fake();
+ const local=new Miniflare(convertV4MiniflareOptions({modules:true,script:readFileSync(root+'/../../dist/issue-reporter-test/worker.js','utf8'),compatibilityDate:'2026-12-04',d1Databases:['DB'],bindings:{...testEnv,REPORTS_ENABLED:'true'},
+  outboundService:async request=>f.fetch(request.url,{method:request.method,redirect:'manual',headers:{Authorization:request.headers.get('authorization'),'X-GitHub-Api-Version':request.headers.get('x-github-api-version')},body:request.method==='POST'?await request.text():undefined})}));
+ try{
+  const database=await local.getD1Database('DB');for(const sql of migrationStatements)await database.prepare(sql).run();
+  const credential=secret(),proof=secret();
+  const send=async(path,body,token)=>{const response=await local.dispatchFetch('https://report.test'+path,{method:body?'POST':'GET',headers:{...(body?{'content-type':'application/json'}:{}),...(token?{authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:response.status,body:await response.json()};};
+  const pairing=await send('/v1/pairings',{schemaVersion:1,credential,proof});assert.equal(pairing.status,201);
+  await database.prepare("UPDATE pairings SET state='approved',credential_expires_at=? WHERE id=?").bind(Math.floor(Date.now()/1000)+3600,pairing.body.pairingId).run();
+  const value=report();let result=await send('/v1/reports',value,credential);assert.equal(result.status,200,JSON.stringify({result,calls:f.calls,failure:await database.prepare('SELECT failure_code FROM reports').first()}));assert.equal(result.body.state,'created');assert.equal(result.body.issueNumber,37);
+  result=await send('/v1/reports',value,credential);assert.equal(result.status,200);assert.equal(f.creates,1);
+  assert.equal((await send('/v1/reports/'+value.reportId,undefined,credential)).body.issueNumber,37);
+  assert.equal((await database.prepare('SELECT body FROM reports').first()).body,null);
+ }finally{await local.dispose();}
 });

@@ -16,7 +16,7 @@ export function github(env,options={}) {
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
   let response, reader;
   try {
-   response=await fetcher(ROOT+path,{method,redirect:'error',signal:ctrl.signal,headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,
+   response=await fetcher(ROOT+path,{method,redirect:'manual',signal:ctrl.signal,headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,
     'X-GitHub-Api-Version':'2026-03-10','User-Agent':'FitViewer-Issue-Reporter',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
    if(!response.ok) failure(response.status===429||response.status===403?'github_throttled':response.status===401?'github_auth':response.status===422?'github_validation':'github_unavailable',mayCreate&&response.status>=500);
    if(!/^application\/json(?:;|$)/i.test(response.headers.get('content-type')||'')) failure('github_response',mayCreate);

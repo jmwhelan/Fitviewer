@@ -12,8 +12,9 @@ export async function deliver(db,env,id,installation,now,options){
  try{number=await remote(env,options).create(contract.parse(claimed.body));}
  catch(error){
   // Ambiguous network outcomes are never made eligible for another issue POST.
-  await db.prepare("UPDATE reports SET state=?,updated_at=? WHERE id=? AND state='in_flight'")
-   .bind(error.uncertain?'uncertain':'needs_review',now,id).run();
+  const code=['github_setup','github_auth','github_throttled','github_validation','github_unavailable','github_response','github_network'].includes(error.code)?error.code:'delivery_failed';
+  await db.prepare("UPDATE reports SET state=?,updated_at=?,failure_code=? WHERE id=? AND state='in_flight'")
+   .bind(error.uncertain?'uncertain':'needs_review',now,code,id).run();
   return null;
  }
  // If this write fails, in_flight survives; a later read reconciles instead of creating again.

@@ -69,7 +69,7 @@ async function handle(request,env) {
     if(!pairing&&!poll&&!submit&&!status) refuse(404,'not_found');
     if(request.method!==(status?'GET':'POST')) refuse(405,'method');
     // Fixed global per-minute caps; no IP, device or camera identifiers collected.
-    await throttle(db,'requests',now,120);
+    await throttle(db,'requests',now,40);
     if(pairing) {
         if(request.headers.has('authorization')) refuse(400,'invalid_request');
         await throttle(db,'pairings',now,10);

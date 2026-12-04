@@ -11,7 +11,7 @@ export function fake(options={}) {
  const calls=[]; const state={creates:0,tokens:0,issues:[],calls};
  state.fetch=async(url,request)=>{
   calls.push({url,method:request.method});
-  assert(url.startsWith('https://api.github.com/'));assert.equal(request.redirect,'error');assert.equal(request.headers['X-GitHub-Api-Version'],'2026-03-10');
+  assert(url.startsWith('https://api.github.com/'));assert.equal(request.redirect,'manual');assert.equal(request.headers['X-GitHub-Api-Version'],'2026-03-10');
   if(url.endsWith('/access_tokens')){
    state.tokens++;
    const jwt=request.headers.Authorization.slice(7),[head,payload,signature]=jwt.split('.');
