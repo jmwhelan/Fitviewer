@@ -879,6 +879,8 @@ async function main() {
     assert(recordingFailure('media_failed', { detail: 'http_status', httpStatus: 404 }).includes('HTTP 404'));
     assert(recordingFailure('unsupported', { codec: 'hevc' }).includes('H.265/HEVC'));
     assert(recordingFailure('unsupported', { codec: 'h264', width: 3840, height: 2160 }).includes('3840x2160'));
+    assert(!recordingFailure('media_failed', { codec: 'h264', width: 2560, height: 1440 }).includes('Playback currently'));
+    assert(recordingFailure('unsupported', { codec: 'h264', width: 2562, height: 1440 }).includes('2560x1440'));
     protocolTests();
     await transportTests();
     await viewSwitchTests();

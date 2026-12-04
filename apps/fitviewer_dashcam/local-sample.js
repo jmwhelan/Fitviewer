@@ -15,8 +15,8 @@ const TERMINAL = {
     lease_expired: 'Playback helper heartbeat timed out. Select Play to retry.',
     ended: 'Sample finished. Select Play to replay.',
     stopped: 'Stopped.',
-    decoder_failed: 'The local decoder stopped with an error.',
-    unsupported: 'This video format is unsupported. Try an H.264 recording up to 1080p.',
+    decoder_failed: 'Decoder could not play this video. Codec/profile or hardware support may be incompatible.',
+    unsupported: 'This video format is unsupported. Try 8-bit H.264 up to 2560x1440.',
     recording_unconfirmed: 'Preview stopped because recording could not be confirmed.',
     too_large: 'Video reached the buffer limit or available space.',
     cache_unavailable: 'BMW temporary video storage is unavailable. The local test clip is still available.',
@@ -35,7 +35,7 @@ function recordingFailure(event, fields) {
     if (fields.workerExit && ['started', 'connecting', 'headers_received', 'checking_space', 'opening_file', 'receiving', 'worker_exit'].indexOf(fields.detail) >= 0)
         return 'Recording worker exited (' + fields.workerExit + ') during ' + fields.detail.replace(/_/g, ' ') + '. See Logs.';
     if (fields.codec === 'hevc') return 'This recording uses H.265/HEVC. Playback currently requires H.264.';
-    if (fields.width > 1920 || fields.height > 1080) return 'Recording is ' + fields.width + 'x' + fields.height + '. Playback currently supports up to 1920x1080.';
+    if (fields.width > 2560 || fields.height > 1440) return 'Recording is ' + fields.width + 'x' + fields.height + '. Playback currently accepts up to 2560x1440.';
     const messages = {
         http_status: fields.httpStatus ? 'Recording download returned HTTP ' + fields.httpStatus + '. Check the camera address or try another clip.' : 'Camera rejected the recording download.',
         response_encoding: 'Camera used an unsupported recording download encoding.',

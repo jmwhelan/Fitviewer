@@ -1,9 +1,13 @@
+// Fit Viewer modifications 2026-12: bounded 1440p SPS and decode-surface validation.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
 // Modified 2026-11 by JustAnotherPU for RideTube (GPL-3.0 section 5(a)): frames in display order with their timestamps, VPP fit/fill into the output size (or the picture alone at most at source size), NV12 planes out, VP9 through the unit's MSDK VP9 plugin.
 // From github.com/robertnisipeanu/idrive-apps, native/waze-on-cluster/src/decoder_msdk.cpp.
 #include "decoder_msdk.h"
 #include "fit.h"
+#ifdef YTDEC_FITVIEWER
+#include "fitviewer_limits.h"
+#endif
 #include "nal_reader.h"
 
 #include "mfx/mfxplugin.h"
@@ -301,6 +305,16 @@ bool Decoder::State::start(const AccessUnit &au)
     dec.mfx.DecodedOrder = 0;
 
     const mfxFrameInfo &in = dec.mfx.FrameInfo;
+#ifdef YTDEC_FITVIEWER
+    /* Validate the SPS-derived allocation size, including sequence changes.
+     * The compressed index's dimensions are not a substitute for this. */
+    if (!fitviewer_source_size(in.Width, in.Height) || !in.CropW || !in.CropH ||
+        (uint32_t)in.CropX + in.CropW > in.Width || (uint32_t)in.CropY + in.CropH > in.Height ||
+        in.ChromaFormat != MFX_CHROMAFORMAT_YUV420 ||
+        (in.BitDepthLuma && in.BitDepthLuma != 8) || (in.BitDepthChroma && in.BitDepthChroma != 8))
+        return fail("Fit Viewer requires H.264 8-bit 4:2:0 input up to 2560x1440");
+#endif
+
     const Fit g = fit_frame(in.CropX, in.CropY, in.CropW, in.CropH, in.AspectRatioW, in.AspectRatioH, out_w, out_h,
                             fill, no_upscale);
     w = g.w;
@@ -340,6 +354,11 @@ bool Decoder::State::start(const AccessUnit &au)
     sts = MFXVideoVPP_QueryIOSurf(session, &vpp, vpp_req);
     if (sts < MFX_ERR_NONE)
         return fail(mfx_error("MFXVideoVPP_QueryIOSurf", sts));
+#ifdef YTDEC_FITVIEWER
+    if (!fitviewer_surface_pool(in.Width, in.Height,
+            (uint32_t)dec_req.NumFrameSuggested + vpp_req[0].NumFrameSuggested))
+        return fail("Fit Viewer decode surface budget exceeded");
+#endif
     mfxU16 n = (mfxU16)(dec_req.NumFrameSuggested + vpp_req[0].NumFrameSuggested);
 
     /* Opaque surfaces: the application passes surface headers only, and MSDK

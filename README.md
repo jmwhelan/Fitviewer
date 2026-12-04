@@ -36,12 +36,12 @@ The independent package IDs are `fitviewer_dashcam` (app) and `fitviewer-local` 
 | Live keepalive | Version 0.4.8 added five-second RTSP keepalives. An 18-second simulated session passed; the actual camera fix is unconfirmed. |
 | Camera views | Version 0.4.9 implements the documented `3028` command and active-recording checks before/after switching. Fit Viewer on-car acceptance is pending. |
 | SD-card playback | Earlier complete-download playback failed on the car. Progressive playback passed simulated range-capable HTTP tests; actual camera playback and byte-range behavior remain unconfirmed. |
-| Owner recording evidence | A vehicle photo reports a 2560×1440 recording, which exceeds the current 1920×1080 limit and remains unsupported. |
-| Video formats | H.264 up to 1920×1080, 1–60 fps. H.265/HEVC and higher resolutions are unsupported. Recording containers: MP4, MOV, MPEG-TS. |
+| Owner recording evidence | A vehicle photo identified a 2560×1440 recording blocked by the old input cap. Version 0.4.11 accepts that H.264 source size; actual MGU hardware playback remains unverified. |
+| Video formats | 8-bit 4:2:0 H.264 input up to 2560×1440, 1–60 fps, scaled by the existing GPU VPP path into a 640×360 renderer surface. H.265/HEVC, 10-bit input and larger frames are unsupported. Hardware/profile compatibility still requires vehicle acceptance. Recording containers: MP4, MOV, MPEG-TS. |
 | Storage/session limits | Prepared-video output is limited to 256 MiB; sessions end after approximately ten minutes. Live currently accumulates a bounded session file rather than an indefinite rolling buffer. |
 | Recording preservation | Live requires fresh active-recording confirmation. View switching checks it before/after. No recording-stop fallback is implemented; continuity still needs camera-specific verification. |
 | USB export | A readable installation drive can still be mounted read-only. Fit Viewer refuses unwritable drives and does not remount them. |
-| Hardware decoding | Uses the RideTube-derived Intel Media SDK decoder. Actual hardware-decoder selection and resource behavior on this vehicle remain unverified. |
+| Hardware decoding | Uses the RideTube-derived Intel Media SDK decoder. Actual hardware-decoder support and resource behavior at 1440p on this vehicle remain unverified. Fit Viewer bounds SPS dimensions and estimated decode-surface plane storage; incompatible/no-output decodes stop with an error. |
 | Wi-Fi / CarPlay | Manual association works according to owner reports. Automatic coexistence and recovery across vehicles are not established. |
 
 Do not rely on Fit Viewer to configure the dashcam, preserve footage, or establish that the camera is recording correctly. Verify recording on the camera before, during, and after testing. Stop using the app if recording, OEM functions, resource usage, or head-unit stability degrades.
@@ -55,7 +55,7 @@ Do not rely on Fit Viewer to configure the dashcam, preserve footage, or establi
 
 ## Add Fit Viewer as an MGU Store source
 
-In MGU Store's source settings, add **`jmwhelan/Fitviewer`** (or `https://github.com/jmwhelan/Fitviewer`) and select **Releases**. The dedicated [`catalog` release](https://github.com/jmwhelan/Fitviewer/releases/tag/catalog) lists both the app and its native helper, with dependencies, ID7 compatibility, sizes, and SHA-256 hashes. Adding this source exposes experimental 0.4.10 builds; it does not make them a stable release or install them without your action.
+In MGU Store's source settings, add **`jmwhelan/Fitviewer`** (or `https://github.com/jmwhelan/Fitviewer`) and select **Releases**. The dedicated [`catalog` release](https://github.com/jmwhelan/Fitviewer/releases/tag/catalog) lists both the app and its native helper, with dependencies, ID7 compatibility, sizes, and SHA-256 hashes. Adding this source exposes experimental 0.4.11 builds; it does not make them a stable release or install them without your action.
 
 For an HTTPS catalog source, use:
 
@@ -69,17 +69,17 @@ Use one source/channel for an installation, rather than installing duplicate cop
 
 ## Download and install
 
-Use the matching app/helper files from the [0.4.10 prerelease](https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.10), or check [all releases](https://github.com/jmwhelan/Fitviewer/releases).
+Use the matching app/helper files from the [0.4.11 prerelease](https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.11), or check [all releases](https://github.com/jmwhelan/Fitviewer/releases).
 
 1. Review the known limitations above and the [vehicle test plan](docs/vehicle-test-plan.md). Installation is a manual owner decision; test parked with safe power conditions.
-2. Download `fitviewer-usb-0.4.10.zip` and extract it to the root of a USB drive already supported by MGU Store. Preserve this layout:
+2. Download `fitviewer-usb-0.4.11.zip` and extract it to the root of a USB drive already supported by MGU Store. Preserve this layout:
 
    ```text
    mgu-repo/
      fitviewer/
        catalog.json
-       fitviewer_dashcam@0.4.10.tgz
-       fitviewer-local@0.4.10.tgz
+       fitviewer_dashcam@0.4.11.tgz
+       fitviewer-local@0.4.11.tgz
    ```
 
 3. Open **MGU Store → USB** and install/update **both Fit Viewer and Fit Viewer local playback** to the same version. A pending helper update may complete after the next normal head-unit start; follow the Store's own prompts.
@@ -155,6 +155,7 @@ git clone https://github.com/robertnisipeanu/mgu-store.git ../mgu-store
 git -C ../mgu-store checkout 5a4d953a057a1646b26b79e5b5e2a5114a5d8660
 make -C native/ytdec fitviewer-target
 make -C native/fitviewer-local target
+python3 tools/test_fitviewer_resolution.py
 python3 tools/fitviewer_package.py
 node tools/test_fitviewer_release.js
 ```

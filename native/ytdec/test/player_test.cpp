@@ -3,6 +3,7 @@
  * decoder that reorders like a DPB. Fake time: every step gets `now`. */
 #undef NDEBUG
 #include "../src/fit.h"
+#include "../src/fitviewer_limits.h"
 #include "../src/index.h"
 #include "../src/mgvf.h"
 #include "../src/player.h"
@@ -287,6 +288,20 @@ void test_fit()
     /* 1080p: scaled down to the picture's place, 1280x720, no bars */
     f = fit_frame(0, 0, 1920, 1080, 1, 1, 1920, 720, false, true);
     assert(f.w == 1280 && f.h == 720 && f.src_w == 1920 && f.src_h == 1080);
+    /* The owner's 1440p source still yields only a 640x360 renderer frame. */
+    f = fit_frame(0, 0, 2560, 1440, 1, 1, 640, 360, false, false);
+    assert(f.w == 640 && f.h == 360 && f.pic_w == 640 && f.pic_h == 360);
+    assert(f.src_w == 2560 && f.src_h == 1440 && f.src_x == 0 && f.src_y == 0);
+    assert(f.w * f.h * 3 / 2 == 345600);
+    assert(fitviewer_source_size(2560, 1440));
+    assert(fitviewer_source_size(1920, 1088));  /* SPS-aligned 1080p allocation */
+    assert(!fitviewer_source_size(2562, 1440) && !fitviewer_source_size(2560, 1442));
+    assert(!fitviewer_source_size(2559, 1440) && !fitviewer_source_size(0, 1440));
+    assert(!fitviewer_source_size(3840, 2160));
+    assert(fitviewer_surface_pool(2560, 1440, 24));
+    assert(!fitviewer_surface_pool(2560, 1440, 25));
+    assert(!fitviewer_surface_pool(2560, 1440, 0));
+    assert(!fitviewer_surface_pool(2560, 1440, UINT32_MAX));
     /* 720p (Wi-Fi): its own size; a 2.39:1 film fills (crops under 15 %) at the source's resolution */
     f = fit_frame(0, 0, 1280, 720, 1, 1, 1920, 720, false, true);
     assert(f.w == 1280 && f.h == 720);
@@ -625,6 +640,32 @@ void test_vp9()
     printf("  vp9 index, seek and codec failure ok\n");
 }
 
+#ifdef YTDEC_FITVIEWER
+void test_fitviewer_hardware_refusal()
+{
+    class H264Reject : public Vp9Fake {
+    public:
+        bool set_codec(uint32_t c, std::string *) override { return c == 0; }
+    };
+    for (const char *mode : {"fail", "silent"}) {
+        for (int count : {10, 100}) {
+            std::string d = tmpdir();
+            const Stream s = make_stream(count);
+            write_file(d + "/video.h264", s.video);
+            write_file(d + "/index.bin", index_bytes(s, s.recs.size()));
+            H264Reject v;
+            v.mode = mode;
+            Rig r(d, &v);
+            r.clock(0);
+            r.run(5000);
+            assert(r.p->fatal == Player::kCodecFailed && r.count("error") == 1);
+            assert(r.count("eof") == 0 && r.p->shown == 0);
+        }
+    }
+    printf("  Fit Viewer H.264 hardware refusal/no output fails closed ok\n");
+}
+#endif
+
 void test_local_sample(const std::string &d)
 {
     Index idx;
@@ -686,6 +727,9 @@ int main(int argc, char **argv)
     test_idle_owed_frame(tmpdir(), s);
     test_eof_no_rename(tmpdir(), s);
     test_vp9();
+#ifdef YTDEC_FITVIEWER
+    test_fitviewer_hardware_refusal();
+#endif
     printf("player_test: all passed\n");
     return 0;
 }

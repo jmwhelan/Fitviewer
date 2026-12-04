@@ -206,14 +206,20 @@ bool Player::feed_one(int64_t now)
     next_++;
     fed_++;
     std::string err;
+    bool require_output = idx_.codec != 0;
+#ifdef YTDEC_FITVIEWER
+    /* A rejected H.264 hardware configuration must not look like a blank
+     * successful player. Preserve RideTube's existing recovery policy. */
+    require_output = true;
+#endif
     if (!dec_->feed(au_.data(), au_.size(), pts, picture, [&](const woc::VideoFrame &f) { on_frame(f, now); },
                     &err)) {
         if (err != last_err_)
             log_("decode: record " + std::to_string(next_ - 1) + ": " + err);
         last_err_ = err;
-        if (idx_.codec && !decoded)
+        if (require_output && !decoded)
             codec_failed("first frame: " + err);
-    } else if (idx_.codec && !decoded && fed_ >= (uint64_t)kCodecProbe) {
+    } else if (require_output && !decoded && fed_ >= (uint64_t)kCodecProbe) {
         codec_failed("no frame out of " + std::to_string(fed_) + " records");
     }
     return true;
@@ -284,6 +290,12 @@ int Player::step(int64_t now)
             dec_->flush([&](const woc::VideoFrame &f) { on_frame(f, now); });
             flushed_ = true;
         }
+#ifdef YTDEC_FITVIEWER
+        if (flushed_ && queue_.empty() && !decoded) {
+            codec_failed("no decoded frames");
+            return 0;
+        }
+#endif
         if (flushed_ && queue_.empty() && !eof_sent) {
             emit_("{\"ev\":\"eof\"}");
             log_("eof");

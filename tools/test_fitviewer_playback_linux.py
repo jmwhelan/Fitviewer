@@ -150,6 +150,12 @@ with tempfile.TemporaryDirectory() as temp:
                         body = (fixture_dir / 'hevc.mp4').read_bytes()
                     elif self.path == '/media/CARDV/Movie/transport.ts':
                         body = (fixture_dir / 'recording.ts').read_bytes()
+                    elif self.path == '/media/CARDV/Movie/1440.mp4':
+                        body = (fixture_dir / '1440.mp4').read_bytes()
+                    elif self.path == '/media/CARDV/Movie/width-over.mp4':
+                        body = (fixture_dir / 'width-over.mp4').read_bytes()
+                    elif self.path == '/media/CARDV/Movie/high10.mp4':
+                        body = (fixture_dir / 'high10.mp4').read_bytes()
                     elif self.path == '/media/CARDV/Movie/slow.mp4':
                         body = clip
                     elif self.path == '/media/CARDV/Movie/test.mp4':
@@ -190,11 +196,14 @@ with tempfile.TemporaryDirectory() as temp:
                 try:
                     play('recording', 'ready', 'ended', config=config)
                     play('recording', 'ready', 'ended', target='/CARDV/Movie/slow.mp4', config=config)
+                    play('recording', 'ready', 'ended', target='/CARDV/Movie/1440.mp4', config=config)
                     play('recording', 'ready', 'ended', target='/CARDV/Movie/transport.ts', config=config)
                     for name, event, detail in (('missing', 'media_failed', 'container_open'),
                                                 ('corrupt', 'media_failed', 'container_open'),
                                                 ('xml', 'media_failed', 'container_open'),
-                                                ('hevc', 'unsupported', 'unsupported_video')):
+                                                ('hevc', 'unsupported', 'unsupported_video'),
+                                                ('width-over', 'unsupported', 'unsupported_video'),
+                                                ('high10', 'unsupported', 'unsupported_video')):
                         play('recording', event, target='/CARDV/Movie/' + name + '.mp4', config=config, detail=detail)
                         assert not list(cache.iterdir()), 'failed recording cache was not cleared'
                     assert not list(cache.iterdir()), 'recording cache was not cleared'

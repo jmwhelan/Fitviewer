@@ -10,7 +10,7 @@ Add `jmwhelan/Fitviewer` in Store source settings and select Releases. Alternati
 https://github.com/jmwhelan/Fitviewer/releases/download/catalog/catalog.json
 ```
 
-`catalog.json` at the repository root and in the `catalog` release uses schema 2. It lists the app and helper with their real versions, sizes, SHA-256 values, ID7 compatibility and dependency requirements. Its artifact URLs are absolute public HTTPS links to the immutable `v0.4.10` assets; relative USB filenames would resolve in the wrong release. No GitHub token is required for this public source.
+`catalog.json` at the repository root and in the `catalog` release uses schema 2. It lists the app and helper with their real versions, sizes, SHA-256 values, ID7 compatibility and dependency requirements. Its artifact URLs are absolute public HTTPS links to the immutable `v0.4.11` assets; relative USB filenames would resolve in the wrong release. No GitHub token is required for this public source.
 
 The dedicated catalog release is a discovery index, not a declaration that the app is stable. The actual versioned software release remains a prerelease. The pinned Store reader skips normal prereleases when scanning package releases, and tools need catalog metadata to retain their identity/dependencies reliably. No additional `mgu-store.json` is needed: the catalog provides titles and descriptions.
 

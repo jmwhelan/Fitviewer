@@ -29,9 +29,10 @@ HDR = $(wildcard src/*.h)
 .PHONY: all test target fitviewer-target target-in-docker fitviewer-target-in-docker clean
 all: test
 
-test: $(BUILD)/host/nal_reader_test $(BUILD)/host/player_test
+test: $(BUILD)/host/nal_reader_test $(BUILD)/host/player_test $(BUILD)/host/fitviewer_player_test
 	$(BUILD)/host/nal_reader_test
 	$(BUILD)/host/player_test
+	$(BUILD)/host/fitviewer_player_test
 
 $(BUILD)/host/nal_reader_test: test/nal_reader_test.cpp src/nal_reader.cpp src/nal_reader.h
 	mkdir -p $(@D)
@@ -40,6 +41,10 @@ $(BUILD)/host/nal_reader_test: test/nal_reader_test.cpp src/nal_reader.cpp src/n
 $(BUILD)/host/player_test: test/player_test.cpp $(HOST_SRC) $(HDR)
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -o $@ test/player_test.cpp $(HOST_SRC)
+
+$(BUILD)/host/fitviewer_player_test: test/player_test.cpp $(HOST_SRC) $(HDR)
+	mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -DYTDEC_FITVIEWER -o $@ test/player_test.cpp $(HOST_SRC)
 
 target fitviewer-target:
 	$(DOCKER_IMAGE)

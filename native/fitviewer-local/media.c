@@ -11,6 +11,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#include "../ytdec/src/fitviewer_limits.h"
 #include <libavcodec/bsf.h>
 #include <libavformat/avformat.h>
 /* Private API, pinned to FFmpeg 7.1.5 by the reproducible build. */
@@ -185,8 +186,8 @@ int main(int argc, char **argv)
     if ((stream = av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0)) < 0) goto done;
     AVStream *track = input->streams[stream];
     codec = track->codecpar;
-    if (codec->codec_id != AV_CODEC_ID_H264 || codec->width < 16 || codec->height < 16 ||
-        codec->width > 1920 || codec->height > 1080 || codec->width % 2 || codec->height % 2) {
+    if (codec->codec_id != AV_CODEC_ID_H264 || !fitviewer_source_size(codec->width, codec->height) ||
+        (codec->format != AV_PIX_FMT_NONE && codec->format != AV_PIX_FMT_YUV420P && codec->format != AV_PIX_FMT_YUVJ420P)) {
         failure = "unsupported_video";
         result = 3;
         goto done;
