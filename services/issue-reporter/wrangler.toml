@@ -6,12 +6,13 @@ workers_dev = true
 [vars]
 # No report is accepted until setup and tests have been approved.
 REPORTS_ENABLED = "false"
+GITHUB_REPOSITORY_ID = "1483825863"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "fitviewer-issue-reporter"
-# Local-only placeholder. Replace with the approved live database UUID at deployment.
-database_id = "00000000-0000-0000-0000-000000000000"
+# Owner-approved live database; IDs are public configuration, never credentials.
+database_id = "c3caa0a6-d5e1-4b88-bf53-6c4abbf373f6"
 migrations_dir = "migrations"
 
 [observability]

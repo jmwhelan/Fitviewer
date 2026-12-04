@@ -1,18 +1,18 @@
 # Reporting setup and remaining acceptance gates
 
-Status 2026-12-04: source implementation for enrollment, per-error preview, private queue, HTTPS client, Worker/D1 delivery and reconciliation is host-tested. Vehicle testing is deferred at the owner's request. The public Store catalog and release remain 0.4.11; these source changes are not a published reporting release. No production reporting Worker/D1 or GitHub App has been created by this work.
+Status 2026-12-04: source implementation for enrollment, per-error preview, private queue, HTTPS client, Worker/D1 delivery and reconciliation is host-tested. Vehicle testing is deferred at the owner's request. The public Store catalog and release remain 0.4.11; these source changes are not a published reporting release. The owner approved live setup. The production Worker/database are now deployed with submissions disabled; the owner has created/installed the GitHub App, and private-key configuration/verification is pending.
 
 ## Reviewable deployment
 
 - Worker name: `fitviewer-issue-reporter`; source/config/migrations: `services/issue-reporter/`.
-- Database name: `fitviewer-issue-reporter`, binding `DB`. The all-zero committed UUID is local only.
+- Database name: `fitviewer-issue-reporter`, binding `DB`. The committed database UUID now identifies the owner-approved live database; it is not a credential.
 - Submission switch: `REPORTS_ENABLED=false` until live configuration, quota/CPU checks and issue-test approval.
 - Destination: public `jmwhelan/Fitviewer` issues; no arbitrary repository, URL, attachments or free text.
 - GitHub App: Issues read/write and required metadata only; install only on this repository. No webhook required.
 - Five reports/device/day, twenty globally/day, bounded pairing/request limits. Actual free-tier CPU usage, especially cold RSA signing, still needs live measurement. No paid upgrade is authorized or configured.
 - Hourly cleanup removes old bodies/rate rows in bounded batches. Outcome tombstones remain with hard capacity ceilings pending retention review.
 
-Detailed route, approval, revocation, secret-entry and migration instructions are in the [service README](../../services/issue-reporter/README.md). Live resource creation remains the plan's setup gate; the previous Cloudflare login has Worker-only scopes and cannot provision D1 as-is.
+Detailed route, approval, revocation, secret-entry and migration instructions are in the [service README](../../services/issue-reporter/README.md). Live resource creation was approved by the owner. Cloudflare device authorization was refreshed with D1 and Worker verification scopes; no billing changes were made.
 
 ## Owner setup needed
 
@@ -45,3 +45,12 @@ python3 -B tools/test_fitviewer_log_export.py
 ```
 
 All app suites also pass on pinned Linux AMD64 Node 8.16.2 without public networking. Local TLS tests use ephemeral test certificates with a test-only CA injection; production code never disables verification. Service tests run real local Cloudflare D1 transactions and real RSA signatures with generated ephemeral keys and a fake GitHub API. Host results do not establish MGU internet reachability, free-tier CPU compliance or a successful real GitHub issue.
+
+
+## Live setup evidence (2026-12-04)
+
+Worker: https://fitviewer-issue-reporter.jasonwhelan.workers.dev . Initial version b193a4f4-1ae8-489f-800f-d0cdcdaccc61 has REPORTS_ENABLED=false, the DB binding, and public repository ID 1483825863. Both migrations applied successfully to the new dedicated database. Existing unrelated databases were not modified.
+
+`node services/issue-reporter/tools/live-check.mjs https://fitviewer-issue-reporter.jasonwhelan.workers.dev` passed real TLS 1.2/certificate verification, unauthorized/pending refusal, approval, disabled submission and expired-credential refusal. It sends only `{}` to the reports route, which cannot create an issue even if accidentally enabled. The synthetic credential was revoked in finally cleanup. Database inspection confirmed zero report rows and one revoked synthetic enrollment. This is host-to-live-service evidence, not MGU acceptance.
+
+The host-only `configure-github.mjs` utility accepts the non-secret App ID, an owner-provided PEM file path outside this repository, and --check or --apply. It verifies exact App permissions, owner and one selected installation/repository using an ephemeral metadata-only GitHub token, revokes that token, converts the key to PKCS#8 in memory, and passes it through Wrangler secret stdin. It prints public identifiers/fixed results only. The local file is tightened to mode 0600. A successful --apply must be followed by Worker deploy to apply the public IDs; report submissions stay disabled throughout. No private key or installation token is accepted in chat or stored in source.

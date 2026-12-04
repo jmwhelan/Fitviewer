@@ -1,6 +1,6 @@
 # Fit Viewer issue reporter (in development)
 
-Phases 2–3 implement enrollment, report reservation, GitHub App delivery and conservative reconciliation. The committed configuration disables submissions; tests use a fake GitHub API. Nothing is deployed by these instructions' local commands. Ordinary camera use has no dependency on this service.
+Phases 2–3 implement enrollment, report reservation, GitHub App delivery and conservative reconciliation. The committed configuration disables submissions; host tests use a fake GitHub API. The owner-approved live Worker/database are deployed, with GitHub key setup still pending. Nothing is deployed by these instructions' local commands. Ordinary camera use has no dependency on this service.
 
 ## Local setup and checks
 
@@ -37,9 +37,9 @@ Authorization is `Bearer <device credential>`. POST `/v1/reports` uses the stric
 
 Indexed SQLite triggers enforce five new reports per installation and twenty globally in a rolling 24-hour period, atomically with insertion. Pairing limits are ten starts per UTC minute, twenty unexpired pending and one hundred starts per rolling day. All recognized requests share a 40/minute cap. These limits protect service work; provider traffic quotas can still be exhausted by hostile traffic. No IP addresses are stored. Service errors are fixed codes, with no request/credential/SQL-body logging or echo. No CORS, redirects, arbitrary destinations, camera URLs or credentials in query strings are supported.
 
-## Deployment review (not performed)
+## Live deployment (submissions disabled)
 
-Before live deployment, create the separately approved D1 database, replace the all-zero local placeholder UUID in wrangler.toml, apply migrations with `wrangler d1 migrations apply DB --remote`, and deploy with submissions disabled. The earlier login has Worker permissions only; D1 setup needs an appropriate Cloudflare login. Keep server keys in Wrangler secrets and out of source/config variables. Check plan availability and CPU/row limits before enabling submissions. A GitHub App and the setup/CPU/end-to-end gates below are required before enabling production submissions.
+Before live deployment, create the separately approved D1 database, use the reviewed database UUID in wrangler.toml, apply migrations with `wrangler d1 migrations apply DB --remote`, and deploy with submissions disabled. The earlier login has Worker permissions only; D1 setup needs an appropriate Cloudflare login. Keep server keys in Wrangler secrets and out of source/config variables. Check plan availability and CPU/row limits before enabling submissions. A GitHub App and the setup/CPU/end-to-end gates below are required before enabling production submissions.
 
 D1 transactions and local migration behavior follow [Cloudflare's D1 database API](https://developers.cloudflare.com/d1/worker-api/d1-database/) and [migration documentation](https://developers.cloudflare.com/workers/wrangler/commands/d1/).
 
@@ -53,4 +53,15 @@ Delivery transitions reserved → in_flight before the issue POST, then created 
 
 Hourly bounded cleanup deletes expired rate-counter rows and expired unreferenced enrollments, and removes report bodies after seven days while preserving ID/hash/outcome metadata. Completed reports drop bodies immediately. Metadata currently stays retained, with hard ceilings of 1,000 report and enrollment rows; the service fails closed at capacity. Thirty-day outcome-metadata deletion remains deferred until duplicate retention policy is reviewed. This conservative deviation avoids re-enabling an old event after deleting its tombstone.
 
-Before enabling REPORTS_ENABLED, prove configured secrets, free-tier CPU budget (including cold RSA signing), local/mocked tests and synthetic live authentication. Creating one clearly marked real test issue needs separate owner approval. There has been no live service/D1 deployment or real issue creation for this implementation. A reporting timeout may mean the issue exists; the client must preserve its report ID and check status, never generate a fresh report as a retry.
+Before enabling REPORTS_ENABLED, prove configured secrets, free-tier CPU budget (including cold RSA signing), local/mocked tests and synthetic live authentication. Creating one clearly marked real test issue needs separate owner approval. The owner-approved Worker/D1 deployment has completed with submissions disabled; no real issue has been created. A reporting timeout may mean the issue exists; the client must preserve its report ID and check status, never generate a fresh report as a retry.
+
+
+Owner setup tools (host Node 24):
+
+```sh
+node tools/configure-github.mjs APP_ID /absolute/private/path/app.pem --check
+node tools/configure-github.mjs APP_ID /absolute/private/path/app.pem --apply
+node tools/live-check.mjs https://fitviewer-issue-reporter.jasonwhelan.workers.dev
+```
+
+`--check` verifies App/installation permissions and exactly one selected repository with a metadata-only token that it revokes afterward. `--apply` additionally writes public IDs and transfers PKCS#8 key material through Wrangler secret stdin. Keys must be outside the repo and are never printed. Deploy afterward to apply public variables. The live check creates/approves/expires/revokes one synthetic enrollment and sends only an invalid report body; it cannot create a GitHub issue. Run it only as the authenticated owner against the reviewed endpoint/database.
