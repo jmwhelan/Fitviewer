@@ -1,215 +1,165 @@
-# RideTube
+# Fit Viewer
 
-[English](README.md) · [简体中文](README.zh-CN.md)
+**Work in progress — experimental software for rooted BMW iDrive 7 (MGU) head units.**
 
-RideTube shows in English, French, Dutch, German, Spanish, Italian, Portuguese, Russian, Simplified Chinese or Korean
-(Language setting). Chinese translation by 小白151
-(JackieZ123430). The [Chinese guide](README.zh-CN.md) includes setup, playback settings, and font coverage.
+Fit Viewer connects the head unit directly to a FITCAMX dashcam over Wi-Fi to show live video, browse SD-card recordings, and play supported clips. It installs through [MGU Store](https://github.com/robertnisipeanu/mgu-store) as its own app and playback helper. A phone, cloud account, and internet connection are not required during normal camera use.
 
-Write-up: [RideTube on Everything Patched](https://everythingpatched.com/posts/ridetube/).
+This project adapts the proven [RideTube](https://github.com/JustAnotherPU/ridetube) application kit and video-decoder infrastructure. It is unofficial and is not affiliated with BMW, FITCAMX, or their manufacturers.
 
-> **Experimental and unofficial.** RideTube is an unofficial client for YouTube. It is not affiliated with,
-> endorsed by or sponsored by Google or YouTube. Use it at your own risk. You are responsible for following
-> YouTube's Terms of Service and the laws of your country, and for using it safely: by default the picture
-> shows only while the car is parked.
+> **Development status:** the owner has demonstrated live video on a 2020 BMW X3 G01 with iDrive 7. Sustained Live operation, SD-card playback, and the new view-switching controls still require vehicle acceptance. Host tests and simulated-camera tests do not establish real-head-unit compatibility.
+>
+> **Use only while safely parked. Current feature-validation builds do not enforce Fit Viewer's Park/zero-speed checks.** The Passenger viewing setting is not an effective substitute for those checks during this validation phase. iDrive display restrictions and app visibility/lifecycle controls remain in place. Restoring authoritative vehicle-state gating is outstanding work before a general-use release.
 
-| | |
-|---|---|
-| ![Home](docs/media/home.png) | ![Player](docs/media/player.png) |
-| Home: your shelves, Continue watching first | The player, with chapters on the progress bar |
-| ![Podcast mode while driving](docs/media/driving.png) | ![Sign in](docs/media/signin.png) |
-| While driving: the sound plays on, no picture | Sign in with a code on your phone |
+![Fit Viewer Live controls](docs/media/fitviewer-live.png)
 
-Rendered on a computer with demo data (Blender open movie titles), not photographed in a car.
+*Host-rendered UI preview with a placeholder video surface, not a photograph of vehicle playback.*
 
-RideTube plays videos on the BMW iDrive 7 head unit (MGU), installed from the MGU Store. Everything runs on
-the car, over the car's own internet connection:
+## Current features
 
-- **Home**, **Subscriptions**, **Watch later**, **History** and your **Playlists**, once you sign in on the car
-  with the TV device sign-in (a code to enter on your phone; RideTube never sees your password).
-- When a list runs out, the first related video plays after a 5 s countdown. The steering wheel's next button
-  skips a segment, a video or a chapter, or goes to a related video.
-- Search, channel pages, chapters, the video quality and fill or fit for the picture.
-- Skip segments from [SponsorBlock](https://sponsor.ajay.app) (sponsors, self-promotion, intros and similar).
-- The sound plays through the car's own media player.
-- While driving, the picture is replaced by a podcast view (title, progress, controls) and the sound plays on.
-  The picture comes back when the car is parked again.
-- Videos stream. The head unit fetches about 2 minutes ahead of where you are, keeps that part in RAM (a few
-  tens of MB at most) and drops what you have watched, so stopping after five minutes uses about five minutes of
-  data. A far seek, forward or back, usually starts playing in a second or two.
-- **Download** in the player keeps a video on the car until you remove it (press **Downloaded**). Downloads play
-  with no internet, from **Library** on the rail or **On this car** on Home, signed in or not. One downloads at a
-  time, never while a video plays, and only with at least 4 GB free on the head unit.
-- A setting can download the 3, 5 or 10 newest Subscriptions videos by itself, only on Wi-Fi and only signed in.
-  It is off by default. Those videos go once watched.
-- Signed in, what you watch goes to your YouTube history, as on a TV.
-- **Send logs to the developer** (in the menu, and on the error screen when a video fails) sends RideTube's
-  recent service log and the health check result once, after you confirm, with the account details and the
-  videos you watched removed. The health check lines carry no IP or MAC address, video id or title. You get a
-  short code to add to your GitHub issue. Nothing is sent otherwise.
-- **Health check** (in the menu) checks the service and its tools, the internet connection, free space and the
-  car's audio service, one row per check.
+- **Live:** H.264 RTSP video over TCP, with explicit Play and Stop controls.
+- **Camera views:** a View button below Stop cycles Front → Rear → Dual. Successful switching reconnects an active preview; a stopped preview stays stopped. The firmware-specific mapping remains to be verified on the vehicle.
+- **Recordings:** read-only SD-card listing and progressive HTTP playback for supported recordings. The decoder can start while the prepared video is still growing; playback does not require a complete original-file download first.
+- **Settings:** editable camera HTTP API, recording base, live RTSP override, and fallback addresses. Same-camera validation rejects credentials in URLs, traversal, and cross-camera destinations.
+- **Diagnostics:** bounded private event logs, an in-app viewer, and a manual sanitized USB text export when the drive is writable.
+- **Wi-Fi:** manual connection first, plus explicit saved-network switching/recovery through the existing MGU Store integration. Fit Viewer does not collect or store Wi-Fi passwords.
+- **Navigation:** touch targets and a rotary-controller fallback. Actual controller behavior remains a vehicle test item.
+- **Local test clip:** a synthetic offline sample for separating decoder/rendering issues from camera connectivity.
+
+The independent package IDs are `fitviewer_dashcam` (app) and `fitviewer-local` (helper). Fit Viewer uses its own service sockets, cache, and shared-memory video path; it does not replace the RideTube installation.
+
+## What is verified, and what is not
+
+| Area | Current evidence / limitation |
+| --- | --- |
+| Vehicle | Owner-reported testing on a rooted 2020 BMW X3 xDrive30i (G01), iDrive 7; other vehicles and firmware are unverified. |
+| Live display | Video has rendered on the owner's MGU. Live has also stopped after approximately 15 seconds. |
+| Live keepalive | Version 0.4.8 added five-second RTSP keepalives. An 18-second simulated session passed; the actual camera fix is unconfirmed. |
+| Camera views | Version 0.4.9 implements the documented `3028` command and active-recording checks before/after switching. Fit Viewer on-car acceptance is pending. |
+| SD-card playback | Earlier complete-download playback failed on the car. Progressive playback passed simulated range-capable HTTP tests; actual camera playback and byte-range behavior remain unconfirmed. |
+| Video formats | H.264 up to 1920×1080, 1–60 fps. H.265/HEVC and higher resolutions are unsupported. Recording containers: MP4, MOV, MPEG-TS. |
+| Storage/session limits | Prepared-video output is limited to 256 MiB; sessions end after approximately ten minutes. Live currently accumulates a bounded session file rather than an indefinite rolling buffer. |
+| Recording preservation | Live requires fresh active-recording confirmation. View switching checks it before/after. No recording-stop fallback is implemented; continuity still needs camera-specific verification. |
+| USB export | A readable installation drive can still be mounted read-only. Fit Viewer refuses unwritable drives and does not remount them. |
+| Hardware decoding | Uses the RideTube-derived Intel Media SDK decoder. Actual hardware-decoder selection and resource behavior on this vehicle remain unverified. |
+| Wi-Fi / CarPlay | Manual association works according to owner reports. Automatic coexistence and recovery across vehicles are not established. |
+
+Do not rely on Fit Viewer to configure the dashcam, preserve footage, or establish that the camera is recording correctly. Verify recording on the camera before, during, and after testing. Stop using the app if recording, OEM functions, resource usage, or head-unit stability degrades.
 
 ## Requirements
 
-- A BMW with iDrive 7 (MGU, `ID7`) and the [MGU Store](https://github.com/robertnisipeanu/mgu-store) installed.
-- The car online through the Store's uplink (`mgu-uplink`).
-- Installed for you as requirements, so keep their sources in the Store: from the Store's own source, the
-  renderer `mgu-render` 0.6.11 or newer, `mgu-deploy` 0.7.0 and `mgu-python` 1.0.2; from the Store's default
-  `cauliflowermossgrape/idrive7-apps` source, the controller gate `mgu-inputgate` 1.0.0.
+- A compatible **rooted iDrive 7 MGU** with MGU Store already installed. This repository does not provide rooting, firmware flashing, vehicle coding, or OEM camera modifications.
+- The Store's renderer and platform prerequisites: `mgu-render` 0.6.11 or newer, `mgu-deploy` 0.7.0, and `mgu-python` 1.0.2, as declared in the packages.
+- A FITCAMX camera reachable from the head unit over Wi-Fi and exposing the supported HTTP/XML and RTSP protocol. Support is not guaranteed for every FITCAMX chipset or firmware.
+- Sufficient temporary storage and a supported H.264 stream/recording.
 
-## Install
+## Download and install
 
-In the MGU Store, add the source
+Use the matching app/helper files from the [0.4.9 prerelease](https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.9), or check [all releases](https://github.com/jmwhelan/Fitviewer/releases).
 
-```
-JustAnotherPU/ridetube
-```
+1. Review the known limitations above and the [vehicle test plan](docs/vehicle-test-plan.md). Installation is a manual owner decision; test parked with safe power conditions.
+2. Download `fitviewer-usb-0.4.9.zip` and extract it to the root of a USB drive already supported by MGU Store. Preserve this layout:
 
-and pick **Releases** when the Store asks what to follow. Type only `owner/repo`: the Store refuses a `:releases` at the end.
+   ```text
+   mgu-repo/
+     fitviewer/
+       catalog.json
+       fitviewer_dashcam@0.4.9.tgz
+       fitviewer-local@0.4.9.tgz
+   ```
 
-Then install RideTube. The Store installs its service (`jap-ridetube-d`, the player, the yt-dlp fetcher and the
-video decoder) and `jap-node22`, the Node.js 22 that the service runs on, with it. Since 0.4.0 this source carries
-`jap-node22` itself (the same file as `JustAnotherPU/mgu-apps` publishes), so you no longer need to add mgu-apps.
+3. Open **MGU Store → USB** and install/update **both Fit Viewer and Fit Viewer local playback** to the same version. A pending helper update may complete after the next normal head-unit start; follow the Store's own prompts.
+4. Connect the MGU to the camera Wi-Fi manually using the existing Store networking interface. Do not disconnect unrelated networks or change routes as an automatic troubleshooting step.
+5. Open Fit Viewer. Start with Settings camera information and the local test clip, then test Live and an older completed recording.
 
-Optional, on iDrive 7: Full-width touch (`mgu-render-id7-touch`, from this source) lets RideTube use the strip
-at the screen's left edge where the car's back arrow usually is, for a wider rail and tiles. Without it RideTube
-keeps out of that strip. Health check's width row says which one you have.
+If downloading individual assets, keep `catalog.json` and both `.tgz` files together. The catalog contains sizes and SHA-256 hashes; do not mix artifacts from different releases. Do not copy helper binaries into system directories manually.
 
-## Settings
+Uninstall through MGU Store using the separate Fit Viewer components. This project does not authorize modifying OEM services or the original RideTube app.
 
-- **Language**: Auto (follows the car's language when RideTube has it, else English), English, Français,
-  Nederlands, Deutsch, Español, Italiano, Português, Русский, 中文 or 한국어. YouTube's language and country follow the car's iDrive language setting (on Auto; the
-  country always), so feeds and search match what the car is set to.
-- **Video while driving**: off by default. Leave it off unless the car is coded for video in motion and only
-  passengers can see the screen. Switched on, it first shows a disclaimer and counts only once you press I agree;
-  Cancel turns it off again. You use it at your own risk: RideTube's authors are not responsible for any misuse,
-  accident, fine or damage. It takes effect only once switched on while the car is parked: pressed while driving,
-  the picture stays off until the next stop.
-- **Fill the screen**: off by default (black bars); on, the picture is cropped to fill the screen.
-- **Video quality**: auto (720p on Wi-Fi, 480p on phone data), 720p, 480p or 360p.
-- **Show members-only videos**: off by default. A channel can also be hidden from its page.
-- **Show Shorts**: off by default.
-- **SponsorBlock**, per category: skip, show a Skip button, or off.
-- **Parked: pause when the 12 V battery is under** 60, 65 (default) or 70 %, or never.
-- **Sign in** / **Sign out** in the app's menu.
+## Basic use
 
-The parked check reads the car's speed. A reading older than 5 seconds counts as driving.
+### Live
 
-## Tested on
+Select **Live → Play**. Fit Viewer discovers the RTSP endpoint, checks that H.264 is advertised, confirms camera recording, and starts its local decoder. Stop terminates the preview and hides the video surface.
 
-| | |
-|---|---|
-| Car | BMW X5 xDrive45e (G05), iDrive 7 (MGU, ID7 HMI), firmware P18_23w44.2-1-3 |
-| Internet | the Store's uplink over home Wi-Fi and an iPhone hotspot |
+The **View** button cycles Front, Rear, Dual, then Front again. The first request selects Front because the initial camera layout is unknown. Recording must be confirmed before and after the change. Unsupported commands, uncertain responses, or inactive recording leave playback stopped. Switching performs no recording-stop, movie-mode, or preview-control fallback.
 
-One car only so far. Reports from other cars are welcome in the issues.
+### Recordings
 
-## Known limits
+Refresh the listing and select an older completed clip. Playback reads it directly over HTTP and prepares temporary decoder input. Pause/resume is available for recordings. HTTP byte-range support can be necessary for MP4/MOV metadata stored at the end of the file; a camera without usable range support may fail to open progressively. A currently recording or unfinished file may also fail.
 
-- yt-dlp breaks now and then when YouTube changes. With "Update yt-dlp by itself" on (the default), the service
-  fetches the newest yt-dlp release on the car, checked against the release's sha256 sums, daily and after a play
-  fails; off, a fixed RideTube release brings a new yt-dlp (see `native/jap-ridetube-d/README.md`, "Updating
-  yt-dlp").
-- H.264 or VP9 (profile 0), up to 720p with 30 fps preferred, decoded on the head unit's GPU. Videos offered
-  only in other formats (AV1, HDR) do not play.
-- Signing in uses the TV device sign-in that YouTube's TV apps use. The client id is read from YouTube's TV
-  page when you sign in; RideTube ships none.
-- The switch from the first seconds of sound to the full file may be heard as a short break.
-- A wrong head unit clock. If the head unit's date is earlier than this release's day, the clock is wrong for
-  sure. RideTube then skips one TLS check, the certificate's dates, so videos still play. The certificate must
-  still come from a trusted authority and name the right host. The app warns you once, and the menu says "Wrong
-  clock" until you set the car's date and time. The risk while it lasts: someone who holds an old, expired
-  certificate of YouTube or another host RideTube uses, with its private key, and can reach the car's traffic,
-  could pose as that host. Thumbnails do not show while the clock is wrong. See
-  `native/jap-ridetube-d/README.md`, "Security notes".
-- RideTube's service runs as root. Its control socket is open only to the RideTube app's own user. If the
-  service cannot read which user that is on a fresh install, the socket is open to every app until it can; see
-  `native/jap-ridetube-d/README.md`, "Security notes".
+There is no recording deletion, formatting, firmware-update, or video-export feature. USB export currently exports diagnostic text only.
 
-## Uninstall
+### Camera addresses
 
-1. In RideTube, **Sign out** (or later, remove "YouTube on TV" at https://myaccount.google.com/permissions):
-   uninstalling deletes the sign-in from the car, but Google keeps the grant until it is revoked.
-2. In the MGU Store, uninstall **RideTube**, then its service `jap-ridetube-d`. A bad update can be undone in the
-   Store while the previous version is kept.
+The default HTTP API is `http://192.168.1.254/`. Blank recording/stream overrides retain automatic discovery and same-camera defaults. The fixed RTSP fallback is `rtsp://192.168.1.254/xxx.mov`; the app tries the camera's advertised endpoint first.
 
-## Layout
+Changing an address does not add support for another camera protocol or codec. Changes stop active playback. Addresses must use IPv4 and cannot contain login information, query strings, or fragments.
 
-| Path | |
-|---|---|
-| `apps/jap_ridetube` | the app (Node 8, the iDrive's own app runtime) |
-| `kit/` | the idrive7-apps app kit, trimmed to the modules RideTube uses |
-| `native/jap-ridetube-d` | the service on the car: player, fetcher, account, search, thumbnails |
-| `native/ytdec` | the H.264 decoder that draws into the renderer's video layer |
-| `native/mgu-render-id7-touch` | Full-width touch, the optional Store tool that gives apps the screen's left edge |
-| `tools/release.py` | lays out the Store catalog (`catalog.json` and its assets) |
+### Logs and troubleshooting
 
-## Build and test on a computer
+Open **Settings → Logs** after reproducing a failure. Record the exact message, elapsed time, app/helper versions, selected mode, and whether recording remained active. A read-only USB message means the drive is readable but cannot receive an exported log; Fit Viewer will not change its mount permissions.
+
+Private diagnostics retain at most 200 sanitized events within a 128 KiB bound. Exports exclude camera URLs, network names, passwords, recording names/paths, and footage. Inspect any additional system logs or screenshots yourself before sharing them in an issue.
+
+## Source layout
+
+| Path | Purpose |
+| --- | --- |
+| `apps/fitviewer_dashcam/` | Fit Viewer UI, camera HTTP/XML client, settings, visibility, diagnostics, and controller handling. |
+| `native/fitviewer-local/` | Authenticated playback broker, media acquisition/demuxing, Wi-Fi helper, USB log helper, and service units. |
+| `native/ytdec/` | RideTube-derived decoder, index format, MGVF shared-memory output, ABI checks, and native tests. |
+| `kit/` | Upstream application/runtime/build kit. |
+| `tools/test_fitviewer*` | Host and isolated Linux regression fixtures. |
+| `tools/fitviewer_package.py` | App/helper packaging and offline USB catalog. |
+| `docs/` | Source audit, evidence/status, and manual vehicle acceptance steps. |
+| `apps/jap_ridetube/`, `native/jap-ridetube-d/` | Retained upstream RideTube source/history; not the Fit Viewer app or helper. |
+
+The original upstream introduction is preserved in [README.ridetube.md](README.ridetube.md). [README.zh-CN.md](README.zh-CN.md) is also an upstream RideTube document, not a Fit Viewer translation.
+
+## Development and tests
+
+The development host is macOS; native deployment binaries target **x86-64 Linux**, not macOS. Use the pinned Docker toolchain on both Intel and Apple Silicon hosts. The app must remain compatible with the MGU's Node 8 runtime; using a newer Node version on the host does not establish runtime compatibility.
+
+Prerequisites: Git, Node/npm, Python 3, a C++ compiler, Docker with `linux/amd64` support, and FFmpeg/ffprobe with `libx264` for synthetic samples. Build downloads require internet; normal camera operation does not.
 
 ```sh
-node kit/tools/test_runtime.js && node kit/tools/test_life.js && node kit/tools/test_parked.js \
-  && node kit/tools/test_qr.js
-(cd native/jap-ridetube-d && node test/test_ytd.js && node test/test_thumb.js && python3.12 -I test/test_ytfetch.py)
-(cd native/ytdec && make test && make target)     # make target needs Docker
-node tools/test_sequences.js --seed 1     # command sequences against the service (stop, quality, pause, seek during a start)
-tools/check_node8.sh     # the car runs ytd.js and the app on Node 8: node --check in the node:8 image (Docker)
+git clone https://github.com/jmwhelan/Fitviewer.git
+cd Fitviewer
+npm ci
+npm test
+python3 -B tools/test_fitviewer_broker.py
+python3 -B tools/test_fitviewer_wifi.py
+python3 -B tools/test_fitviewer_log_export.py
+make -C native/ytdec test
 ```
 
-A release needs an `oap-sdk` folder extracted from a BMW app you own (`node kit/tools/extract_sdk.js
-<javascript/app.js of a BMW app>`; never commit it), then:
+For packaging, keep the pinned MGU Store checkout beside this repository:
 
 ```sh
-python3 kit/tools/build.py jap_ridetube && node kit/tools/test_ridetube.js
-export MGU_STORE=<a clone of the MGU Store>
-(cd native/jap-ridetube-d && ./build.sh)      # jap-node22 is built in github.com/JustAnotherPU/mgu-apps
-python3 tools/release.py      # dist/release/ (with mgu-apps' jap-node22, sha256-pinned): upload every file to a GitHub release tagged "catalog"
+git clone https://github.com/robertnisipeanu/mgu-store.git ../mgu-store
+git -C ../mgu-store checkout 5a4d953a057a1646b26b79e5b5e2a5114a5d8660
+make -C native/ytdec fitviewer-target
+make -C native/fitviewer-local target
+python3 tools/fitviewer_package.py
+node tools/test_fitviewer_release.js
 ```
 
-The tests need Node 18 or newer, Python 3.12 and ffmpeg.
+The packaging tool builds the app with `--without-sdk`; proprietary BMW SDK binaries are not supplied. On macOS, Docker must be permitted to mount the checkout and build paths. The FFmpeg recipe pins 7.1.5 and verifies its source SHA-256. Native build targets check target ABI/imports; GPU execution still needs real hardware.
 
-## Translations
+Outputs go into ignored `dist/`, including the USB ZIP and `mgu-repo/fitviewer/` catalog. Local build/dependency directories are intentionally not tracked. Distributed FFmpeg source accompanies releases so the static media reader can be rebuilt/relinked with modified libraries.
 
-The app's menus come in English, French, Dutch, German, Spanish, Italian, Portuguese, Russian, Simplified
-Chinese and Korean. Pull requests that add a language are welcome, and I will merge them. If you would rather not do it
-yourself, open an issue that names the language you want.
+See [docs/STATUS.md](docs/STATUS.md) for the pinned Node 8 commands, recorded results, and isolated Linux playback/RTSP simulations. See [docs/vehicle-test-plan.md](docs/vehicle-test-plan.md) for synthetic sample preparation and manual acceptance. Do not infer on-car success from host, cross-build, or simulated-camera tests.
 
-To add one:
+## Roadmap and contributions
 
-1. Copy `kit/runtime/locales/fr.json` to `kit/runtime/locales/<code>.json`, where `<code>` is the two-letter
-   language code (`sv` for Swedish, `pl` for Polish). Keep the keys, which are the English text, and translate
-   the values.
-2. Keep every `{placeholder}` as it is. A key with `|` in it is a plural: write the singular and the plural form,
-   separated by `|`.
-3. Keep the rail names (Home, Subs, Later, Playlists, History) short: each has about 90 pixels.
-4. Add the language to the Language setting in `apps/jap_ridetube/app.json`: its code and its own name
-   (`["sv", "Svenska"]`).
-5. Run `node kit/tools/test_runtime.js`. It checks that every string has a row, that the placeholders match and
-   that the fonts have every letter.
+The immediate work is to verify sustained Live playback, progressive playback on the actual camera, view mapping, recording continuity, and touch/rotary behavior. Authoritative Park/state gating must be restored and audited before a general-use release. Further work includes recovery behavior, bounded rolling Live storage, and eventual video export.
 
-Auto and the car's menu for RideTube pick up the new language by themselves. A language that needs more than
-two plural forms, or letters outside the Latin fonts, takes a little more work in the code: say so in the pull
-request and I will help.
+Bug reports should include reproducible steps, exact sanitized errors, firmware/codec details if known, and whether the test was on a host, simulator, or real MGU. Do not post passwords, private footage, raw personal camera paths, or proprietary BMW files. Changes should include relevant error/cancellation/cleanup checks and update the evidence in `docs/STATUS.md`.
 
-## Contributors
+## License and credits
 
-Thanks to everyone whose code is in RideTube:
+Fit Viewer is **GPL-3.0-or-later**, building on RideTube by JustAnotherPU and the credited decoder/application-kit contributors. Existing copyrights remain with their respective owners. See [LICENSE](LICENSE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES), and the pinned revisions in [docs/upstream.md](docs/upstream.md).
 
-- @cars-done: your playlists on the rail, Cyrillic text, touch seeking, the video's title and picture on the
-  cluster and the media screen, the steering wheel's next and previous buttons, and Repeat.
-- @alexarghir98: Romanian ș ț, and accented letters the fonts lack drawn as their base letter.
-- @marilykinson-glitch: the History and Liked feeds, related videos, the Shorts handling, the dropout recovery
-  and the command-sequence tests, from their fork.
-- @JackieZ123430 (小白151): the Simplified Chinese translation.
-- @Asksket: Close ends the video and goes back to the list.
-- @istt1899: the HTTP and SOCKS5 tunnels used for the MGU Store's proxy, from their fork.
-- @7amoody1985: streaming the playing video in a window that follows playback, and seeks and resumes that start
-  where you are, from #20.
-- @jaimeen77-cmyk: the Korean translation, the Hangul font, and Korean text on the car's GPU (#28).
-- @robertnisipeanu: the volume pill on the car's 0 to 100 scale (#27).
+Components retain their own licenses, including the MIT app kit and Intel API headers, LGPL FFmpeg libraries, Blue Oak XML parser, and specifically marked MPL files. FitCamX Gen5W is a protocol/workflow reference only; its AGPL implementation is not copied into Fit Viewer. Proprietary BMW SDK/player libraries are not redistributed.
 
-## License
-
-GPL-3.0-or-later, Copyright (c) 2026 JustAnotherPU ([LICENSE](LICENSE)). Parts come from others under their
-own licences (the app kit: MIT; parts of `native/ytdec`: GPL-3.0-or-later; yt-dlp: Unlicense, fetched at
-build time; SponsorBlock data: CC BY-NC-SA 4.0): see [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
+When redistributing compiled builds, retain license notices and provide matching corresponding source and the build/relink material required by the applicable licenses. The repository's retained upstream code and build tools are included for attribution and reproducibility; they do not make this an official BMW or FITCAMX product.
