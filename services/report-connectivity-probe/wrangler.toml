@@ -1,0 +1,10 @@
+name = "fitviewer-report-probe-20261204"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-04"
+workers_dev = true
+
+[vars]
+EXPIRES_AT = "2026-12-11T23:59:59Z"
+
+[observability]
+enabled = false

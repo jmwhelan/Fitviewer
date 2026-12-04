@@ -3,49 +3,44 @@ const fs = require('fs');
 const path = require('path');
 const net = require('net');
 
-const LIMIT = 128 * 1024, COUNT = 200;
-const CODES = ('controller_unavailable app_started app_shutdown playback_start helper_connected video_ready playback_paused playback_resumed ' +
-    'playback_ended playback_stopped lease_expired decoder_failed unsupported recording_unconfirmed too_large cache_unavailable ' +
-    'media_failed renderer_lost visibility_lost startup_timeout ipc_stalled invalid_reply helper_error helper_disconnected ' +
-    'camera_error wifi_error settings_error export_started export_done export_error logging_enabled logging_disabled logs_cleared').split(' ');
-const INFO = ('app_started app_shutdown playback_start helper_connected video_ready playback_paused playback_resumed ' +
-    'playback_ended playback_stopped visibility_lost export_started export_done logging_enabled logging_disabled logs_cleared').split(' ');
-const ALLOWED = {
-    mode: ['sample', 'recording', 'live'],
-    stage: ['configuration', 'download', 'prepare', 'worker'],
-    detail: 'connecting headers_received checking_space opening_file receiving worker_exception worker_exit started downloaded invalid_path http_status response_encoding non_video_response invalid_length empty_response incomplete_download download_timeout http_protocol download_network local_io invalid_configuration size_or_space initialization container_open stream_info no_video unsupported_video bitstream_filter packet_read'.split(' '),
-    step: ['started', 'connecting', 'headers_received', 'checking_space', 'opening_file', 'receiving'],
-    codec: ['h264', 'hevc', 'other', 'unknown'],
-    exception: ['AttributeError', 'TypeError', 'MemoryError', 'RuntimeError', 'NotImplementedError', 'ImportError', 'OtherError'],
-    reason: ['protocol_sequence', 'heartbeat_timeout', 'session_limit'],
-    operation: ['identity', 'recordings', 'stream', 'format', 'view', 'export', 'status', 'connect', 'restore', 'pair'],
-    errorCode: ['timeout', 'network', 'camera', 'xml', 'path', 'size', 'http', 'endpoint', 'rtsp', 'cancelled', 'recordingUnconfirmed', 'view', 'unknown',
-        'io', 'projection', 'unavailable', 'network_changed', 'camera_unsaved', 'no_previous', 'busy', 'rejected', 'invalid', 'protocol_sequence'],
-    errno: ['EACCES', 'EPERM', 'EHOSTUNREACH', 'ENETUNREACH', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ENOENT'],
-};
-function clean(event) {
-    if (!event || CODES.indexOf(event.code) < 0 || typeof event.time !== 'string' ||
-        !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(event.time) ||
-        !Number.isSafeInteger(event.elapsedMs) || event.elapsedMs < 0) return null;
-    const row = { time: event.time, elapsedMs: event.elapsedMs, code: event.code, level: INFO.indexOf(event.code) < 0 ? 'error' : 'info' };
-    Object.keys(ALLOWED).forEach((key) => { if (ALLOWED[key].indexOf(event[key]) >= 0) row[key] = event[key]; });
-    if (Number.isInteger(event.httpStatus) && event.httpStatus >= 100 && event.httpStatus <= 599) row.httpStatus = event.httpStatus;
-    for (const [key, limit] of [['bytes', 256 * 1024 * 1024], ['totalBytes', 256 * 1024 * 1024], ['workerExit', 255], ['workerSignal', 64], ['width', 16384], ['height', 16384]]) {
-        if (Number.isInteger(event[key]) && event[key] >= 0 && event[key] <= limit) row[key] = event[key];
-    }
-    return row;
-}
+const crypto = require('crypto');
+const { clean, CODES, ALLOWED, LIMIT, COUNT, isId, isVersion } = require('./diagnostic-schema');
 function mediaFields(value) {
     if (!value || ALLOWED.stage.indexOf(value.stage) < 0 || ALLOWED.detail.indexOf(value.detail) < 0) return {};
     const row = clean(Object.assign({}, value, { code: 'media_failed', time: '2000-01-01T00:00:00.000Z', elapsedMs: 0 }));
-    delete row.code; delete row.time; delete row.elapsedMs; delete row.level;
+    delete row.code; delete row.time; delete row.elapsedMs; delete row.level; delete row.id; delete row.appVersion;
     return row;
 }
 function diagnostics(directory, version) {
     const file = path.join(directory, 'fitviewer-diagnostics.json');
     let enabled = true, events = [], loaded = false, saving = false, dirty = false, timer = null, failure = false;
+    let identityFailure = false;
     const listeners = [], origin = process.hrtime();
     const notify = () => listeners.forEach((fn) => { try { fn(); } catch (error) {} });
+    function identify(row, seen) {
+        if (!isId(row.id) || seen.has(row.id)) {
+            delete row.id;
+            for (let attempt = 0; attempt < 4; attempt++) {
+                let candidate;
+                try { candidate = crypto.randomBytes(16).toString('hex'); } catch (error) { break; }
+                if (isId(candidate) && !seen.has(candidate)) { row.id = candidate; break; }
+            }
+            if (!row.id) identityFailure = true;
+        }
+        if (row.id) seen.add(row.id);
+        if (!row.appVersion) row.appVersion = 'unknown';
+        return row;
+    }
+    function bound() {
+        events = events.slice(-COUNT);
+        const sizes = events.map((event) => Buffer.byteLength(JSON.stringify(event)));
+        let bytes = Buffer.byteLength(JSON.stringify({ schemaVersion: 2, enabled, events: [] })) + 1 +
+            sizes.reduce((sum, n) => sum + n, 0) + Math.max(0, events.length - 1);
+        while (bytes > LIMIT && events.length) {
+            bytes -= sizes.shift() + (events.length > 1 ? 1 : 0);
+            events.shift();
+        }
+    }
     function read() {
         return new Promise((resolve) => fs.stat(file, (error, info) => {
             if (error || !info.isFile() || info.size > LIMIT) return resolve(null);
@@ -57,7 +52,12 @@ function diagnostics(directory, version) {
     const ready = read().then((saved) => {
         if (saved && typeof saved.enabled === 'boolean' && Array.isArray(saved.events)) {
             enabled = saved.enabled;
-            events = saved.events.map(clean).filter(Boolean).slice(-COUNT).concat(events).slice(-COUNT);
+            const before = JSON.stringify(saved.events);
+            const seen = new Set();
+            events = saved.events.map(clean).filter(Boolean).slice(-COUNT).concat(events).slice(-COUNT)
+                .map((event) => identify(event, seen));
+            bound();
+            if (saved.schemaVersion !== 2 || JSON.stringify(events) !== before) dirty = true;
         }
         loaded = true;
         if (dirty) schedule();
@@ -72,7 +72,8 @@ function diagnostics(directory, version) {
     function persist() {
         if (!loaded || saving || !dirty) return;
         saving = true; dirty = false;
-        const body = JSON.stringify({ enabled, events }) + '\n';
+        bound();
+        const body = JSON.stringify({ schemaVersion: 2, enabled, events }) + '\n';
         fs.writeFile(file + '.new', body, { mode: 0o600 }, (error) => {
             if (error) return done(error);
             fs.rename(file + '.new', file, done);
@@ -87,10 +88,11 @@ function diagnostics(directory, version) {
         if (!loaded) { ready.then(() => record(code, context)); return; }
         if (!enabled || CODES.indexOf(code) < 0) return;
         const elapsed = process.hrtime(origin);
-        const row = clean(Object.assign({}, context, { code, time: new Date().toISOString(),
+        const row = clean(Object.assign({}, context, { id: null, appVersion: isVersion(version) ? version : 'unknown', code, time: new Date().toISOString(),
             elapsedMs: elapsed[0] * 1000 + Math.floor(elapsed[1] / 1e6) }));
         if (!row) return;
-        events.push(row); events = events.slice(-COUNT);
+        identify(row, new Set(events.map((event) => event.id).filter(Boolean)));
+        events.push(row); bound();
         schedule(); notify();
     }
     function snapshot() { return { version, events: events.map((event) => Object.assign({}, event)) }; }
@@ -122,6 +124,7 @@ function diagnostics(directory, version) {
         return wrapper;
     }
     return { ready, record, camera, snapshot, flush, events: () => snapshot().events,
+        identityAvailable: () => !identityFailure && events.every((event) => isId(event.id)),
         enabled: () => enabled, storageFailed: () => failure,
         onChange: (fn) => listeners.push(fn),
         toggle() {

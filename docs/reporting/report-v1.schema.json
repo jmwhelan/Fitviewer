@@ -1,0 +1,375 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/jmwhelan/Fitviewer/main/docs/reporting/report-v1.schema.json",
+  "title": "Fit Viewer public issue report, schema 1",
+  "type": "object",
+  "additionalProperties": false,
+  "$comment": "Also enforce 16 KiB UTF-8 limits on the request and rendered body, actual calendar validity and unique event IDs. Runtime report-contract.js is normative.",
+  "required": [
+    "schemaVersion",
+    "reportId",
+    "appVersion",
+    "helperVersion",
+    "event",
+    "context"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "reportId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "appVersion": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]{0,2})\\.(?:0|[1-9][0-9]{0,2})\\.(?:0|[1-9][0-9]{0,2})$"
+    },
+    "helperVersion": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,2})\\.(?:0|[1-9][0-9]{0,2})\\.(?:0|[1-9][0-9]{0,2})$"
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    },
+    "event": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/event"
+        },
+        {
+          "properties": {
+            "level": {
+              "const": "error"
+            }
+          }
+        }
+      ]
+    },
+    "context": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "$ref": "#/$defs/event"
+      }
+    }
+  },
+  "$defs": {
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "appVersion",
+        "time",
+        "elapsedMs",
+        "code",
+        "level"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "appVersion": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(?:0|[1-9][0-9]{0,2})\\.(?:0|[1-9][0-9]{0,2})\\.(?:0|[1-9][0-9]{0,2})$"
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "time": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$"
+        },
+        "elapsedMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "code": {
+          "enum": [
+            "controller_unavailable",
+            "app_started",
+            "app_shutdown",
+            "playback_start",
+            "helper_connected",
+            "video_ready",
+            "playback_paused",
+            "playback_resumed",
+            "playback_ended",
+            "playback_stopped",
+            "lease_expired",
+            "decoder_failed",
+            "unsupported",
+            "recording_unconfirmed",
+            "too_large",
+            "cache_unavailable",
+            "media_failed",
+            "renderer_lost",
+            "visibility_lost",
+            "startup_timeout",
+            "ipc_stalled",
+            "invalid_reply",
+            "helper_error",
+            "helper_disconnected",
+            "camera_error",
+            "wifi_error",
+            "settings_error",
+            "export_started",
+            "export_done",
+            "export_error",
+            "logging_enabled",
+            "logging_disabled",
+            "logs_cleared"
+          ]
+        },
+        "level": {
+          "enum": [
+            "info",
+            "error"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "sample",
+            "recording",
+            "live"
+          ]
+        },
+        "stage": {
+          "enum": [
+            "configuration",
+            "download",
+            "prepare",
+            "worker"
+          ]
+        },
+        "detail": {
+          "enum": [
+            "connecting",
+            "headers_received",
+            "checking_space",
+            "opening_file",
+            "receiving",
+            "worker_exception",
+            "worker_exit",
+            "started",
+            "downloaded",
+            "invalid_path",
+            "http_status",
+            "response_encoding",
+            "non_video_response",
+            "invalid_length",
+            "empty_response",
+            "incomplete_download",
+            "download_timeout",
+            "http_protocol",
+            "download_network",
+            "local_io",
+            "invalid_configuration",
+            "size_or_space",
+            "initialization",
+            "container_open",
+            "stream_info",
+            "no_video",
+            "unsupported_video",
+            "bitstream_filter",
+            "packet_read"
+          ]
+        },
+        "step": {
+          "enum": [
+            "started",
+            "connecting",
+            "headers_received",
+            "checking_space",
+            "opening_file",
+            "receiving"
+          ]
+        },
+        "codec": {
+          "enum": [
+            "h264",
+            "hevc",
+            "other",
+            "unknown"
+          ]
+        },
+        "exception": {
+          "enum": [
+            "AttributeError",
+            "TypeError",
+            "MemoryError",
+            "RuntimeError",
+            "NotImplementedError",
+            "ImportError",
+            "OtherError"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "protocol_sequence",
+            "heartbeat_timeout",
+            "session_limit"
+          ]
+        },
+        "operation": {
+          "enum": [
+            "identity",
+            "recordings",
+            "stream",
+            "format",
+            "view",
+            "export",
+            "status",
+            "connect",
+            "restore",
+            "pair"
+          ]
+        },
+        "errorCode": {
+          "enum": [
+            "timeout",
+            "network",
+            "camera",
+            "xml",
+            "path",
+            "size",
+            "http",
+            "endpoint",
+            "rtsp",
+            "cancelled",
+            "recordingUnconfirmed",
+            "view",
+            "unknown",
+            "io",
+            "projection",
+            "unavailable",
+            "network_changed",
+            "camera_unsaved",
+            "no_previous",
+            "busy",
+            "rejected",
+            "invalid",
+            "protocol_sequence"
+          ]
+        },
+        "errno": {
+          "enum": [
+            "EACCES",
+            "EPERM",
+            "EHOSTUNREACH",
+            "ENETUNREACH",
+            "ECONNREFUSED",
+            "ECONNRESET",
+            "ETIMEDOUT",
+            "EPIPE",
+            "ENOENT"
+          ]
+        },
+        "httpStatus": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 268435456
+        },
+        "totalBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 268435456
+        },
+        "workerExit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "workerSignal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16384
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16384
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "code": {
+              "enum": [
+                "app_started",
+                "app_shutdown",
+                "playback_start",
+                "helper_connected",
+                "video_ready",
+                "playback_paused",
+                "playback_resumed",
+                "playback_ended",
+                "playback_stopped",
+                "visibility_lost",
+                "export_started",
+                "export_done",
+                "logging_enabled",
+                "logging_disabled",
+                "logs_cleared"
+              ]
+            },
+            "level": {
+              "const": "info"
+            }
+          }
+        },
+        {
+          "properties": {
+            "code": {
+              "enum": [
+                "controller_unavailable",
+                "lease_expired",
+                "decoder_failed",
+                "unsupported",
+                "recording_unconfirmed",
+                "too_large",
+                "cache_unavailable",
+                "media_failed",
+                "renderer_lost",
+                "startup_timeout",
+                "ipc_stalled",
+                "invalid_reply",
+                "helper_error",
+                "helper_disconnected",
+                "camera_error",
+                "wifi_error",
+                "settings_error",
+                "export_error"
+              ]
+            },
+            "level": {
+              "const": "error"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

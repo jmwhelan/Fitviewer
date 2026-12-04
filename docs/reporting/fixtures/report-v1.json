@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "reportId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "appVersion": "0.4.11",
+  "helperVersion": "unknown",
+  "event": {
+    "time": "2026-12-04T12:00:03.000Z",
+    "elapsedMs": 3000,
+    "code": "unsupported",
+    "level": "error",
+    "id": "33333333333333333333333333333333",
+    "appVersion": "0.4.10",
+    "mode": "recording",
+    "stage": "prepare",
+    "detail": "unsupported_video",
+    "codec": "h264",
+    "width": 2560,
+    "height": 1440
+  },
+  "context": [
+    {
+      "time": "2026-12-04T12:00:01.000Z",
+      "elapsedMs": 1000,
+      "code": "playback_start",
+      "level": "info",
+      "id": "11111111111111111111111111111111",
+      "appVersion": "0.4.10",
+      "mode": "recording"
+    },
+    {
+      "time": "2026-12-04T12:00:02.000Z",
+      "elapsedMs": 2000,
+      "code": "helper_connected",
+      "level": "info",
+      "id": "22222222222222222222222222222222",
+      "appVersion": "0.4.10",
+      "mode": "recording"
+    }
+  ]
+}

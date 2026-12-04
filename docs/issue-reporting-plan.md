@@ -1,6 +1,6 @@
 # Per-error GitHub reporting implementation plan
 
-Status: proposed implementation; baseline Fit Viewer 0.4.11. Prepared 2026-12-04.
+Status: Phase 1 source/host implementation available; real MGU application-context connectivity acceptance pending. Baseline Store release remains Fit Viewer 0.4.11. Updated 2026-12-04.
 
 ## Goal and first-version decisions
 
@@ -8,7 +8,7 @@ Make every error in Settings → Logs selectable. Selecting an error opens a sta
 
 Use one Cloudflare Worker, one D1 database, and a GitHub App installed only on this repository. Use an included workers.dev endpoint initially; a custom domain is optional. Keep normal viewing and camera operation independent of reporting availability. First rollout is restricted to owner-approved installations, with no anonymous submission or public self-registration. Owner approval can use a local Cloudflare-authenticated operator CLI; a public administration website is not needed for the first version.
 
-This plan does not implement or deploy the feature, register credentials, create Cloudflare resources, or post issues. Those are later steps with the approval gates below. No vehicle configuration, automatic Wi-Fi switching, OEM changes, or changes to playback eligibility are part of reporting.
+Phase 1 now includes the [contract and migration](reporting/contract-v1.md) and an owner-authorized [temporary synthetic connectivity Worker](reporting/connectivity-acceptance.md). Production reporting, enrollment and GitHub issue creation remain later steps with the approval gates below. No vehicle configuration, automatic Wi-Fi switching, OEM changes, or changes to playback eligibility are part of reporting.
 
 ## Architecture
 
