@@ -158,7 +158,8 @@ function usbRequest(message, connect = () => net.createConnection('/run/fitviewe
     });
     return { result, cancel: () => finish() };
 }
-function startLogSettings(ctx, log, send = usbRequest) {
+function startLogSettings(ctx, log, send = usbRequest, reporting = null) {
+    let displayed = [];
     let page = 0, all = false, exporting = false, scanning = false, drives = [], closed = false;
     const text = (id, value) => ctx.ui.text(id, value, 0, 'Text', { literal: true });
     const status = (value) => text('LOG_STATUS', value);
@@ -169,8 +170,10 @@ function startLogSettings(ctx, log, send = usbRequest) {
         text('LOG_FILTER', all ? 'Show errors only' : 'Show all events');
         const rows = errors(), total = Math.max(1, Math.ceil(rows.length / 5));
         page = Math.max(0, Math.min(page, total - 1));
+        displayed = rows.slice(page * 5, page * 5 + 5);
         for (let i = 0; i < 5; i++) {
-            const row = rows[page * 5 + i];
+            const row = displayed[i];
+            ctx.ui.enabled('LOG_ROW_' + i, !!reporting && !!row && row.level === 'error');
             text('LOG_ROW_' + i, row ? row.time.slice(5, 19).replace('T', ' ') + ' UTC  ' + row.code.replace(/_/g, ' ') +
                 (row.mode ? ' [' + row.mode + ']' : '') + (row.reason ? ' — ' + row.reason.replace(/_/g, ' ') : '') +
                 (row.errorCode ? ' — ' + row.errorCode : '') + (row.errno ? ' ' + row.errno : '') +
@@ -189,6 +192,7 @@ function startLogSettings(ctx, log, send = usbRequest) {
     bind('LOG_TOGGLE', 'LOGS', () => { log.toggle(); status(log.enabled() ? 'Error logging enabled.' : 'Error logging disabled. Existing logs are kept.'); });
     bind('LOG_VIEW', 'LOGS', () => { page = 0; render(); ctx.ui.open('LOG_VIEWER'); });
     bind('LOG_CLEAR', 'LOGS', () => { log.clear(); render(); status('Stored diagnostic events cleared.'); });
+    for (let i = 0; i < 5; i++) bind('LOG_ROW_' + i, 'LOG_VIEWER', () => { const selected = displayed[i]; if (reporting && selected && selected.level === 'error') return reporting.select(Object.assign({}, selected)); });
     bind('LOG_FILTER', 'LOG_VIEWER', () => { all = !all; page = 0; render(); });
     bind('LOG_PREV', 'LOG_VIEWER', () => { page--; render(); });
     bind('LOG_NEXT', 'LOG_VIEWER', () => { page++; render(); });

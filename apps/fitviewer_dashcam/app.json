@@ -372,6 +372,11 @@
           "Clear stored logs"
         ],
         [
+          "button",
+          "LOG_REPORT_SETTINGS",
+          "Issue reporting"
+        ],
+        [
           "text",
           "LOG_STATUS",
           "Diagnostics stay on this head unit until you choose Copy to USB."
@@ -388,24 +393,29 @@
           "LOG_PAGE"
         ],
         [
-          "text",
-          "LOG_ROW_0"
+          "button",
+          "LOG_ROW_0",
+          ""
         ],
         [
-          "text",
-          "LOG_ROW_1"
+          "button",
+          "LOG_ROW_1",
+          ""
         ],
         [
-          "text",
-          "LOG_ROW_2"
+          "button",
+          "LOG_ROW_2",
+          ""
         ],
         [
-          "text",
-          "LOG_ROW_3"
+          "button",
+          "LOG_ROW_3",
+          ""
         ],
         [
-          "text",
-          "LOG_ROW_4"
+          "button",
+          "LOG_ROW_4",
+          ""
         ],
         [
           "button",
@@ -458,6 +468,178 @@
           "button",
           "LOG_USB_3",
           ""
+        ]
+      ]
+    },
+    {
+      "name": "REPORT_PREVIEW",
+      "kind": "menu",
+      "title": "Public issue preview",
+      "items": [
+        [
+          "text",
+          "REPORT_NOTICE"
+        ],
+        [
+          "text",
+          "REPORT_PAGE"
+        ],
+        [
+          "text",
+          "REPORT_LINE_0"
+        ],
+        [
+          "text",
+          "REPORT_LINE_1"
+        ],
+        [
+          "text",
+          "REPORT_LINE_2"
+        ],
+        [
+          "text",
+          "REPORT_LINE_3"
+        ],
+        [
+          "text",
+          "REPORT_LINE_4"
+        ],
+        [
+          "button",
+          "REPORT_PREV",
+          "Previous page"
+        ],
+        [
+          "button",
+          "REPORT_NEXT",
+          "Next page"
+        ],
+        [
+          "button",
+          "REPORT_SAVE",
+          "Approve and save for later"
+        ],
+        [
+          "button",
+          "REPORT_SEND",
+          "Approve and send public issue"
+        ],
+        [
+          "button",
+          "REPORT_PREVIEW_CANCEL",
+          "Cancel"
+        ]
+      ]
+    },
+    {
+      "name": "REPORT_SETTINGS",
+      "kind": "menu",
+      "title": "Issue reporting",
+      "items": [
+        [
+          "text",
+          "REPORT_CONFIG_STATUS"
+        ],
+        [
+          "text",
+          "REPORT_FINGERPRINT"
+        ],
+        [
+          "button",
+          "REPORT_ENROLL",
+          "Start enrollment"
+        ],
+        [
+          "button",
+          "REPORT_PAIR_CHECK",
+          "Check owner approval"
+        ],
+        [
+          "button",
+          "REPORT_PENDING_OPEN",
+          "Saved reports"
+        ],
+        [
+          "button",
+          "REPORT_FORGET",
+          "Forget local credential"
+        ]
+      ]
+    },
+    {
+      "name": "REPORT_PENDING",
+      "kind": "menu",
+      "title": "Saved reports",
+      "items": [
+        [
+          "text",
+          "REPORT_PENDING_PAGE"
+        ],
+        [
+          "button",
+          "REPORT_PENDING_0",
+          ""
+        ],
+        [
+          "button",
+          "REPORT_PENDING_1",
+          ""
+        ],
+        [
+          "button",
+          "REPORT_PENDING_2",
+          ""
+        ],
+        [
+          "button",
+          "REPORT_PENDING_3",
+          ""
+        ],
+        [
+          "button",
+          "REPORT_PENDING_4",
+          ""
+        ],
+        [
+          "button",
+          "REPORT_PENDING_PREV",
+          "Previous page"
+        ],
+        [
+          "button",
+          "REPORT_PENDING_NEXT",
+          "Next page"
+        ]
+      ]
+    },
+    {
+      "name": "REPORT_DETAIL",
+      "kind": "menu",
+      "title": "Report status",
+      "items": [
+        [
+          "text",
+          "REPORT_DETAIL_STATUS"
+        ],
+        [
+          "button",
+          "REPORT_REVIEW",
+          "Review public preview"
+        ],
+        [
+          "button",
+          "REPORT_RETRY",
+          "Send approved report"
+        ],
+        [
+          "button",
+          "REPORT_CHECK",
+          "Check status"
+        ],
+        [
+          "button",
+          "REPORT_CANCEL",
+          "Remove local payload"
         ]
       ]
     }

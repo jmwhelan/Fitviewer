@@ -1,0 +1,47 @@
+# Reporting setup and remaining acceptance gates
+
+Status 2026-12-04: source implementation for enrollment, per-error preview, private queue, HTTPS client, Worker/D1 delivery and reconciliation is host-tested. Vehicle testing is deferred at the owner's request. The public Store catalog and release remain 0.4.11; these source changes are not a published reporting release. No production reporting Worker/D1 or GitHub App has been created by this work.
+
+## Reviewable deployment
+
+- Worker name: `fitviewer-issue-reporter`; source/config/migrations: `services/issue-reporter/`.
+- Database name: `fitviewer-issue-reporter`, binding `DB`. The all-zero committed UUID is local only.
+- Submission switch: `REPORTS_ENABLED=false` until live configuration, quota/CPU checks and issue-test approval.
+- Destination: public `jmwhelan/Fitviewer` issues; no arbitrary repository, URL, attachments or free text.
+- GitHub App: Issues read/write and required metadata only; install only on this repository. No webhook required.
+- Five reports/device/day, twenty globally/day, bounded pairing/request limits. Actual free-tier CPU usage, especially cold RSA signing, still needs live measurement. No paid upgrade is authorized or configured.
+- Hourly cleanup removes old bodies/rate rows in bounded batches. Outcome tombstones remain with hard capacity ceilings pending retention review.
+
+Detailed route, approval, revocation, secret-entry and migration instructions are in the [service README](../../services/issue-reporter/README.md). Live resource creation remains the plan's setup gate; the previous Cloudflare login has Worker-only scopes and cannot provision D1 as-is.
+
+## Owner setup needed
+
+1. Review/approve the deployment above before creating its live Worker/database. Confirm use of the free plan. Reauthenticate Cloudflare with D1 permissions when ready; keep credentials outside the repository.
+2. Register the repository-restricted GitHub App using [GitHub's registration instructions](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app). Record numeric App, installation, repository and bot-user IDs. Generate the private key locally and enter it through Wrangler secret input. Never send it in chat or commit it. The service README explains PKCS#8 format.
+3. Create D1, set its real UUID in the reviewed config, apply both remote migrations, set non-secret App identifiers and the private-key secret, then deploy with submissions disabled. Verify that unauthorized and approved synthetic requests fail safely. Check free-tier CPU/row usage before enabling.
+4. Separately approve **one clearly marked synthetic public issue** before a live end-to-end issue test. Nothing in host tests posts a real issue. Preserve/reconcile its report ID when simulating a lost response; do not blindly generate another report.
+5. Only after service acceptance, set the app manifest's `config.reportingEndpoint` to the exact Worker origin (HTTPS workers.dev, no path/query/credentials). That field is copied by the existing builder; it is currently absent, so source builds show setup pending and cannot send. The synthetic Step 1 probe URL is not a report endpoint.
+6. Bump the app version and validate/release Store packages separately. No native helper interface changed. An owner-approved on-car install and MGU TLS/interaction acceptance remain deferred gates.
+
+## App behavior
+
+Settings → Logs → View log makes error rows selectable; informational rows stay non-actionable. Selection captures the event and at most five preceding sanitized events immediately. The public title/body is split over preview pages. Approve/save and approve/send remain disabled until every page has been traversed. Opening logs, preview, saved reports or the app never starts an upload.
+
+Issue reporting settings provide manual enrollment, full-fingerprint comparison, manual approval check, saved reports and forgetting the local credential. Owner approval/revocation uses the Cloudflare-authenticated CLI; the device never receives a GitHub credential. Forgetting a local credential does not revoke its server record; the owner must revoke it separately. Re-enrollment cannot silently reuse reports bound to the earlier installation.
+
+Approve and save stores the exact immutable payload, then manual sending uses its original ID/hash. A failed/lost send is uncertain, and exposes status checking rather than another creation action. Explicit checks that return not-found can enable sending the same ID. Server reservations, uncertain outcomes and conflicts cannot trigger blind duplicate creation. A created report shows its issue number and fixed repository link; its local body is removed.
+
+The queue is private mode 0600, max ten payloads (16 KiB each), max 200 metadata tombstones, and max 256 KiB total. Seven-day expiry or Remove local payload removes local report data while preserving duplicate/outcome metadata; it cannot remove a public issue. There is no startup/background retry. A stale `.new` file after an interrupted write fails closed instead of allowing unbounded temporary-file accumulation; owner inspection/recovery is required. Corrupt, full or unavailable reporting storage cannot disable ordinary camera use. A changed service origin rejects the old store rather than forwarding credentials/reports to a different host; endpoint migration requires review.
+
+The transport enforces TLS 1.2 with certificate/hostname verification, no redirects, a twenty-second total request deadline and a 4 KiB response cap. Navigation, visibility/focus loss or shutdown cancels active client I/O; an already received report may still create an issue, so status stays uncertain. The verified helper version is currently unknown; app version is never substituted for it. No camera/Wi-Fi/OEM/playback eligibility behavior changes as part of reporting.
+
+## Reproducible checks
+
+```sh
+npm test
+npm test --prefix services/issue-reporter
+npm run migrate:local --prefix services/issue-reporter
+python3 -B tools/test_fitviewer_log_export.py
+```
+
+All app suites also pass on pinned Linux AMD64 Node 8.16.2 without public networking. Local TLS tests use ephemeral test certificates with a test-only CA injection; production code never disables verification. Service tests run real local Cloudflare D1 transactions and real RSA signatures with generated ephemeral keys and a fake GitHub API. Host results do not establish MGU internet reachability, free-tier CPU compliance or a successful real GitHub issue.

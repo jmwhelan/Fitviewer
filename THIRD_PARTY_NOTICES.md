@@ -23,3 +23,6 @@ Fit Viewer 0.4.0 includes `apps/fitviewer_dashcam/speller.js`, adapted from MGU 
 
 
 For offline MGU Store branch builds, `vendor/sax` carries sax 1.4.3's implementation, package metadata and Blue Oak license from the verified app package. `deployment/fitviewer-local` carries the versioned tool's target binaries, helper sources, units and notices; these are generated distribution copies, with corresponding build source in `native/` and the pinned FFmpeg source attached to the release.
+
+
+Reporting service development tooling (not bundled in the car app): Wrangler 4.171.0 (MIT OR Apache-2.0), Miniflare 5.20261201.0-beta (MIT), workerd 1.20261201.1 (Apache-2.0), and esbuild 0.28.2 (MIT), as declared by the installed pinned packages. Complete transitive versions/integrities are in services/issue-reporter/package-lock.json. Wrangler uses this matching Miniflare beta runtime internally; it is a local test dependency. The deployed Worker bundles project code and the shared report schema only; the new car modules use Node built-ins and introduce no runtime npm dependency. No GitHub SDK, private key, test certificate or proprietary BMW binary is added.

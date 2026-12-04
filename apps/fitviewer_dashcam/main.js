@@ -4,6 +4,7 @@ const mgu = require('./kit/mgu');
 const { cameraSettings, startCameraSettings } = require('./camera-settings');
 const { createSidebar } = require('./sidebar');
 const { diagnostics, startLogSettings } = require('./diagnostics');
+const { startReporting } = require('./reporting-screen');
 const { spell } = require('./speller');
 const { start } = require('./connection-screen');
 const { startVehicleSignals } = require('./vehicle-signals');
@@ -27,5 +28,6 @@ mgu.run({ start(ctx) {
     startWifiScreen(ctx, camera);
     startCameraSettings(sidebar.ctx, settings, spell);
     sidebar.attach(playback, settings);
-    startLogSettings(ctx, log);
+    const reporting = startReporting(ctx, log);
+    startLogSettings(ctx, log, undefined, reporting);
 } });

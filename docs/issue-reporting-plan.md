@@ -1,6 +1,6 @@
 # Per-error GitHub reporting implementation plan
 
-Status: Phase 1 source/host implementation available; real MGU application-context connectivity acceptance pending. Baseline Store release remains Fit Viewer 0.4.11. Updated 2026-12-04.
+Status: Phases 1–5 have source/host implementation; deployment, real GitHub App setup, free-tier CPU validation, publication and vehicle acceptance remain pending. Vehicle testing is explicitly deferred by the owner. Baseline Store release remains Fit Viewer 0.4.11. Updated 2026-12-04. See [setup/status](reporting/setup.md).
 
 ## Goal and first-version decisions
 
