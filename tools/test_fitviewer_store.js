@@ -53,6 +53,10 @@ async function main() {
         assert.strictEqual(listed.mode, 'catalog');
         assert.strictEqual(listed.components.length, 2);
         for (const component of listed.components) {
+            const expected = catalog.components.find((c) => c.id === component.id);
+            assert(expected);
+            assert.strictEqual(component.version, expected.version);
+            assert.strictEqual(component.artifact.sha256, expected.artifact.sha256);
             const data = await remote.artifact(component);
             assert.strictEqual(data.length, component.artifact.size);
             assert.strictEqual(crypto.createHash('sha256').update(data).digest('hex'), component.artifact.sha256);
