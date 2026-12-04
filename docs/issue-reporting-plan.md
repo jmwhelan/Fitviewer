@@ -1,6 +1,6 @@
 # Per-error GitHub reporting implementation plan
 
-Status: Phases 1–5 have source/host implementation; the owner-approved Worker/D1 deployment is live with submissions disabled. GitHub private-key setup, free-tier CPU validation, publication and vehicle acceptance remain pending. Vehicle testing is explicitly deferred by the owner. Baseline Store release remains Fit Viewer 0.4.11. Updated 2026-12-04. See [setup/status](reporting/setup.md).
+Status: Phases 1–5 have source/host implementation; the owner-approved Worker/D1 deployment is live with submissions disabled. GitHub App/key setup is verified and configured. Real issue delivery, free-tier CPU validation, publication and vehicle acceptance remain pending. Vehicle testing is explicitly deferred by the owner. Baseline Store release remains Fit Viewer 0.4.11. Updated 2026-12-04. See [setup/status](reporting/setup.md).
 
 ## Goal and first-version decisions
 

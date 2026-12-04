@@ -1,6 +1,6 @@
 # Fit Viewer issue reporter (in development)
 
-Phases 2–3 implement enrollment, report reservation, GitHub App delivery and conservative reconciliation. The committed configuration disables submissions; host tests use a fake GitHub API. The owner-approved live Worker/database are deployed, with GitHub key setup still pending. Nothing is deployed by these instructions' local commands. Ordinary camera use has no dependency on this service.
+Phases 2–3 implement enrollment, report reservation, GitHub App delivery and conservative reconciliation. The committed configuration disables submissions; host tests use a fake GitHub API. The owner-approved live Worker/database are deployed, with the GitHub App/key verified and configured; real issue delivery and Worker CPU acceptance remain pending. Nothing is deployed by these instructions' local commands. Ordinary camera use has no dependency on this service.
 
 ## Local setup and checks
 

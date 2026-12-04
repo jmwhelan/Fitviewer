@@ -25,6 +25,7 @@ export async function verifyApp(appId,pem,options={}){
  const app=await api('/app');
  if(String(app.id)!==appId||app.slug!==SLUG||!app.owner||app.owner.login!=='jmwhelan'||!app.permissions||app.permissions.issues!=='write'||app.permissions.metadata!=='read'||Object.keys(app.permissions).some(k=>!['issues','metadata'].includes(k))||(app.events||[]).length)fail('app_permissions_mismatch');
  const installs=await api('/app/installations?per_page=100');
+ if(Array.isArray(installs)&&installs.length===0)fail('installation_missing');
  if(!Array.isArray(installs)||installs.length!==1)fail('installation_scope_mismatch');
  const installation=installs[0];
  if(!installation.account||installation.account.login!=='jmwhelan'||installation.repository_selection!=='selected'||installation.suspended_at||!validId(String(installation.id)))fail('installation_scope_mismatch');
@@ -59,4 +60,4 @@ async function main(){
  if(result.status!==0)fail('cloudflare_secret_failed');
  console.log(JSON.stringify({cloudflarePrivateKeyConfigured:true,submissionsEnabled:false}));
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(error=>{const allowed=['invalid_app_id','invalid_key','app_permissions_mismatch','installation_scope_mismatch','github_setup_request_failed','github_setup_response','bot_mismatch','disable_submissions_first','cloudflare_secret_failed','key_must_be_private_file_outside_repo','usage_app_id_pem_path_check_or_apply'];console.error(JSON.stringify({ok:false,code:allowed.includes(error.message)?error.message:'github_configuration_failed'}));process.exitCode=1;});
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(error=>{const allowed=['invalid_app_id','invalid_key','app_permissions_mismatch','installation_missing','installation_scope_mismatch','github_setup_request_failed','github_setup_response','bot_mismatch','disable_submissions_first','cloudflare_secret_failed','key_must_be_private_file_outside_repo','usage_app_id_pem_path_check_or_apply'];console.error(JSON.stringify({ok:false,code:allowed.includes(error.message)?error.message:'github_configuration_failed'}));process.exitCode=1;});

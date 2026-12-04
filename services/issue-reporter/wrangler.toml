@@ -4,6 +4,9 @@ compatibility_date = "2026-12-04"
 workers_dev = true
 
 [vars]
+GITHUB_BOT_ID = "365023255"
+GITHUB_INSTALLATION_ID = "189191926"
+GITHUB_APP_ID = "6065879"
 # No report is accepted until setup and tests have been approved.
 REPORTS_ENABLED = "false"
 GITHUB_REPOSITORY_ID = "1483825863"
