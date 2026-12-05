@@ -7,6 +7,8 @@ import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const {client,endpoint}=require('../../../apps/fitviewer_dashcam/report-client.js');
 const origin=endpoint(process.argv[2]);
+if(process.argv[3]!==undefined&&process.argv[3]!=='--enabled')throw new Error('invalid_mode');
+const enabled=process.argv[3]==='--enabled';
 const api=client(origin),proof=randomBytes(32).toString('hex'),credential=randomBytes(32).toString('hex');
 const config=fileURLToPath(new URL('../wrangler.toml',import.meta.url));
 const wrangler=fileURLToPath(new URL('../node_modules/wrangler/bin/wrangler.js',import.meta.url));
@@ -42,10 +44,10 @@ try{
  const now=Math.floor(Date.now()/1000);
  execute(`UPDATE pairings SET state='approved',approved_at=${now},credential_expires_at=${now+300} WHERE id='${pairingId}' AND state='pending' AND expires_at>${now} RETURNING id;`);
  if((await api.pairing(pairingId,proof).result).state!=='approved')throw new Error('approval_failed');
- const disabled=await invalidReport(credential);if(disabled.status!==503||disabled.body.code!=='reporting_not_ready')throw new Error('submissions_not_disabled');
+ const response=await invalidReport(credential);if(response.status!==(enabled?422:503)||response.body.code!==(enabled?'invalid_report':'reporting_not_ready'))throw new Error('submission_gate_mismatch');
  execute(`UPDATE pairings SET credential_expires_at=0 WHERE id='${pairingId}' RETURNING id;`);
  await denied(api.status('0'.repeat(32),credential).result);
- console.log(JSON.stringify({ok:true,verified:['tls12','unauthorized_refused','pending_refused','owner_approval','submissions_disabled','expired_refused'],validReportsSent:0,issuesCreated:0}));
+ console.log(JSON.stringify({ok:true,verified:['tls12','unauthorized_refused','pending_refused','owner_approval',enabled?'enabled_with_invalid_report_refused':'submissions_disabled','expired_refused'],validReportsSent:0,issuesCreated:0}));
 }catch{
  console.error(JSON.stringify({ok:false,code:'live_check_failed'}));process.exitCode=1;
 }finally{

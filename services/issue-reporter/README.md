@@ -1,6 +1,6 @@
 # Fit Viewer issue reporter (in development)
 
-Phases 2–3 implement enrollment, report reservation, GitHub App delivery and conservative reconciliation. The committed configuration disables submissions; host tests use a fake GitHub API. The owner-approved live Worker/database are deployed, with the GitHub App/key verified and configured; real synthetic issue delivery passed, but cold authentication CPU exceeded the free-plan budget; submissions remain disabled. See [live acceptance results](../../docs/reporting/acceptance-2026-12-04.md). Nothing is deployed by these instructions' local commands. Ordinary camera use has no dependency on this service.
+The service is enabled experimentally at the owner's explicit request and used by Fit Viewer 0.4.12. Authenticated setup verified one selected repository and only Issues write/metadata read. Cold authentication CPU reached 14 ms in the [live acceptance test](../../docs/reporting/acceptance-2026-12-04.md), so intermittent free-plan failures remain possible. No paid upgrade occurred. Tests use mocked GitHub unless explicitly documented as live; camera use is independent of this service.
 
 ## Local setup and checks
 
@@ -14,7 +14,7 @@ npm run migrate:local
 npm run dev
 ```
 
-Tests run the bundled Worker and migration against local Cloudflare D1, with a mocked GitHub API. Local `wrangler dev` can accept HTTP on localhost; the production handler requires HTTPS. Integration tests use an HTTPS request URL. `REPORTS_ENABLED=false` is the default; an approved installation receives 503 reporting_not_ready for submissions until setup is complete.
+Tests run the bundled Worker and migration against local Cloudflare D1, with a mocked GitHub API. Local `wrangler dev` can accept HTTP on localhost; the production handler requires HTTPS. Integration tests use an HTTPS request URL. `REPORTS_ENABLED=true` is now owner-approved. Set it false to suspend submissions; an approved installation then receives 503 reporting_not_ready.
 
 ## Enrollment contract
 
@@ -37,7 +37,7 @@ Authorization is `Bearer <device credential>`. POST `/v1/reports` uses the stric
 
 Indexed SQLite triggers enforce five new reports per installation and twenty globally in a rolling 24-hour period, atomically with insertion. Pairing limits are ten starts per UTC minute, twenty unexpired pending and one hundred starts per rolling day. All recognized requests share a 40/minute cap. These limits protect service work; provider traffic quotas can still be exhausted by hostile traffic. No IP addresses are stored. Service errors are fixed codes, with no request/credential/SQL-body logging or echo. No CORS, redirects, arbitrary destinations, camera URLs or credentials in query strings are supported.
 
-## Live deployment (submissions disabled)
+## Live deployment (experimental enablement)
 
 Before live deployment, create the separately approved D1 database, use the reviewed database UUID in wrangler.toml, apply migrations with `wrangler d1 migrations apply DB --remote`, and deploy with submissions disabled. The earlier login has Worker permissions only; D1 setup needs an appropriate Cloudflare login. Keep server keys in Wrangler secrets and out of source/config variables. Check plan availability and CPU/row limits before enabling submissions. A GitHub App and the setup/CPU/end-to-end gates below are required before enabling production submissions.
 
@@ -68,3 +68,6 @@ node tools/live-check.mjs https://fitviewer-issue-reporter.jasonwhelan.workers.d
 
 
 Live acceptance tooling (`tools/acceptance.mjs`, `tools/metrics.mjs`) is host-only and never auto-runs. It keeps normal submissions disabled, gates one exact synthetic payload/installation/hash, marks the issue clearly synthetic, and tears the window down afterward. GET /v1/setup/check works only inside that temporary authenticated window. Outside it, the endpoint cannot exercise GitHub. Setup counters contain only per-instance integers/cache labels; no identifiers or tokens. Creating another public issue requires new owner authorization. The retained source configuration has no SETUP_* variables. No database migration was needed for this test.
+
+
+Enabled-mode non-creation check: `node tools/live-check.mjs https://fitviewer-issue-reporter.jasonwhelan.workers.dev --enabled`. It expects an approved invalid report to be refused with 422, always sends only `{}`, and revokes its temporary credential. The old no-flag mode intentionally expects a disabled service. Do not invoke acceptance.mjs send to test enablement: the single previously approved real issue has already been created and any new one needs owner approval.

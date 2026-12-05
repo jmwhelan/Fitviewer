@@ -1,6 +1,8 @@
 # Live reporting acceptance — 2026-12-04
 
-Outcome: **real issue delivery and duplicate/status checks passed; free-plan CPU headroom did not pass.** General reporting remains disabled. Vehicle testing remains deferred by the owner.
+Subsequent owner decision: experimental reporting was enabled for 0.4.12 despite this CPU finding; see [current status](setup.md). The measurements and cleanup state below describe the earlier test and are unchanged.
+
+Outcome at test completion: **real issue delivery and duplicate/status checks passed; free-plan CPU headroom did not pass.** General reporting remains disabled. Vehicle testing remains deferred by the owner.
 
 The owner explicitly authorized CPU measurement and one public synthetic issue. [Issue #1](https://github.com/jmwhelan/Fitviewer/issues/1) was created by `jmwhelan-fitviewer-reports[bot]`, titled `[SYNTHETIC SETUP TEST] [Fit Viewer 0.4.11] media failed [live]`. Its exact approved body starts with an explicit synthetic-test notice, includes only fixed sample diagnostics and unknown helper version, and contains no real vehicle/footage data. Its report marker is `3d10e65a4581fa60d77b7d814327c067`.
 

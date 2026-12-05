@@ -1,6 +1,6 @@
 # Per-error GitHub reporting implementation plan
 
-Status: Phases 1–5 have source/host implementation; the owner-approved Worker/D1 deployment is live with submissions disabled. GitHub App/key setup is verified and configured. Real issue delivery and duplicate/status acceptance passed with one owner-authorized synthetic issue. Free-tier CPU acceptance did not pass (cold authentication up to 14 ms); submissions remain disabled. Publication and vehicle acceptance remain pending. See [live results](reporting/acceptance-2026-12-04.md). Vehicle testing is explicitly deferred by the owner. Baseline Store release remains Fit Viewer 0.4.11. Updated 2026-12-04. See [setup/status](reporting/setup.md).
+Status: reporting is enabled experimentally in 0.4.12 at the owner's explicit request, despite the measured cold-authentication CPU limitation. App/key/repository scope, live issue/duplicate/status checks and host packaging are verified. Free-plan headroom still did not pass (up to 14 ms); vehicle acceptance remains deferred. See [setup/status](reporting/setup.md) and [historical live results](reporting/acceptance-2026-12-04.md).
 
 ## Goal and first-version decisions
 
@@ -8,7 +8,7 @@ Make every error in Settings → Logs selectable. Selecting an error opens a sta
 
 Use one Cloudflare Worker, one D1 database, and a GitHub App installed only on this repository. Use an included workers.dev endpoint initially; a custom domain is optional. Keep normal viewing and camera operation independent of reporting availability. First rollout is restricted to owner-approved installations, with no anonymous submission or public self-registration. Owner approval can use a local Cloudflare-authenticated operator CLI; a public administration website is not needed for the first version.
 
-Phase 1 now includes the [contract and migration](reporting/contract-v1.md) and an owner-authorized [temporary synthetic connectivity Worker](reporting/connectivity-acceptance.md). Production reporting, enrollment and GitHub issue creation remain later steps with the approval gates below. No vehicle configuration, automatic Wi-Fi switching, OEM changes, or changes to playback eligibility are part of reporting.
+Phase 1 now includes the [contract and migration](reporting/contract-v1.md) and an owner-authorized [temporary synthetic connectivity Worker](reporting/connectivity-acceptance.md). Production reporting/enrollment source is implemented, and one explicitly authorized synthetic issue was created; the sequence and original acceptance gates below record the implementation plan. No vehicle configuration, automatic Wi-Fi switching, OEM changes, or changes to playback eligibility are part of reporting.
 
 ## Architecture
 

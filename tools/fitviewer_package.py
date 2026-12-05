@@ -132,10 +132,16 @@ def package():
                          'javascript/camera-checks.js', 'javascript/rtsp-description.js',
                          'javascript/controller.js', 'javascript/playback-layout.js', 'javascript/sidebar.js', 'javascript/camera-settings.js', 'javascript/speller.js', 'javascript/diagnostics.js',
                          'javascript/recordings.js', 'javascript/wifi-screen.js',
+                         'javascript/diagnostic-schema.js', 'javascript/error-report.js',
+                         'javascript/report-contract.js', 'javascript/report-client.js',
+                         'javascript/report-store.js', 'javascript/reporting-screen.js',
                          'node_modules/sax/lib/sax.js', 'node_modules/sax/LICENSE.md',
                          'rhmiData/uiDescriptions/ID7/application.xml', 'LICENSE', 'LICENSE.kit'):
             if 'package/' + required not in names:
                 raise ValueError('Fit Viewer package is missing ' + required)
+        runtime = json.load(archive.extractfile('package/javascript/kit/app-spec.json'))
+        if runtime.get('config', {}).get('reportingEndpoint') != app.get('config', {}).get('reportingEndpoint'):
+            raise ValueError('Packaged reporting endpoint differs from the reviewed manifest')
         proxies = json.load(archive.extractfile('package/manifest.json'))['proxies']
         for interface, attributes in (
             ('de.bmw.infrastructure.VehicleInformation', {'statusGearboxDrive': 's', 'DataPowerTrain2': 's'}),

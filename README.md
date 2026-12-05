@@ -21,6 +21,7 @@ This project adapts the proven [RideTube](https://github.com/JustAnotherPU/ridet
 - **Recordings:** read-only SD-card listing and progressive HTTP playback for supported recordings. The decoder can start while the prepared video is still growing; playback does not require a complete original-file download first.
 - **Settings:** editable camera HTTP API, recording base, live RTSP override, and fallback addresses. Same-camera validation rejects credentials in URLs, traversal, and cross-camera destinations.
 - **Diagnostics:** bounded private event logs, an in-app viewer, and a manual sanitized USB text export when the drive is writable.
+- **Error reporting (0.4.12, experimental):** select an error, review its public issue preview, and explicitly save/send it. Each installation needs owner-approved enrollment. GitHub credentials stay server-side; ordinary camera use remains offline-capable.
 - **Wi-Fi:** manual connection first, plus explicit saved-network switching/recovery through the existing MGU Store integration. Fit Viewer does not collect or store Wi-Fi passwords.
 - **Navigation:** touch targets and a rotary-controller fallback. Actual controller behavior remains a vehicle test item.
 - **Local test clip:** a synthetic offline sample for separating decoder/rendering issues from camera connectivity.
@@ -55,7 +56,7 @@ Do not rely on Fit Viewer to configure the dashcam, preserve footage, or establi
 
 ## Add Fit Viewer as an MGU Store source
 
-In MGU Store's source settings, add **`jmwhelan/Fitviewer`** (or `https://github.com/jmwhelan/Fitviewer`) and select **Releases**. The dedicated [`catalog` release](https://github.com/jmwhelan/Fitviewer/releases/tag/catalog) lists both the app and its native helper, with dependencies, ID7 compatibility, sizes, and SHA-256 hashes. Adding this source exposes experimental 0.4.11 builds; it does not make them a stable release or install them without your action.
+In MGU Store's source settings, add **`jmwhelan/Fitviewer`** (or `https://github.com/jmwhelan/Fitviewer`) and select **Releases**. The dedicated [`catalog` release](https://github.com/jmwhelan/Fitviewer/releases/tag/catalog) lists both the app and its native helper, with dependencies, ID7 compatibility, sizes, and SHA-256 hashes. Adding this source exposes experimental 0.4.12 builds; it does not make them a stable release or install them without your action.
 
 For an HTTPS catalog source, use:
 
@@ -69,17 +70,17 @@ Use one source/channel for an installation, rather than installing duplicate cop
 
 ## Download and install
 
-Use the matching app/helper files from the [0.4.11 prerelease](https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.11), or check [all releases](https://github.com/jmwhelan/Fitviewer/releases).
+Use the matching app/helper files from the [0.4.12 prerelease](https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.12), or check [all releases](https://github.com/jmwhelan/Fitviewer/releases).
 
 1. Review the known limitations above and the [vehicle test plan](docs/vehicle-test-plan.md). Installation is a manual owner decision; test parked with safe power conditions.
-2. Download `fitviewer-usb-0.4.11.zip` and extract it to the root of a USB drive already supported by MGU Store. Preserve this layout:
+2. Download `fitviewer-usb-0.4.12.zip` and extract it to the root of a USB drive already supported by MGU Store. Preserve this layout:
 
    ```text
    mgu-repo/
      fitviewer/
        catalog.json
-       fitviewer_dashcam@0.4.11.tgz
-       fitviewer-local@0.4.11.tgz
+       fitviewer_dashcam@0.4.12.tgz
+       fitviewer-local@0.4.12.tgz
    ```
 
 3. Open **MGU Store → USB** and install/update **both Fit Viewer and Fit Viewer local playback** to the same version. A pending helper update may complete after the next normal head-unit start; follow the Store's own prompts.
@@ -172,7 +173,7 @@ The immediate work is to verify sustained Live playback, progressive playback on
 
 Bug reports should include reproducible steps, exact sanitized errors, firmware/codec details if known, and whether the test was on a host, simulator, or real MGU. Do not post passwords, private footage, raw personal camera paths, or proprietary BMW files. Changes should include relevant error/cancellation/cleanup checks and update the evidence in `docs/STATUS.md`.
 
-Per-error GitHub reporting now has a host-tested source implementation: public preview/consent, private saved reports, device enrollment and a Cloudflare/GitHub App backend. One live synthetic issue and duplicate/status checks passed, but cold authentication exceeded the target free-plan CPU budget; reporting remains disabled and is not included in the current Store release. See [live acceptance results](docs/reporting/acceptance-2026-12-04.md), [setup and remaining acceptance gates](docs/reporting/setup.md) and the [reporting implementation plan](docs/issue-reporting-plan.md).
+Per-error GitHub reporting now has a host-tested source implementation: public preview/consent, private saved reports, device enrollment and a Cloudflare/GitHub App backend. Version 0.4.12 enables reporting at the owner’s explicit request despite measured cold authentication CPU spikes. One live synthetic issue and duplicate/status checks passed; cold authentication reached 14 ms against the target 10 ms budget and may cause intermittent failures. The service remains restricted to owner-approved enrollments. See [live acceptance results](docs/reporting/acceptance-2026-12-04.md), [setup and remaining acceptance gates](docs/reporting/setup.md) and the [reporting implementation plan](docs/issue-reporting-plan.md).
 
 ## License and credits
 
@@ -181,3 +182,15 @@ Fit Viewer is **GPL-3.0-or-later**, building on RideTube by JustAnotherPU and th
 Components retain their own licenses, including the MIT app kit and Intel API headers, LGPL FFmpeg libraries, Blue Oak XML parser, and specifically marked MPL files. FitCamX Gen5W is a protocol/workflow reference only; its AGPL implementation is not copied into Fit Viewer. Proprietary BMW SDK/player libraries are not redistributed.
 
 When redistributing compiled builds, retain license notices and provide matching corresponding source and the build/relink material required by the applicable licenses. The repository's retained upstream code and build tools are included for attribution and reproducibility; they do not make this an official BMW or FITCAMX product.
+
+
+## Error reporting enrollment
+
+For owner-operated parked setup after updating, open **Settings → Logs → Issue reporting → Start enrollment**. The screen displays a full pairing fingerprint. The Cloudflare-authenticated owner compares that full fingerprint and approves it on the development Mac:
+
+```sh
+cd services/issue-reporter
+node tools/operator.mjs approve FULL_32_CHARACTER_PAIRING_ID --remote
+```
+
+Then select **Check owner approval** in the app. Enrollment lasts thirty days and is revocable. An error row opens its public preview; review all pages before **Approve and send public issue** or **Approve and save for later**. Saved reports require manual sending/status checks; nothing uploads on startup. Internet is needed only for enrollment/report requests, and Fit Viewer never changes Wi-Fi automatically for reporting. A failed send can already have created an issue: use its saved status rather than generating a new report. The private reporting credential is not a GitHub token.

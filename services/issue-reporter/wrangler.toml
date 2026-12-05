@@ -7,8 +7,8 @@ workers_dev = true
 GITHUB_BOT_ID = "365023255"
 GITHUB_INSTALLATION_ID = "189191926"
 GITHUB_APP_ID = "6065879"
-# No report is accepted until setup and tests have been approved.
-REPORTS_ENABLED = "false"
+# Owner approved experimental enablement despite recorded cold-auth CPU spikes.
+REPORTS_ENABLED = "true"
 GITHUB_REPOSITORY_ID = "1483825863"
 
 [[d1_databases]]
