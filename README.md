@@ -172,7 +172,7 @@ The immediate work is to verify sustained Live playback, progressive playback on
 
 Bug reports should include reproducible steps, exact sanitized errors, firmware/codec details if known, and whether the test was on a host, simulator, or real MGU. Do not post passwords, private footage, raw personal camera paths, or proprietary BMW files. Changes should include relevant error/cancellation/cleanup checks and update the evidence in `docs/STATUS.md`.
 
-Per-error GitHub reporting now has a host-tested source implementation: public preview/consent, private saved reports, device enrollment and a Cloudflare/GitHub App backend. It is not enabled or included in the current Store release. See [setup and remaining acceptance gates](docs/reporting/setup.md) and the [reporting implementation plan](docs/issue-reporting-plan.md).
+Per-error GitHub reporting now has a host-tested source implementation: public preview/consent, private saved reports, device enrollment and a Cloudflare/GitHub App backend. One live synthetic issue and duplicate/status checks passed, but cold authentication exceeded the target free-plan CPU budget; reporting remains disabled and is not included in the current Store release. See [live acceptance results](docs/reporting/acceptance-2026-12-04.md), [setup and remaining acceptance gates](docs/reporting/setup.md) and the [reporting implementation plan](docs/issue-reporting-plan.md).
 
 ## License and credits
 

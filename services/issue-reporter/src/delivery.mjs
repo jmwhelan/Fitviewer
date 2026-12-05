@@ -1,8 +1,9 @@
 import contract from '../../../apps/fitviewer_dashcam/report-contract.js';
 import {configured,github} from './github.mjs';
 // Cache only a single environment/client per isolate; no installation tokens in D1 or responses.
-let environment,client;
-function remote(env,options){if(options)return github(env,options);if(environment!==env){environment=env;client=github(env);}return client;}
+let environment,client,generation=0,checks=0;
+function remote(env,options){if(options)return github(env,options);if(!environment||['GITHUB_APP_ID','GITHUB_INSTALLATION_ID','GITHUB_REPOSITORY_ID','GITHUB_BOT_ID','GITHUB_PRIVATE_KEY','SETUP_REPORT_ID'].some(k=>environment[k]!==env[k])){generation++;environment={};for(const k of ['GITHUB_APP_ID','GITHUB_INSTALLATION_ID','GITHUB_REPOSITORY_ID','GITHUB_BOT_ID','GITHUB_PRIVATE_KEY','SETUP_REPORT_ID'])environment[k]=env[k];client=github(env);}return client;}
+export async function setupCheck(env){if(!configured(env))throw new Error('github_setup');const value=await remote(env).check();return {...value,isolateCheck:++checks,clientGeneration:generation};}
 export async function deliver(db,env,id,installation,now,options){
  if(!configured(env))return null;
  const claimed=await db.prepare("UPDATE reports SET state='in_flight',updated_at=? WHERE id=? AND installation_id=? AND state='reserved' RETURNING body")

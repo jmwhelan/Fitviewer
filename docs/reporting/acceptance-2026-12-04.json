@@ -1,0 +1,97 @@
+{
+  "date": "2026-12-04",
+  "source": "Cloudflare Wrangler live tail cpuTime/wallTime, filtered before storage",
+  "scope": "Host to live Worker/GitHub, not MGU",
+  "issue": "https://github.com/jmwhelan/Fitviewer/issues/1",
+  "matchingIssues": 1,
+  "observations": [
+    {
+      "operation": "read_only_github_check",
+      "tokenCache": "cold",
+      "cpuMs": 5,
+      "wallMs": 751,
+      "status": 200,
+      "outcome": "ok"
+    },
+    {
+      "operation": "read_only_github_check",
+      "tokenCache": "cold",
+      "cpuMs": 7,
+      "wallMs": 442,
+      "status": 200,
+      "outcome": "ok"
+    },
+    {
+      "operation": "read_only_github_check",
+      "tokenCache": "cold",
+      "cpuMs": 9,
+      "wallMs": 499,
+      "status": 200,
+      "outcome": "ok"
+    },
+    {
+      "operation": "read_only_github_check",
+      "tokenCache": "cold",
+      "cpuMs": 12,
+      "wallMs": 513,
+      "status": 200,
+      "outcome": "ok"
+    },
+    {
+      "operation": "read_only_github_check",
+      "tokenCache": "cold",
+      "cpuMs": 6,
+      "wallMs": 620,
+      "status": 200,
+      "outcome": "ok"
+    },
+    {
+      "operation": "read_only_github_check",
+      "tokenCache": "cold",
+      "cpuMs": 9,
+      "wallMs": 517,
+      "status": 200,
+      "outcome": "ok"
+    },
+    {
+      "operation": "read_only_github_check",
+      "tokenCache": "warm",
+      "cpuMs": 2,
+      "wallMs": 296,
+      "status": 200,
+      "outcome": "ok"
+    },
+    {
+      "operation": "read_only_github_check",
+      "tokenCache": "cold",
+      "cpuMs": 14,
+      "wallMs": 517,
+      "status": 200,
+      "outcome": "ok"
+    },
+    {
+      "operation": "issue_create",
+      "cpuMs": 9,
+      "wallMs": 967,
+      "status": 200,
+      "outcome": "ok"
+    },
+    {
+      "operation": "identical_retry",
+      "cpuMs": 5,
+      "wallMs": 110,
+      "status": 200,
+      "outcome": "ok"
+    },
+    {
+      "operation": "read_only_status",
+      "cpuMs": 5,
+      "wallMs": 71,
+      "status": 200,
+      "outcome": "ok"
+    }
+  ],
+  "publishedFreeCpuBudgetMs": 10,
+  "freeCpuAcceptance": "not_passed",
+  "submissionsEnabledAfterCleanup": false
+}

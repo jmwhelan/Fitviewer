@@ -21,6 +21,7 @@ export function fake(options={}) {
    if(options.tokenStatus)return response({},options.tokenStatus);
    return response({token:'synthetic-installation-token',expires_at:new Date((stamp+3600)*1000).toISOString(),permissions:{issues:'write'}});
   }
+  if(url==='https://api.github.com/repos/jmwhelan/Fitviewer'&&request.method==='GET')return response({id:345,full_name:'jmwhelan/Fitviewer'});
   if(request.method==='POST'){
    assert.equal(url,'https://api.github.com/repos/jmwhelan/Fitviewer/issues');state.creates++;
    if(options.createStatus)return response({},options.createStatus);

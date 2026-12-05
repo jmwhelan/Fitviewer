@@ -1,6 +1,6 @@
 # Fit Viewer issue reporter (in development)
 
-Phases 2–3 implement enrollment, report reservation, GitHub App delivery and conservative reconciliation. The committed configuration disables submissions; host tests use a fake GitHub API. The owner-approved live Worker/database are deployed, with the GitHub App/key verified and configured; real issue delivery and Worker CPU acceptance remain pending. Nothing is deployed by these instructions' local commands. Ordinary camera use has no dependency on this service.
+Phases 2–3 implement enrollment, report reservation, GitHub App delivery and conservative reconciliation. The committed configuration disables submissions; host tests use a fake GitHub API. The owner-approved live Worker/database are deployed, with the GitHub App/key verified and configured; real synthetic issue delivery passed, but cold authentication CPU exceeded the free-plan budget; submissions remain disabled. See [live acceptance results](../../docs/reporting/acceptance-2026-12-04.md). Nothing is deployed by these instructions' local commands. Ordinary camera use has no dependency on this service.
 
 ## Local setup and checks
 
@@ -65,3 +65,6 @@ node tools/live-check.mjs https://fitviewer-issue-reporter.jasonwhelan.workers.d
 ```
 
 `--check` verifies App/installation permissions and exactly one selected repository with a metadata-only token that it revokes afterward. `--apply` additionally writes public IDs and transfers PKCS#8 key material through Wrangler secret stdin. Keys must be outside the repo and are never printed. Deploy afterward to apply public variables. The live check creates/approves/expires/revokes one synthetic enrollment and sends only an invalid report body; it cannot create a GitHub issue. Run it only as the authenticated owner against the reviewed endpoint/database.
+
+
+Live acceptance tooling (`tools/acceptance.mjs`, `tools/metrics.mjs`) is host-only and never auto-runs. It keeps normal submissions disabled, gates one exact synthetic payload/installation/hash, marks the issue clearly synthetic, and tears the window down afterward. GET /v1/setup/check works only inside that temporary authenticated window. Outside it, the endpoint cannot exercise GitHub. Setup counters contain only per-instance integers/cache labels; no identifiers or tokens. Creating another public issue requires new owner authorization. The retained source configuration has no SETUP_* variables. No database migration was needed for this test.

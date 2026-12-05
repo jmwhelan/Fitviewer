@@ -1,5 +1,6 @@
 import contract from '../../../apps/fitviewer_dashcam/report-contract.js';
-import {deliver,reconcile,cleanup} from './delivery.mjs';
+import {deliver,reconcile,cleanup,setupCheck} from './delivery.mjs';
+import {acceptance} from './acceptance.mjs';
 const HEX32 = /^[a-f0-9]{32}$/, SECRET = /^[a-f0-9]{64}$/;
 const encoder = new TextEncoder();
 class Refusal extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
@@ -65,9 +66,10 @@ async function handle(request,env) {
     if(url.protocol!=='https:' || url.search || request.headers.has('cookie')) refuse(400,'invalid_request');
     if(!db) refuse(503,'unavailable');
     const pairing=url.pathname==='/v1/pairings', poll=url.pathname==='/v1/pairings/status', submit=url.pathname==='/v1/reports';
+    const setup=url.pathname==='/v1/setup/check';
     const status=/^\/v1\/reports\/([a-f0-9]{32})$/.exec(url.pathname);
-    if(!pairing&&!poll&&!submit&&!status) refuse(404,'not_found');
-    if(request.method!==(status?'GET':'POST')) refuse(405,'method');
+    if(!pairing&&!poll&&!submit&&!status&&!setup) refuse(404,'not_found');
+    if(request.method!==((status||setup)?'GET':'POST')) refuse(405,'method');
     // Fixed global per-minute caps; no IP, device or camera identifiers collected.
     await throttle(db,'requests',now,40);
     if(pairing) {
@@ -90,17 +92,24 @@ async function handle(request,env) {
         return reply(200,{schemaVersion:1,state:row.state,...(row.state==='approved'?{credentialExpiresAt:row.credential_expires_at}:{})});
     }
     const installation=await auth(request,db,now);
+    if(setup){
+        if(!acceptance(env,installation))refuse(404,'not_found');
+        await throttle(db,'setup',now,10);
+        try{return reply(200,await setupCheck(env));}catch{refuse(503,'github_not_ready');}
+    }
     if(status) {
         let row=await db.prepare('SELECT * FROM reports WHERE id=? AND installation_id=?').bind(status[1],installation).first();
         if(!row) refuse(404,'not_found');
         row=await reconcile(db,env,row,now);
         return reply(200,result(row));
     }
-    if(env.REPORTS_ENABLED!=='true') refuse(503,'reporting_not_ready');
+    const setupAllowed=acceptance(env,installation);
+    if(env.REPORTS_ENABLED!=='true'&&!setupAllowed) refuse(503,'reporting_not_ready');
     let report, body;
     try { report=contract.parse(await read(request,contract.MAX_BYTES)); body=JSON.stringify(report); contract.format(report); }
     catch(error) { if(error instanceof Refusal) throw error; refuse(422,'invalid_report'); }
     const hash=await digest(body);
+    if(setupAllowed&&(report.reportId!==env.SETUP_REPORT_ID||hash!==env.SETUP_PAYLOAD_SHA256))refuse(503,'reporting_not_ready');
     // A transactional unique ID/event reservation prevents concurrent duplicates. No GitHub call in Phase 2.
     const existing=()=>db.prepare('SELECT id,installation_id,event_id,payload_hash,state,issue_number FROM reports WHERE id=? OR (installation_id=? AND event_id=?)')
         .bind(report.reportId,installation,report.event.id).all();

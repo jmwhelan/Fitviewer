@@ -1,6 +1,6 @@
 # Reporting setup and remaining acceptance gates
 
-Status 2026-12-04: source implementation for enrollment, per-error preview, private queue, HTTPS client, Worker/D1 delivery and reconciliation is host-tested. Vehicle testing is deferred at the owner's request. The public Store catalog and release remain 0.4.11; these source changes are not a published reporting release. The owner approved live setup. The production Worker/database are now deployed with submissions disabled; the GitHub App/key and exactly one repository installation are verified and configured in Cloudflare. Real issue delivery and measured Worker CPU acceptance are still pending.
+Status 2026-12-04: source implementation for enrollment, per-error preview, private queue, HTTPS client, Worker/D1 delivery and reconciliation is host-tested. Vehicle testing is deferred at the owner's request. The public Store catalog and release remain 0.4.11; these source changes are not a published reporting release. The owner approved live setup. The production Worker/database are now deployed with submissions disabled; the GitHub App/key and exactly one repository installation are verified and configured in Cloudflare. Real issue delivery and duplicate checks passed; cold authentication exceeded the free-plan CPU budget in two samples, so reporting remains disabled. See [acceptance results](acceptance-2026-12-04.md).
 
 ## Reviewable deployment
 
@@ -63,3 +63,8 @@ Authenticated GitHub verification confirmed App 6065879, installation 189191926,
 The owner-provided local PEM stayed outside the repository and was restricted to mode 0600. Its PKCS#8 form was transferred in memory through secret stdin, and Cloudflare secret-list verified only the GITHUB_PRIVATE_KEY binding name. Worker version 87304b1c-ff87-475d-acad-b448d7ed069a contains the verified public IDs and REPORTS_ENABLED=false. Post-deployment live TLS/enrollment/expiry/disabled-submission checks passed; the synthetic credential was revoked. No valid report or GitHub issue was submitted. Setup tests and the live checks do not establish measured cold/warm Worker RSA CPU use or actual issue delivery. Those acceptance steps and Store publication remain pending; vehicle testing remains deferred.
 
 GitHub's current key-management navigation is App settings → Credentials → Key pairs → New key. Download only on the development Mac and provide the operator utility a local file path; never provide the key contents in chat or source control.
+
+
+## Live acceptance result
+
+The owner-authorized [synthetic issue and duplicate/status test](acceptance-2026-12-04.md) passed with issue #1. Creation took 9 ms CPU; cold read-only GitHub authentication samples reached 14 ms against the published 10 ms Workers Free allowance. Free-plan CPU acceptance did not pass, despite successful sampled responses. The temporary one-payload acceptance window was removed, its credential revoked, and the active Worker remains fully submission-disabled. CPU optimization/retesting is the next gate; no plan upgrade, Store publication or vehicle action was performed.

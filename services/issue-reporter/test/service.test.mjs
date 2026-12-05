@@ -153,3 +153,23 @@ test('configured Worker enrollment-to-issue HTTP flow uses mocked GitHub and sup
   assert.equal((await database.prepare('SELECT body FROM reports').first()).body,null);
  }finally{await local.dispose();}
 });
+
+test('live acceptance gate admits only exact installation, report ID and canonical hash; all others stay disabled',async()=>{
+ const value=report(),credential=secret(),other=secret(),installation='d'.repeat(32),f=fake();
+ const local=new Miniflare(convertV4MiniflareOptions({modules:true,script:readFileSync(root+'/../../dist/issue-reporter-test/worker.js','utf8'),compatibilityDate:'2026-12-04',d1Databases:['DB'],bindings:{...testEnv,REPORTS_ENABLED:'false',SETUP_REPORT_ID:value.reportId,SETUP_INSTALLATION_ID:installation,SETUP_PAYLOAD_SHA256:hash(JSON.stringify(value))},
+  outboundService:async request=>f.fetch(request.url,{method:request.method,redirect:'manual',headers:{Authorization:request.headers.get('authorization'),'X-GitHub-Api-Version':request.headers.get('x-github-api-version')},body:request.method==='POST'?await request.text():undefined})}));
+ try{
+  const database=await local.getD1Database('DB');for(const sql of migrationStatements)await database.prepare(sql).run();const now=Math.floor(Date.now()/1000);
+  for(const [id,token]of [[installation,credential],['e'.repeat(32),other]])await database.prepare("INSERT INTO pairings(id,proof_hash,credential_hash,created_at,expires_at,state,credential_expires_at) VALUES(?,?,?,?,?,'approved',?)").bind(id,hash(secret()),hash(token),now,now+600,now+600).run();
+  const send=async(path,body,token)=>{const response=await local.dispatchFetch('https://report.test'+path,{method:body?'POST':'GET',headers:{...(body?{'content-type':'application/json'}:{}),...(token?{authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:response.status,body:await response.json()};};
+  assert.equal((await send('/v1/reports',{...value,reportId:id()},credential)).status,503);
+  assert.equal((await send('/v1/reports',{...value,helperVersion:'0.4.10'},credential)).status,503);
+  assert.equal((await send('/v1/reports',value,other)).status,503);
+  assert.equal((await send('/v1/setup/check',undefined,other)).status,404);
+  assert.equal((await send('/v1/setup/check',undefined,credential)).body.tokenCache,'cold');
+  assert.equal((await send('/v1/setup/check',undefined,credential)).body.tokenCache,'warm');assert.equal(f.creates,0);
+  assert.equal((await send('/v1/reports',value,credential)).status,200);
+  assert.equal((await send('/v1/reports',value,credential)).status,200);assert.equal(f.creates,1);assert(f.issues[0].title.startsWith('[SYNTHETIC SETUP TEST]'));
+  assert.equal((await database.prepare('SELECT COUNT(*) AS n FROM reports').first()).n,1);
+ }finally{await local.dispose();}
+});

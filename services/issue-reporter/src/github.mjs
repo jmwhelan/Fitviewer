@@ -1,5 +1,6 @@
 // GitHub App credentials live only in Worker secrets. No arbitrary destinations.
 import contract from '../../../apps/fitviewer_dashcam/report-contract.js';
+import {issueTemplate} from './acceptance.mjs';
 const ROOT='https://api.github.com', REPO='/repos/'+contract.REPOSITORY;
 const enc=new TextEncoder();
 export class GitHubFailure extends Error {
@@ -46,13 +47,19 @@ export function github(env,options={}) {
   return signing;
  }
  return {
+  async check(){
+   const cache=cached&&cached.expires>now()+60?'warm':'cold';
+   const repo=await api(REPO,await token());
+   if(repo.id!==Number(env.GITHUB_REPOSITORY_ID)||repo.full_name!==contract.REPOSITORY)failure('github_response');
+   return {schemaVersion:1,githubReady:true,tokenCache:cache};
+  },
   async create(report){
-   const issue=contract.format(report), value=await api(REPO+'/issues',await token(),'POST',issue,true);
+   const issue=issueTemplate(report,env,contract), value=await api(REPO+'/issues',await token(),'POST',issue,true);
    if(!Number.isSafeInteger(value.number)||value.number<1||value.html_url!=='https://github.com/'+contract.REPOSITORY+'/issues/'+value.number||!value.user||value.user.id!==Number(env.GITHUB_BOT_ID)||value.body!==issue.body)failure('github_response',true);
    return value.number;
   },
   async reconcile(report,createdAt){
-   const expected=contract.format(report),matches=[];
+   const expected=issueTemplate(report,env,contract),matches=[];
    const auth=await token();
    const since=encodeURIComponent(new Date((createdAt-60)*1000).toISOString());
    for(let page=1;page<=2;page++){
