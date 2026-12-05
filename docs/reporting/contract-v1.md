@@ -1,6 +1,6 @@
 # Report contract v1
 
-Status: Step 1 source implementation, 2026-12-04. Reporting UI, enrollment, production service and GitHub issue creation remain later phases. Current Store binaries remain 0.4.11.
+Status: v1 contract introduced in Step 1 and shipped experimentally in 0.4.12. UI/enrollment/service and one live synthetic issue are verified on the host; reporting is enabled at the owner’s request despite the recorded cold-authentication CPU limitation. See [current setup/status](setup.md); real MGU acceptance is still deferred.
 
 The normative validator/template is `apps/fitviewer_dashcam/report-contract.js`, shared without platform I/O. `report-v1.schema.json` describes its JSON shape; runtime validation additionally enforces calendar dates, unique event IDs, selected error severity and UTF-8 byte bounds. Regenerate schema and synthetic fixtures with `node tools/update_report_contract.js`.
 

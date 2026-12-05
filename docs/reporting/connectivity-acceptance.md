@@ -25,3 +25,6 @@ npx wrangler@4.171.0 delete --config services/report-connectivity-probe/wrangler
 ```
 
 No production reporting service, D1 database, GitHub App or issue has been created.
+
+
+Subsequent rollout: 0.4.12 now includes the enabled reporting client at the owner’s request. A separately approved parked test of its in-app enrollment/report workflow can provide application-context connectivity evidence instead of a new standalone probe package. Neither has been performed by the agent; the original host proof does not establish MGU reachability. Current release/setup: [reporting status](setup.md).
