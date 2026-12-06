@@ -36,7 +36,7 @@ The independent package IDs are `fitviewer_dashcam` (app) and `fitviewer-local` 
 | Live display | Video has rendered on the owner's MGU. Live has also stopped after approximately 15 seconds. |
 | Live keepalive | Version 0.4.8 added five-second RTSP keepalives. An 18-second simulated session passed; the actual camera fix is unconfirmed. |
 | Camera views | Version 0.4.9 implements the documented `3028` command and active-recording checks before/after switching. Fit Viewer on-car acceptance is pending. |
-| SD-card playback | Earlier complete-download playback failed on the car. Progressive playback passed simulated range-capable HTTP tests; actual camera playback and byte-range behavior remain unconfirmed. |
+| SD-card playback | Owner confirmed a brief picture on 0.4.12. Version 0.4.13 fixes the app rejecting valid preparation-progress messages after video becomes ready. Sustained playback and actual camera byte-range behavior remain unverified; separate buffer/space and packet-read failures remain under investigation. |
 | Owner recording evidence | A vehicle photo identified a 2560×1440 recording blocked by the old input cap. Version 0.4.11 accepts that H.264 source size; actual MGU hardware playback remains unverified. |
 | Video formats | 8-bit 4:2:0 H.264 input up to 2560×1440, 1–60 fps, scaled by the existing GPU VPP path into a 640×360 renderer surface. H.265/HEVC, 10-bit input and larger frames are unsupported. Hardware/profile compatibility still requires vehicle acceptance. Recording containers: MP4, MOV, MPEG-TS. |
 | Storage/session limits | Prepared-video output is limited to 256 MiB; sessions end after approximately ten minutes. Live currently accumulates a bounded session file rather than an indefinite rolling buffer. |
@@ -56,7 +56,7 @@ Do not rely on Fit Viewer to configure the dashcam, preserve footage, or establi
 
 ## Add Fit Viewer as an MGU Store source
 
-In MGU Store's source settings, add **`jmwhelan/Fitviewer`** (or `https://github.com/jmwhelan/Fitviewer`) and select **Releases**. The dedicated [`catalog` release](https://github.com/jmwhelan/Fitviewer/releases/tag/catalog) lists both the app and its native helper, with dependencies, ID7 compatibility, sizes, and SHA-256 hashes. Adding this source exposes experimental 0.4.12 builds; it does not make them a stable release or install them without your action.
+In MGU Store's source settings, add **`jmwhelan/Fitviewer`** (or `https://github.com/jmwhelan/Fitviewer`) and select **Releases**. The dedicated [`catalog` release](https://github.com/jmwhelan/Fitviewer/releases/tag/catalog) lists both the app and its native helper, with dependencies, ID7 compatibility, sizes, and SHA-256 hashes. Adding this source exposes experimental 0.4.13 builds; it does not make them a stable release or install them without your action.
 
 For an HTTPS catalog source, use:
 
@@ -70,17 +70,17 @@ Use one source/channel for an installation, rather than installing duplicate cop
 
 ## Download and install
 
-Use the matching app/helper files from the [0.4.12 prerelease](https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.12), or check [all releases](https://github.com/jmwhelan/Fitviewer/releases).
+Use the matching app/helper files from the [0.4.13 prerelease](https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.13), or check [all releases](https://github.com/jmwhelan/Fitviewer/releases).
 
 1. Review the known limitations above and the [vehicle test plan](docs/vehicle-test-plan.md). Installation is a manual owner decision; test parked with safe power conditions.
-2. Download `fitviewer-usb-0.4.12.zip` and extract it to the root of a USB drive already supported by MGU Store. Preserve this layout:
+2. Download `fitviewer-usb-0.4.13.zip` and extract it to the root of a USB drive already supported by MGU Store. Preserve this layout:
 
    ```text
    mgu-repo/
      fitviewer/
        catalog.json
-       fitviewer_dashcam@0.4.12.tgz
-       fitviewer-local@0.4.12.tgz
+       fitviewer_dashcam@0.4.13.tgz
+       fitviewer-local@0.4.13.tgz
    ```
 
 3. Open **MGU Store → USB** and install/update **both Fit Viewer and Fit Viewer local playback** to the same version. A pending helper update may complete after the next normal head-unit start; follow the Store's own prompts.

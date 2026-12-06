@@ -196,14 +196,16 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
             sync();
             if (session !== current) return;
             current.buf += chunk.toString('ascii');
-            if (current.buf.length > 2048) { note('invalid_reply'); return stop('Invalid playback service reply.'); }
             let newline;
             while (session === current && (newline = current.buf.indexOf('\n')) !== -1) {
+                if (newline > 2048) { note('invalid_reply'); return stop('Invalid playback service reply.'); }
                 const line = current.buf.slice(0, newline);
                 current.buf = current.buf.slice(newline + 1);
                 let event, reply;
                 try { reply = JSON.parse(line); event = reply.event; } catch (error) { note('invalid_reply'); return stop('Invalid playback service reply.'); }
-                if (event === 'progress' && !current.ready && selection.mode === 'recording') {
+                if (event === 'progress' && playback.mode === 'recording') {
+                    // Preparation continues while the decoder tails the growing recording.
+                    if (current.ready) continue;
                     const fields = mediaFields(reply.diagnostic);
                     status = fields.detail === 'receiving' ? 'Downloading recording: ' + (Number(fields.bytes || 0) / 1048576).toFixed(1) +
                         (fields.totalBytes ? ' / ' + (fields.totalBytes / 1048576).toFixed(1) : '') + ' MB' :
@@ -231,6 +233,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
                     recordingFailure(event, mediaFields(reply.diagnostic)) : TERMINAL[event]);
                 else { note('invalid_reply'); stop('Invalid playback service reply.'); }
             }
+            if (session === current && current.buf.length > 2048) { note('invalid_reply'); stop('Invalid playback service reply.'); }
         });
         socket.on('error', (error) => {
             if (session === current) { note('helper_error', { errno: error.code }); stop(SOCKET_FAILURES[error.code] || disconnected(current)); }

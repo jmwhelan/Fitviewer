@@ -632,7 +632,7 @@ async function localSampleTest() {
             return { result: Promise.resolve({ format: 'H.265 (HEVC)' }), cancel() {} };
         },
     };
-    startLocalSample({ app, ui, display: { gpu }, canvas: () => cv, loop: (s, fps, fn) => { render = fn; },
+    const playback = startLocalSample({ app, ui, display: { gpu }, canvas: () => cv, loop: (s, fps, fn) => { render = fn; },
         diagnostics: { record: (code, fields) => recorded.push({ code, fields }) },
         hideButton: (id, hidden) => { if (id === 'SAMPLE_PAUSE') hiddenPause = hidden; } },
         camera, connect);
@@ -729,6 +729,32 @@ async function localSampleTest() {
             assert.strictEqual(message, expected);
             assert(socket.destroyed);
         }
+
+        playback.open('recording', '/CARDV/Movie/progress.mp4');
+        playback.play();
+        const recording = sockets[sockets.length - 1];
+        recording.emit('connect');
+        const progress = JSON.stringify({ event: 'progress', diagnostic: { stage: 'prepare', detail: 'started' } }) + '\n';
+        recording.emit('data', Buffer.from(progress));
+        recording.emit('data', Buffer.from('{"event":"ready"}\n' + progress));
+        render();
+        assert(!recording.destroyed, 'valid progress after ready must not stop recording playback');
+        assert.strictEqual(message, 'Playing recording.');
+        recording.emit('data', Buffer.from(progress.repeat(40)));
+        assert(!recording.destroyed, 'coalesced valid progress frames are bounded per line, not per chunk');
+        buttons.SAMPLE_PAUSE();
+        recording.emit('data', Buffer.from('{"event":"paused"}\n' + progress));
+        render(); assert.strictEqual(message, 'Paused.'); assert(!recording.destroyed);
+        recording.emit('data', Buffer.from('{"event":"too_large"}\n'));
+        render(); assert(recording.destroyed); assert(message.includes('buffer limit'));
+        assert(!recorded.slice(-5).some(row => row.code === 'invalid_reply'));
+        for (const oversized of ['x'.repeat(2049) + '\n', 'x'.repeat(2049)]) {
+            playback.play();
+            const invalid = sockets[sockets.length - 1]; invalid.emit('connect');
+            invalid.emit('data', Buffer.from(oversized));
+            assert(invalid.destroyed, 'an oversized frame/unterminated remainder still fails closed');
+        }
+
 
     } finally {
         app.emit('shutdown');
