@@ -37,3 +37,8 @@ target-in-docker: libraries-in-docker
 	gcc -std=c11 -Wall -Wextra -Werror -O2 -I$(FFMPEG) -Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2 \
 		-o build/fitviewer-media media.c $(LIBS) -pthread -lm
 	python3 /ytdec/tools/abi.py check build/fitviewer-media /ytdec/abi/libvsomeip3.so.3.symbols
+
+.PHONY: test-window
+test-window:
+	docker run --rm --platform linux/amd64 --network none --read-only --tmpfs /tmp:rw,exec,size=512m \
+		-v "$(CURDIR):/w:ro" -w /w $(IMAGE) sh -c 'gcc -std=c11 -Wall -Wextra -Werror -O2 test_cache_window.c -o /tmp/test-window && /tmp/test-window'

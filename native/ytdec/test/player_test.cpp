@@ -698,6 +698,44 @@ void test_local_sample(const std::string &d)
     printf("  local sample: %zu indexed frames, fake decoder, pause/resume/replay and EOF ok\n", idx.recs.size());
 }
 
+#ifdef YTDEC_FITVIEWER
+void test_consumed_feedback()
+{
+    const Stream s = make_stream(900);
+    const std::string d = tmpdir();
+    write_file(d + "/video.h264", s.video);
+    write_file(d + "/index.bin", index_bytes(s, s.recs.size()));
+    Rig r(d);
+    r.run(300); r.clock(0); r.run(16000);
+    auto consumed = [&]() {
+        unsigned long long offset = 0;
+        for (auto &e : r.events) {
+            unsigned long long value;
+            if (sscanf(e.c_str(), "{\"ev\":\"consumed\",\"offset\":%llu}", &value) == 1) {
+                assert(value >= offset); offset = value;
+            }
+        }
+        return offset;
+    };
+    uint64_t offset = consumed();
+    assert(offset > 0);
+    size_t keep = 0;
+    while (keep < s.recs.size() && s.recs[keep].pos < offset) keep++;
+    assert(keep < s.recs.size() && s.recs[keep].key);
+    assert(s.recs[keep].pts_ms + 5000 <= r.p->last_shown_pts);
+    /* Simulate reclamation, including decoder idle/flush on a long pause. */
+    int fd = open((d + "/video.h264").c_str(), O_WRONLY);
+    std::vector<uint8_t> zeros(offset, 0);
+    assert(pwrite(fd, zeros.data(), zeros.size(), 0) == (ssize_t)zeros.size()); close(fd);
+    r.cmd("pause"); r.run(45000);
+    assert(consumed() == offset);
+    uint64_t before = r.p->shown;
+    r.cmd("resume"); r.run(4000);
+    assert(!r.p->fatal && r.p->shown > before && consumed() >= offset);
+    printf("  consumed feedback retains SPS keyframe across pause/idle/resume\n");
+}
+#endif
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -729,6 +767,7 @@ int main(int argc, char **argv)
     test_vp9();
 #ifdef YTDEC_FITVIEWER
     test_fitviewer_hardware_refusal();
+    test_consumed_feedback();
 #endif
     printf("player_test: all passed\n");
     return 0;

@@ -25,6 +25,21 @@ media_spec.loader.exec_module(media_job)
 
 
 class BrokerTest(unittest.TestCase):
+    def test_consumer_feedback_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            for offset in (0, 1048576, 400000000):
+                broker.write_consumer(d, offset, 12345)
+                path = Path(d) / 'consumer.bin'
+                self.assertEqual(path.read_bytes(), struct.pack('<QQ', offset, 12345))
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                self.assertFalse((Path(d) / 'consumer.bin.part').exists())
+            victim = Path(d) / 'unrelated'
+            victim.write_bytes(b'preserve')
+            (Path(d) / 'consumer.bin.part').symlink_to(victim)
+            with self.assertRaises(OSError):
+                broker.write_consumer(d, 0, 0)
+            self.assertEqual(victim.read_bytes(), b'preserve')
+
     def test_sequence(self):
         self.assertTrue(broker.valid_sequence(1, 0))
         self.assertTrue(broker.valid_sequence(2, 1))
@@ -85,6 +100,7 @@ class BrokerTest(unittest.TestCase):
                                'from pathlib import Path\n'
                                f'with open({str(commands)!r}, "w", buffering=1) as log:\n'
                                '    print(json.dumps({"ev": "ready"}), flush=True)\n'
+                               '    print(json.dumps({\"ev\": \"consumed\", \"offset\": 0}), flush=True)\n'
                                '    Path(sys.argv[2], \"decoder-started\").touch()\n'
                                '    for line in sys.stdin:\n'
                                '        log.write(line)\n'
@@ -135,12 +151,21 @@ class BrokerTest(unittest.TestCase):
                         self.assertEqual(event(), 'ready')
                         self.assertEqual(event(), 'recording_unconfirmed')
                     else:
-                        if case == 'recording':
+                        if case in ('recording', 'feedback'):
                             send('start', mode='recording', target='/CARDV/Movie/a.mp4')
                         else:
                             send('start', leaseMs=10**15 if case == 'clock_offset' else -123456)
                         self.assertEqual(event(), 'ready')
-                        if case == 'finish':
+                        if case == 'feedback':
+                            send('pause')
+                            self.assertEqual(event(), 'paused')
+                            files = list(root.glob('fitviewer-media-*/consumer.bin'))
+                            self.assertEqual(len(files), 1)
+                            offset, stamp = struct.unpack('<QQ', files[0].read_bytes())
+                            self.assertEqual(offset, 0)
+                            self.assertLess(abs(broker.mono_ms() - stamp), 2000)
+                            send('stop')
+                        elif case == 'finish':
                             send('pause')
                             self.assertEqual(event(), 'paused')
                             send('resume')
@@ -189,7 +214,7 @@ class BrokerTest(unittest.TestCase):
                 self.assertEqual(written[1:], ['pause', 'resume'])
 
     def test_session_lifecycle(self):
-        for case in ('worker_exit', 'worker_signal', 'refuse', 'finish', 'stale', 'delayed', 'clock_offset', 'silence', 'disconnect', 'recording', 'recording_unconfirmed', 'live_stale', 'signals_drive', 'signals_stale', 'signals_unknown'):
+        for case in ('worker_exit', 'worker_signal', 'refuse', 'finish', 'stale', 'delayed', 'clock_offset', 'silence', 'disconnect', 'recording', 'feedback', 'recording_unconfirmed', 'live_stale', 'signals_drive', 'signals_stale', 'signals_unknown'):
             with self.subTest(case=case):
                 self.exercise(case)
 

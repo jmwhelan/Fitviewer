@@ -236,6 +236,21 @@ void Player::stats(int64_t now)
              late_n_ ? late_sum_ / late_n_ : 0.0, cpu_ ? cpu_() : 0.0, secs > 0 ? (shown - s_shown_) / secs : 0.0,
              (long long)pos(now));
     emit_(b);
+#ifdef YTDEC_FITVIEWER
+    /* Retain a clean SPS keyframe before the displayed/paused position.
+     * Feedback never follows the clock ahead of an actually shown frame. */
+    if (video_fd_ >= 0 && last_shown_pts >= 5000 && pos(now) >= 5000) {
+        uint32_t safe_ms = (uint32_t)(std::min(last_shown_pts, pos(now)) - 5000);
+        size_t keep = idx_.seek_point(safe_ms, video_fd_);
+        if (keep < next_ && keep < idx_.recs.size()) {
+            snprintf(b, sizeof b, "{\"ev\":\"consumed\",\"offset\":%llu}",
+                     (unsigned long long)idx_.recs[keep].pos);
+            emit_(b);
+        }
+    } else {
+        emit_("{\"ev\":\"consumed\",\"offset\":0}");
+    }
+#endif
     stats_at_ = now;
     s_shown_ = shown;
     late_sum_ = 0, late_n_ = 0;

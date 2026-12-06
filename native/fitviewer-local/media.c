@@ -22,7 +22,8 @@
 #include <libavutil/intreadwrite.h>
 #include <libavutil/time.h>
 
-#define MAX_BYTES (256 * 1024 * 1024)
+#include "cache_window.h"
+#define MAX_BYTES FV_TRANSFER_BYTES
 #define MAX_FRAME (4 * 1024 * 1024)
 #define MAX_FRAMES 36000
 #define MAX_PTS 610000
@@ -53,6 +54,7 @@ int connect(int fd, const struct sockaddr *addr, socklen_t len)
 
 struct output {
     int video, index;
+    struct cache_window window;
     uint32_t count;
     uint64_t offset;
     int64_t base;
@@ -91,6 +93,7 @@ static int append(struct output *out, const AVPacket *packet)
     if (elapsed > MAX_PTS || elapsed < -1000 || packet->size <= 0 || packet->size > MAX_FRAME ||
         out->count >= MAX_FRAMES || out->offset + packet->size > MAX_BYTES)
         return -1;
+    if (window_room(&out->window, out->video, out->offset, packet->size, &stopping)) return -2;
     uint8_t record[17] = {0}, count[4];
     AV_WL32(record, elapsed > 0 ? elapsed : 0);
     AV_WL64(record + 4, out->offset);
@@ -100,7 +103,7 @@ static int append(struct output *out, const AVPacket *packet)
     if (write_all(out->video, packet->data, packet->size) ||
         write_all(out->index, record, sizeof(record)) ||
         pwrite(out->index, count, sizeof(count), 16) != sizeof(count))
-        return -1;
+        return -2;
     out->offset += packet->size;
     out->count++;
     return 0;
@@ -220,14 +223,15 @@ int main(int argc, char **argv)
     int status = AVERROR(EINVAL);
     failure = "packet_read";
     while (!stopping && (status = av_read_frame(input, packet)) >= 0) {
-        if (remote && input->pb && input->pb->bytes_read > MAX_BYTES) {
-            failure = "size_or_space"; result = 5; goto done;
+        if (remote && input->pb && input->pb->bytes_read > (int64_t)MAX_BYTES) {
+            failure = "invalid_length"; result = 5; goto done;
         }
         if (packet->stream_index == stream) {
             deadline = av_gettime_relative() + 5000000;
             if (av_bsf_send_packet(filter, packet) < 0) goto done;
             while ((status = av_bsf_receive_packet(filter, packet)) >= 0) {
-                if (append(&out, packet)) { failure = "size_or_space"; result = 5; goto done; }
+                int appended = append(&out, packet);
+                if (appended) { failure = appended == -2 ? "local_io" : "size_or_space"; result = appended == -2 ? 2 : 5; goto done; }
                 av_packet_unref(packet);
                 /* Keep SD-card reads close to playback instead of downloading
                  * the entire clip before rendering. The decoder tails .part. */
