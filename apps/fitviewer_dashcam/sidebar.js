@@ -1,5 +1,5 @@
 'use strict';
-const { playbackLayout } = require('./playback-layout');
+const { playbackLayout, CONTENT_TOP } = require('./playback-layout');
 const { startController } = require('./controller');
 
 const NAV = [['live', 'Live'], ['recordings', 'Recordings'], ['settings', 'Settings']];
@@ -50,10 +50,10 @@ function playbackButton(cv, x, y, type, action) {
 
 function drawSidebar(cv, active, select) {
     cv.fillRect(0, 0, 304, playbackLayout(cv.extra).height, PANEL);
-    cv.text('FIT VIEWER', 32, 49, 25, WHITE, { font: 'bold', spacing: 2 });
-    cv.text('DASHCAM', 33, 77, 17, MUTED, { spacing: 2 });
+    cv.text('FIT VIEWER', 32, CONTENT_TOP + 27, 25, WHITE, { font: 'bold', spacing: 2 });
+    cv.text('DASHCAM', 33, CONTENT_TOP + 55, 17, MUTED, { spacing: 2 });
     NAV.forEach(([key, label], i) => {
-        const y = 126 + i * 96, selected = key === active;
+        const y = CONTENT_TOP + 84 + i * 96, selected = key === active;
         if (selected) {
             cv.roundRect(16, y, 270, 76, 12, '#223c59');
             cv.roundRect(16, y + 17, 4, 42, 2, BLUE);
@@ -166,16 +166,28 @@ function createSidebar(ctx) {
     ctx.loop('MAIN', 10, () => {
         if (!available() || page === 'player') return;
         const cv = ctx.canvas(1600, 520).clear(BACKGROUND);
-        cv.text(page === 'recordings' ? 'Recordings' : 'Settings', 350, 52, 32, WHITE, { font: 'bold' });
+        cv.text(page === 'recordings' ? 'Recordings' : 'Settings', 408, CONTENT_TOP + 30, 32, WHITE, { font: 'bold' });
         if (page === 'recordings') {
-            button(cv, 1310, 16, 230, 'Refresh', () => invoke('RECORDINGS_REFRESH'), 'refresh');
-            cv.text(shorten(values.RECORDINGS_STATUS, 85), 350, 92, 22, MUTED);
+            const layout = playbackLayout(cv.extra), strip = layout.controls;
+            const first = strip.y - (3 * 64 + 2 * 20) / 2;
+            [['Refresh', 'RECORDINGS_REFRESH', 'refresh'], ['Prev', 'RECORDINGS_PREV', 'previous'], ['Next', 'RECORDINGS_NEXT', 'next']].forEach(([label, id, target], i) => {
+                const y = first + i * 84, on = enabled[id] !== false;
+                cv.roundRect(strip.x, y, 64, 64, 12, on ? '#253447' : '#1a2028');
+                cv.text(label, strip.x + 32, y + 38, 17, on ? WHITE : MUTED, { align: 'center' });
+                if (on) cv.target(strip.x, y, 64, 64, () => invoke(id), target, 12);
+            });
+            cv.text(shorten(values.RECORDINGS_STATUS, 85), 408, CONTENT_TOP + 64, 21, MUTED);
+            cv.text('Date / time', 428, CONTENT_TOP + 98, 20, MUTED);
+            cv.text('Filename', 790, CONTENT_TOP + 98, 20, MUTED);
             for (let i = 0; i < 5; i++) {
-                const id = 'RECORDING_' + i;
-                if (shown[id] && values[id]) button(cv, 350, 110 + i * 64, 1190, values[id], () => invoke(id), id);
+                const id = 'RECORDING_' + i, y = CONTENT_TOP + 112 + i * 58;
+                if (shown[id] && values[id]) {
+                    cv.roundRect(408, y, 1132, 52, 9, '#253447');
+                    cv.text(shorten(values[id + '_DATE'], 28), 428, y + 34, 23, WHITE);
+                    cv.text(shorten(values[id + '_FILE'], 48), 790, y + 34, 23, WHITE);
+                    cv.target(408, y, 1132, 52, () => invoke(id), id, 9);
+                }
             }
-            button(cv, 350, 450, 260, 'Previous page', () => invoke('RECORDINGS_PREV'), 'previous', enabled.RECORDINGS_PREV !== false);
-            button(cv, 1280, 450, 260, 'Next page', () => invoke('RECORDINGS_NEXT'), 'next', enabled.RECORDINGS_NEXT !== false);
         } else {
             const cards = [
                 ['Camera addresses', 'HTTP API and live stream URLs', () => actions.SETTINGS_URLS && actions.SETTINGS_URLS()],
@@ -186,11 +198,11 @@ function createSidebar(ctx) {
                 ['Local test clip', 'Check the video player', () => invoke('OPEN_LOCAL_SAMPLE')],
             ];
             cards.forEach(([title, detail, act], i) => {
-                const x = 350 + (i % 2) * 605, y = 90 + Math.floor(i / 2) * 133;
-                cv.roundRect(x, y, 580, 112, 12, PANEL);
+                const x = 350 + (i % 2) * 605, y = CONTENT_TOP + 66 + Math.floor(i / 2) * 114;
+                cv.roundRect(x, y, 580, 98, 12, PANEL);
                 cv.text(title, x + 24, y + 44, 27, WHITE);
-                cv.text(detail, x + 24, y + 78, 21, MUTED);
-                cv.target(x, y, 580, 112, () => { if (available()) act(); }, 'setting:' + i, 12);
+                cv.text(detail, x + 24, y + 76, 21, MUTED);
+                cv.target(x, y, 580, 98, () => { if (available()) act(); }, 'setting:' + i, 12);
             });
             cv.text('Fit Viewer ' + ctx.spec.version, 350, 510, 18, MUTED);
             cv.text('More settings  >', 1290, 510, 21, WHITE);

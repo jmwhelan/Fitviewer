@@ -28,6 +28,8 @@ This project adapts the proven [RideTube](https://github.com/JustAnotherPU/ridet
 
 The independent package IDs are `fitviewer_dashcam` (app) and `fitviewer-local` (helper). Fit Viewer uses its own service sockets, cache, and shared-memory video path; it does not replace the RideTube installation.
 
+Version 0.4.15 adds breathing room below the header on Live, Recordings and Settings. Recordings shows separate date/time and filename columns, with Refresh/Previous/Next in a vertical strip beside the list. The validated list is cached privately (up to 5,000 entries / 2 MiB) across restarts, shown immediately after local loading, and refreshed from the camera in the background. Failed refreshes retain a marked cached list; changed HTTP/recording-base addresses use a different cache key. Cached entries can become stale if the SD card changes. Selecting a row still starts playback automatically. No footage is cached by this list feature, and names/paths are not added to diagnostic reports.
+
 ## What is verified, and what is not
 
 | Area | Current evidence / limitation |
@@ -56,7 +58,7 @@ Do not rely on Fit Viewer to configure the dashcam, preserve footage, or establi
 
 ## Add Fit Viewer as an MGU Store source
 
-In MGU Store's source settings, add **`jmwhelan/Fitviewer`** (or `https://github.com/jmwhelan/Fitviewer`) and select **Releases**. The dedicated [`catalog` release](https://github.com/jmwhelan/Fitviewer/releases/tag/catalog) lists both the app and its native helper, with dependencies, ID7 compatibility, sizes, and SHA-256 hashes. Adding this source exposes experimental 0.4.14 builds; it does not make them a stable release or install them without your action.
+In MGU Store's source settings, add **`jmwhelan/Fitviewer`** (or `https://github.com/jmwhelan/Fitviewer`) and select **Releases**. The dedicated [`catalog` release](https://github.com/jmwhelan/Fitviewer/releases/tag/catalog) lists both the app and its native helper, with dependencies, ID7 compatibility, sizes, and SHA-256 hashes. Adding this source exposes experimental 0.4.15 builds; it does not make them a stable release or install them without your action.
 
 For an HTTPS catalog source, use:
 
@@ -70,17 +72,17 @@ Use one source/channel for an installation, rather than installing duplicate cop
 
 ## Download and install
 
-Use the matching app/helper files from the [0.4.14 prerelease](https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.14), or check [all releases](https://github.com/jmwhelan/Fitviewer/releases).
+Use the matching app/helper files from the [0.4.15 prerelease](https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.15), or check [all releases](https://github.com/jmwhelan/Fitviewer/releases).
 
 1. Review the known limitations above and the [vehicle test plan](docs/vehicle-test-plan.md). Installation is a manual owner decision; test parked with safe power conditions.
-2. Download `fitviewer-usb-0.4.14.zip` and extract it to the root of a USB drive already supported by MGU Store. Preserve this layout:
+2. Download `fitviewer-usb-0.4.15.zip` and extract it to the root of a USB drive already supported by MGU Store. Preserve this layout:
 
    ```text
    mgu-repo/
      fitviewer/
        catalog.json
-       fitviewer_dashcam@0.4.14.tgz
-       fitviewer-local@0.4.14.tgz
+       fitviewer_dashcam@0.4.15.tgz
+       fitviewer-local@0.4.15.tgz
    ```
 
 3. Open **MGU Store → USB** and install/update **both Fit Viewer and Fit Viewer local playback** to the same version. A pending helper update may complete after the next normal head-unit start; follow the Store's own prompts.

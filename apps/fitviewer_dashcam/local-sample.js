@@ -259,7 +259,7 @@ function startLocalSample(ctx, camera, connect = () => net.createConnection(SOCK
         if (ctx.sidebar && cv.roundRect) {
             cv.roundRect(layout.video.x, layout.video.y, layout.video.w, layout.video.h, 10, '#080b10');
             if (!session || !session.ready) cv.text(selection.mode === 'live' ? 'Live camera' :
-                selection.mode === 'recording' ? 'Recording' : 'Local test clip', layout.video.x + 40, layout.video.h / 2, 32, '#aab5c4');
+                selection.mode === 'recording' ? 'Recording' : 'Local test clip', layout.video.x + 40, layout.video.y + layout.video.h / 2, 32, '#aab5c4');
         }
         if (session && session.ready && gpu === session.gpu) {
             gpu.video(VIDEO_ID, VIDEO_PATH);

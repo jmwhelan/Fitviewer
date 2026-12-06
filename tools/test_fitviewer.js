@@ -831,7 +831,8 @@ async function recordingsTest() {
         const failedCount = requested;
         changeVisibility('RECORDINGS', true);
         assert.strictEqual(requested, failedCount, 'failed auto-load does not retry on duplicate visibility events');
-        assert(labels.RECORDINGS_STATUS.indexOf('Could not read') >= 0);
+        assert(labels.RECORDINGS_STATUS.indexOf('Showing cached recordings') >= 0);
+        assert(rows.RECORDING_0, 'failed refresh preserves cached rows');
         listingRequest = Promise.resolve([]);
         await actions.RECORDINGS_REFRESH();
         assert.strictEqual(labels.RECORDINGS_STATUS, 'No recordings found.');

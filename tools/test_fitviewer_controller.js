@@ -66,12 +66,12 @@ async function test() {
     own = true; controller.present(canvas); await flush();
     application.emit('shutdown'); assert.strictEqual(stopped, 5);
     controller.present(canvas); await flush(); assert.strictEqual(watched.length, 5);
-    assert.strictEqual(playbackLayout(0).video.h, 484);
-    assert.strictEqual(playbackLayout(100).video.h, 584);
+    assert.strictEqual(playbackLayout(0).video.h, 412);
+    assert.strictEqual(playbackLayout(100).video.h, 512);
     const layout = playbackLayout(100);
     assert(layout.controls.x > 304);
     assert(layout.controls.x + layout.controls.size < layout.video.x);
-    assert.strictEqual(layout.controls.y, layout.video.h / 2);
+    assert.strictEqual(layout.controls.y, layout.video.y + layout.video.h / 2);
     assert(layout.status.y > layout.video.y + layout.video.h);
     console.log('Rotary fallback navigation, press de-duplication, routing/visibility cleanup and tall video layout passed on ' + process.version);
 }

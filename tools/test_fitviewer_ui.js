@@ -78,7 +78,12 @@ async function sidebarTest() {
     const application = new EventEmitter(), buttons = {}, loops = [], labels = {}, visibility = [], focus = [], tops = [];
     let top = 'MAIN', own = true, cv, pendingResolve, cancelled = 0, lastSocket;
     const commands = [], socketList = [];
-    function drawing() { return new (require('../kit/runtime/record').Recorder)(1600, 520); }
+    function drawing() {
+        const r = new (require('../kit/runtime/record').Recorder)(1600, 520), text = r.text.bind(r);
+        r.drawnText = [];
+        r.text = function(value, x, y, ...rest) { r.drawnText.push({ value, x, y }); return text(value, x, y, ...rest); };
+        return r;
+    }
     const ui = {
         onClick: (id, fn) => { buttons[id] = fn; },
         onVisible: (fn) => visibility.push(fn), onFocus: (fn) => focus.push(fn), onTop: (fn) => tops.push(fn),
@@ -130,7 +135,7 @@ async function sidebarTest() {
         const viewTarget = cv.targets.find((t) => t.key === 'view');
         assert.strictEqual(viewTarget.x, stopTarget.x);
         assert.strictEqual(viewTarget.y - stopTarget.y, 84);
-        assert.strictEqual((playTarget.y + viewTarget.y + viewTarget.h) / 2, 242);
+        assert.strictEqual((playTarget.y + viewTarget.y + viewTarget.h) / 2, 278);
         tap('play');
         await flush();
         lastSocket.emit('connect');
@@ -163,9 +168,15 @@ async function sidebarTest() {
         assert(lastSocket.destroyed);
         render();
         assert(pendingResolve, 'entering Recordings starts the list request');
-        pendingResolve([{ path: '/CARDV/Movie/test.mp4', size: 384 * 1024 * 1024, time: null }]);
+        pendingResolve(Array.from({ length: 5 }, (_, i) => ({ path: '/CARDV/Movie/' + (i ? '20261206_12345' + i + '_front_camera_recording.mp4' : 'test.mp4'), size: 384 * 1024 * 1024, time: '2026/12/06 12:34:5' + i })));
         await flush();
         render();
+        const controls = cv.targets.filter((t) => ['refresh', 'previous', 'next'].indexOf(t.key) >= 0);
+        assert(controls.length >= 1 && controls.every((t) => t.x === 320 && t.y >= 72));
+        const row = cv.targets.find((t) => t.key === 'RECORDING_0');
+        assert(row && row.x === 408 && row.y >= 72);
+        assert(cv.drawnText.some((t) => t.value === '2026/12/06 12:34:50' && t.x === 428));
+        assert(cv.drawnText.some((t) => t.value === 'test.mp4' && t.x === 790));
         const beforeRecording = socketList.length;
         tap('RECORDING_0');
         render();
@@ -179,6 +190,7 @@ async function sidebarTest() {
         assert(!lastSocket.destroyed);
         render();
         tap('nav:recordings'); render();
+        assert(cv.targets.some((t) => t.key === 'RECORDING_0'), 'returning shows cached rows during refresh');
         tap('nav:settings');
         assert.strictEqual(cancelled, 1);
         pendingResolve([{ path: '/CARDV/Movie/late.mp4', size: 1 }]); await flush();
@@ -198,7 +210,7 @@ async function sidebarTest() {
         own = false;
         buttons.NAV_RECORDINGS();
         assert.strictEqual(top, 'RECORDINGS');
-        assert.strictEqual(labels.RECORDINGS_STATUS, 'Reading the SD card…');
+        assert.strictEqual(labels.RECORDINGS_STATUS, 'Reading the SD card…', 'changed camera settings must not reuse the previous camera list');
         pendingResolve([]); await flush();
         assert.strictEqual(labels.RECORDINGS_STATUS, 'No recordings found.');
     } finally { application.emit('shutdown'); }
