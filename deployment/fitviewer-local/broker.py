@@ -180,6 +180,17 @@ def media_diagnostic(directory):
     except (OSError, ValueError, TypeError, RecursionError):
         return None
 
+def write_consumer(directory, offset, now):
+    path = Path(directory) / 'consumer.bin.part'
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        if os.write(fd, struct.pack('<QQ', offset, now)) != 16:
+            raise OSError('short consumer write')
+    finally:
+        os.close(fd)
+    os.replace(str(path), str(Path(directory) / 'consumer.bin'))
+
+
 def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None):
     child = None
     job = None
@@ -195,6 +206,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
     media_error = None
     last_progress = None
     progress_at = 0
+    consumed = 0
 
     def start_decoder(directory, wait):
         nonlocal child
@@ -302,6 +314,12 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                                 ready = True
                                 command(f'clock 0 {now}\n'.encode('ascii'))
                                 send('ready')
+                            elif event == 'consumed' and temporary is not None:
+                                offset = msg.get('offset')
+                                if type(offset) is not int or not consumed <= offset <= 2 * 1024 * 1024 * 1024:
+                                    raise ValueError('invalid consumer offset')
+                                consumed = offset
+                                write_consumer(temporary.name, offset, now)
                             elif event in ('eof', 'error'):
                                 result = 'ended' if event == 'eof' else 'decoder_failed'
                                 return

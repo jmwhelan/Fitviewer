@@ -78,7 +78,7 @@ function startRecordings(ctx, camera, playback) {
         ui.onClick(clipButton(i), () => {
             if (!sync()) return;
             const clip = clips[page * PAGE_SIZE + i];
-            if (clip && clip.size > 256 * 1024 * 1024) return status('This recording exceeds the 256 MB cache limit.');
+            if (clip && clip.size > 2 * 1024 * 1024 * 1024) return status('This recording exceeds the 2 GiB playback session budget.');
             if (clip) { playback.open('recording', clip.path); playback.play(); }
         });
     }

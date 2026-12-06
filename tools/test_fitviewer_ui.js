@@ -163,7 +163,7 @@ async function sidebarTest() {
         assert(lastSocket.destroyed);
         render();
         assert(pendingResolve, 'entering Recordings starts the list request');
-        pendingResolve([{ path: '/CARDV/Movie/test.mp4', size: 1024, time: null }]);
+        pendingResolve([{ path: '/CARDV/Movie/test.mp4', size: 384 * 1024 * 1024, time: null }]);
         await flush();
         render();
         const beforeRecording = socketList.length;

@@ -776,7 +776,7 @@ async function recordingsTest() {
         open(name) { shown = true; changeVisibility(name); },
     };
     const clips = Array.from({ length: 6 }, (_, index) =>
-        ({ path: '/CARDV/Movie/clip' + index + '.mp4', time: null, size: 1024 }));
+        ({ path: '/CARDV/Movie/clip' + index + '.mp4', time: null, size: index === 5 ? 384 * 1024 * 1024 : index === 1 ? 2 * 1024 * 1024 * 1024 + 1 : 1024 }));
     const camera = {
         listRecordings() {
             requested++;
@@ -810,6 +810,12 @@ async function recordingsTest() {
         await new Promise(setImmediate);
         actions.RECORDING_0();
         assert.deepStrictEqual(selection, ['recording', '/CARDV/Movie/clip0.mp4']);
+        const beforeOversize = played;
+        selection = null;
+        actions.RECORDING_1();
+        assert.strictEqual(selection, null);
+        assert.strictEqual(played, beforeOversize);
+        assert(labels.RECORDINGS_STATUS.indexOf('2 GiB') >= 0);
 
         let resolveListing;
         listingRequest = new Promise((resolve) => { resolveListing = resolve; });
