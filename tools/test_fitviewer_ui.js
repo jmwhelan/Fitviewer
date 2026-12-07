@@ -185,7 +185,7 @@ async function sidebarTest() {
         tap('play');
         assert.strictEqual(socketList.length, beforeRecording + 1, 'Play during startup must not duplicate sessions');
         lastSocket.emit('connect');
-        assert.strictEqual(commands[commands.length - 1].target, '/CARDV/Movie/test.mp4');
+        assert.strictEqual(commands[commands.length - 1].target, '/CARDV/Movie/20261206_123454_front_camera_recording.mp4');
         lastSocket.emit('data', Buffer.from(JSON.stringify({ event: 'progress', diagnostic: { stage: 'download', detail: 'receiving', bytes: 1048576, totalBytes: 2097152 } }) + '\n'));
         assert(!lastSocket.destroyed);
         render();

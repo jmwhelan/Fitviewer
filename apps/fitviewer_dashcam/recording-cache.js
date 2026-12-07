@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { newestFirst } = require('./recording-order');
 const LIMIT = 2 * 1024 * 1024, COUNT = 5000;
 function key(camera) {
     const c = camera.configuration ? camera.configuration() : {};
@@ -9,7 +10,7 @@ function key(camera) {
 }
 function clean(clips) {
     if (!Array.isArray(clips) || clips.length > COUNT) throw Error('invalid cache');
-    return clips.map((clip) => {
+    return newestFirst(clips.map((clip) => {
         if (!clip || typeof clip.path !== 'string' || clip.path.length > 3072 ||
             !/^\/(CARDV|NOVATEK|DCIM)\//i.test(clip.path)) throw Error('invalid path');
         const parts = clip.path.slice(1).split('/');
@@ -21,7 +22,7 @@ function clean(clips) {
         if (clip.size !== null && (!Number.isSafeInteger(clip.size) || clip.size < 0)) throw Error('invalid size');
         const time = typeof clip.time === 'string' && /^[\d /:TZ+.-]{1,40}$/.test(clip.time) ? clip.time : null;
         return { path: clip.path, size: clip.size, time };
-    });
+    }));
 }
 function recordingCache(directory) {
     const file = directory && path.join(directory, 'fitviewer-recordings.json');

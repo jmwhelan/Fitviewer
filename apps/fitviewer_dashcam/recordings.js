@@ -2,6 +2,7 @@
 
 const { watchScreen } = require('./screen-visibility');
 const { recordingCache, key } = require('./recording-cache');
+const { newestFirst } = require('./recording-order');
 
 const SCREEN = 'RECORDINGS';
 const PAGE_SIZE = 5;
@@ -64,7 +65,7 @@ function startRecordings(ctx, camera, playback, cache = recordingCache(ctx.dataD
         try {
             const result = await request.result;
             if (!sync() || pending !== request || key(camera) !== cameraKey) return;
-            clips = result.filter((item) => /\.(mp4|mov|ts)$/i.test(item.path));
+            clips = newestFirst(result.filter((item) => /\.(mp4|mov|ts)$/i.test(item.path)));
             cached = false;
             page = Math.min(page, Math.max(0, Math.ceil(clips.length / PAGE_SIZE) - 1));
             cache.put(cameraKey, clips);

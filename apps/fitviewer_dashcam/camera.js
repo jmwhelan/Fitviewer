@@ -82,6 +82,39 @@ function createCamera(options, describeStream = describe) {
         return { result, cancel };
     }
 
+    // Listing the SD card may involve a slow directory scan. Retry only
+    // transient read failures, never malformed/oversized replies or writes.
+    function listRecordings() {
+        let pending = null, timer = null, done = false, rejectResult;
+        const wait = Math.min(250, Math.max(1, Math.floor(timeoutMs / 10)));
+        const perAttempt = Math.min(10000, timeoutMs * 2);
+        const result = new Promise((resolve, reject) => {
+            rejectResult = reject;
+            function attempt(n) {
+                if (done) return;
+                pending = get(3015, LIST_LIMIT, parseRecordings, perAttempt);
+                pending.result.then((clips) => {
+                    if (done) return;
+                    done = true; resolve(clips);
+                }, (error) => {
+                    if (done) return;
+                    pending = null;
+                    if (n < 3 && ['timeout', 'network'].indexOf(error.code) !== -1) {
+                        timer = setTimeout(() => { timer = null; attempt(n + 1); }, wait * n);
+                    } else { done = true; reject(error); }
+                });
+            }
+            attempt(1);
+        });
+        return { result, cancel() {
+            if (done) return;
+            done = true;
+            if (timer) clearTimeout(timer);
+            if (pending) pending.cancel();
+            rejectResult(cameraError('cancelled'));
+        } };
+    }
+
     function probeIdentity() {
         const started = process.hrtime();
         const unavailable = { model: null, firmware: null };
@@ -157,7 +190,7 @@ function createCamera(options, describeStream = describe) {
             const request = streamDetails();
             return { result: request.result.then((details) => details.format), cancel: request.cancel };
         },
-        listRecordings: () => get(3015, LIST_LIMIT, parseRecordings),
+        listRecordings,
     };
 }
 

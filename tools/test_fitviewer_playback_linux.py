@@ -43,7 +43,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
             message['camera'] = json.loads(os.environ['FITVIEWER_TEST_CAMERA'])
         conn.sendall((json.dumps(message) + '\\n').encode())
     send('start', mode=sys.argv[2], target=sys.argv[3])
-    due = time.monotonic() + 8
+    due = time.monotonic() + 12
     buffered = b''
     for expected in sys.argv[4:]:
         while b'\\n' not in buffered:
@@ -141,7 +141,11 @@ with tempfile.TemporaryDirectory() as temp:
             recording = False
 
             class Camera(BaseHTTPRequestHandler):
+                delayed_once = False
                 def do_GET(self):
+                    if self.path.endswith('/delayed.mp4') and not type(self).delayed_once:
+                        type(self).delayed_once = True
+                        time.sleep(6)
                     if self.path == '/media/CARDV/Movie/corrupt.mp4':
                         body = b'not a video'
                     elif self.path == '/media/CARDV/Movie/xml.mp4':
@@ -156,7 +160,7 @@ with tempfile.TemporaryDirectory() as temp:
                         body = (fixture_dir / 'width-over.mp4').read_bytes()
                     elif self.path == '/media/CARDV/Movie/high10.mp4':
                         body = (fixture_dir / 'high10.mp4').read_bytes()
-                    elif self.path == '/media/CARDV/Movie/slow.mp4':
+                    elif self.path in ('/media/CARDV/Movie/slow.mp4', '/media/CARDV/Movie/delayed.mp4'):
                         body = clip
                     elif self.path == '/media/CARDV/Movie/test.mp4':
                         body = clip
@@ -196,6 +200,7 @@ with tempfile.TemporaryDirectory() as temp:
                 try:
                     play('recording', 'ready', 'ended', config=config)
                     play('recording', 'ready', 'ended', target='/CARDV/Movie/slow.mp4', config=config)
+                    play('recording', 'ready', 'ended', target='/CARDV/Movie/delayed.mp4', config=config)
                     play('recording', 'ready', 'ended', target='/CARDV/Movie/1440.mp4', config=config)
                     play('recording', 'ready', 'ended', target='/CARDV/Movie/transport.ts', config=config)
                     for name, event, detail in (('missing', 'media_failed', 'container_open'),

@@ -27,6 +27,9 @@ async function main() {
         assert(fs.statSync(filename).size < LIMIT);
         const reloaded = diagnostics(dir, '0.4.6'); await reloaded.ready;
         assert.strictEqual(reloaded.events().length, 2);
+        // A simulated restarted instance may schedule schema normalization.
+        // Finish it before the original fixture writes the same staging path.
+        assert(await reloaded.flush());
         log.toggle(); await log.flush();
         const disabled = diagnostics(dir, '0.4.6');
         disabled.record('decoder_failed');

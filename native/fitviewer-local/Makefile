@@ -42,3 +42,8 @@ target-in-docker: libraries-in-docker
 test-window:
 	docker run --rm --platform linux/amd64 --network none --read-only --tmpfs /tmp:rw,exec,size=512m \
 		-v "$(CURDIR):/w:ro" -w /w $(IMAGE) sh -c 'gcc -std=c11 -Wall -Wextra -Werror -O2 test_cache_window.c -o /tmp/test-window && /tmp/test-window'
+
+.PHONY: test-diagnostic
+test-diagnostic:
+	docker run --rm --platform linux/amd64 --network none --read-only --tmpfs /tmp:rw,exec,size=8m \
+		-v "$(CURDIR):/w:ro" -v "$(CURDIR)/../ytdec:/ytdec:ro" -w /w $(IMAGE) sh -c 'gcc -std=c11 -Wall -Wextra -Werror -O2 -I$(FFMPEG) -o /tmp/test-diagnostic test_media_diagnostic.c $(LIBS) -pthread -lm && /tmp/test-diagnostic'

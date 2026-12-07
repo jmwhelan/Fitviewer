@@ -33,6 +33,7 @@
 static int network_allowed;
 static struct in_addr camera_address;
 static uint64_t input_bytes;
+static int diagnostic_fd = -1;
 static volatile sig_atomic_t stopping;
 
 static void stop(int signo)
@@ -103,7 +104,7 @@ static int append(struct output *out, const AVPacket *packet)
     if (write_all(out->video, packet->data, packet->size) ||
         write_all(out->index, record, sizeof(record)) ||
         pwrite(out->index, count, sizeof(count), 16) != sizeof(count))
-        return -2;
+        return -3;
     out->offset += packet->size;
     out->count++;
     return 0;
@@ -124,10 +125,11 @@ static void media_diagnostic(const char *detail, const AVCodecParameters *codec)
         "{\"stage\":\"prepare\",\"detail\":\"%s\",\"codec\":\"%s\",\"width\":%d,\"height\":%d,\"bytes\":%llu}\n",
         detail, name, codec ? codec->width : 0, codec ? codec->height : 0, (unsigned long long)input_bytes);
     if (length <= 0 || (size_t)length >= sizeof(json)) return;
-    int fd = open("media-diagnostic.json.part", O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    /* Reserve this block before media writes: an ENOSPC/EDQUOT failure
+     * must not erase its own explanation by needing another allocation. */
+    int fd = diagnostic_fd;
     if (fd < 0) return;
-    int ok = write_all(fd, (const uint8_t *)json, (size_t)length) == 0;
-    close(fd);
+    int ok = pwrite(fd, json, (size_t)length, 0) == length && ftruncate(fd, length) == 0;
     if (ok) (void)rename("media-diagnostic.json.part", "media-diagnostic.json");
 }
 
@@ -138,6 +140,14 @@ int main(int argc, char **argv)
     int remote = argc == 5;
     if ((live && !remote) || (remote && inet_pton(AF_INET, argv[4], &camera_address) != 1)) return 2;
     if (chdir(argv[3])) return 2;
+    diagnostic_fd = open("media-diagnostic.json.part", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    if (diagnostic_fd >= 0) {
+        uint8_t reserve[4096] = {0};
+        if (write_all(diagnostic_fd, reserve, sizeof(reserve))) {
+            close(diagnostic_fd); diagnostic_fd = -1;
+            (void)unlink("media-diagnostic.json.part");
+        }
+    }
     signal(SIGTERM, stop);
     network_allowed = remote;
     struct stat source_info;
@@ -147,7 +157,8 @@ int main(int argc, char **argv)
     int result = 2, stream;
     const char *failure = "initialization";
     AVCodecParameters *codec = NULL;
-    int64_t deadline = av_gettime_relative() + 12000000;
+    const int64_t read_wait = remote && !live ? 10000000 : 5000000;
+    int64_t deadline = av_gettime_relative() + (remote && !live ? 30000000 : 12000000);
     AVFormatContext *input = avformat_alloc_context();
     AVBSFContext *filter = NULL;
     AVPacket *packet = av_packet_alloc();
@@ -163,7 +174,7 @@ int main(int argc, char **argv)
     av_dict_set(&options, "format_whitelist", live ? "rtsp" : "mov,mpegts", 0);
     if (live) av_dict_set(&options, "rtsp_transport", "tcp", 0);
     if (remote && !live) {
-        av_dict_set(&options, "rw_timeout", "5000000", 0);
+        av_dict_set(&options, "rw_timeout", "10000000", 0);
         av_dict_set(&options, "multiple_requests", "0", 0);
         av_dict_set(&options, "short_seek_size", "1048576", 0);
     }
@@ -227,18 +238,23 @@ int main(int argc, char **argv)
             failure = "invalid_length"; result = 5; goto done;
         }
         if (packet->stream_index == stream) {
-            deadline = av_gettime_relative() + 5000000;
+            deadline = av_gettime_relative() + read_wait;
             if (av_bsf_send_packet(filter, packet) < 0) goto done;
             while ((status = av_bsf_receive_packet(filter, packet)) >= 0) {
                 int appended = append(&out, packet);
-                if (appended) { failure = appended == -2 ? "local_io" : "size_or_space"; result = appended == -2 ? 2 : 5; goto done; }
+                if (appended) {
+                    int full = appended == -1 || (appended == -3 && (errno == ENOSPC || errno == EDQUOT));
+                    failure = full ? "size_or_space" : "local_io";
+                    result = full ? 5 : 2;
+                    goto done;
+                }
                 av_packet_unref(packet);
                 /* Keep SD-card reads close to playback instead of downloading
                  * the entire clip before rendering. The decoder tails .part. */
                 if (remote && !live) {
                     int64_t due = began + av_rescale_q(out.count, av_inv_q(out.frame_rate), (AVRational){1, 1000000}) - 2000000;
                     while (!stopping && av_gettime_relative() < due) av_usleep(10000);
-                    deadline = av_gettime_relative() + 5000000;
+                    deadline = av_gettime_relative() + read_wait;
                 }
             }
             if (status != AVERROR(EAGAIN)) goto done;
@@ -250,6 +266,8 @@ int main(int argc, char **argv)
 
 done:
     if (result) media_diagnostic(failure, codec);
+    if (diagnostic_fd >= 0) close(diagnostic_fd);
+    if (!result) (void)unlink("media-diagnostic.json.part");
     if (out.video >= 0) close(out.video);
     if (out.index >= 0) close(out.index);
     av_packet_free(&packet);
