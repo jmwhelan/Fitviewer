@@ -27,6 +27,10 @@
 #define MAX_FRAME (4 * 1024 * 1024)
 #define MAX_FRAMES 36000
 #define MAX_PTS 610000
+/* Fixed diagnostic exit codes, preserved by the existing public schema. */
+enum { GUARD_STAMP_RANGE=40, GUARD_DURATION, GUARD_BACKWARDS, GUARD_EMPTY,
+       GUARD_PACKET, GUARD_FRAMES, GUARD_OUTPUT, GUARD_INPUT,
+       GUARD_DISK_FULL, GUARD_DISK_QUOTA, GUARD_WRITE, GUARD_CACHE };
 
 /* The linked RTSP client can follow server redirects and track URLs. Enforce
  * the camera address at the actual connect, including those requests. */
@@ -84,16 +88,19 @@ static int append(struct output *out, const AVPacket *packet)
     int64_t elapsed = av_rescale_q(out->count, av_inv_q(out->frame_rate), (AVRational){1, 1000});
     if (stamp != AV_NOPTS_VALUE) {
         int64_t at = av_rescale_q(stamp, out->time_base, (AVRational){1, 1000});
-        if (at < -INT64_C(10000000000000) || at > INT64_C(10000000000000)) return -1;
+        if (at < -INT64_C(10000000000000) || at > INT64_C(10000000000000)) return GUARD_STAMP_RANGE;
         if (!out->have_base) {
             out->base = at - elapsed;
             out->have_base = 1;
         }
         elapsed = at - out->base;
     }
-    if (elapsed > MAX_PTS || elapsed < -1000 || packet->size <= 0 || packet->size > MAX_FRAME ||
-        out->count >= MAX_FRAMES || out->offset + packet->size > MAX_BYTES)
-        return -1;
+    if (elapsed > MAX_PTS) return GUARD_DURATION;
+    if (elapsed < -1000) return GUARD_BACKWARDS;
+    if (packet->size <= 0) return GUARD_EMPTY;
+    if (packet->size > MAX_FRAME) return GUARD_PACKET;
+    if (out->count >= MAX_FRAMES) return GUARD_FRAMES;
+    if (out->offset + packet->size > MAX_BYTES) return GUARD_OUTPUT;
     if (window_room(&out->window, out->video, out->offset, packet->size, &stopping)) return -2;
     uint8_t record[17] = {0}, count[4];
     AV_WL32(record, elapsed > 0 ? elapsed : 0);
@@ -108,6 +115,17 @@ static int append(struct output *out, const AVPacket *packet)
     out->offset += packet->size;
     out->count++;
     return 0;
+}
+
+static int input_guard(int64_t bytes)
+{
+    return bytes > (int64_t)MAX_BYTES ? GUARD_INPUT : 0;
+}
+
+static int append_failure(int code, int error)
+{
+    return code > 0 ? code : code == -2 ? GUARD_CACHE :
+        error == ENOSPC ? GUARD_DISK_FULL : error == EDQUOT ? GUARD_DISK_QUOTA : GUARD_WRITE;
 }
 
 static int expired(void *opaque)
@@ -234,8 +252,8 @@ int main(int argc, char **argv)
     int status = AVERROR(EINVAL);
     failure = "packet_read";
     while (!stopping && (status = av_read_frame(input, packet)) >= 0) {
-        if (remote && input->pb && input->pb->bytes_read > (int64_t)MAX_BYTES) {
-            failure = "invalid_length"; result = 5; goto done;
+        if (remote && input->pb && input_guard(input->pb->bytes_read)) {
+            failure = "invalid_length"; result = GUARD_INPUT; goto done;
         }
         if (packet->stream_index == stream) {
             deadline = av_gettime_relative() + read_wait;
@@ -243,9 +261,8 @@ int main(int argc, char **argv)
             while ((status = av_bsf_receive_packet(filter, packet)) >= 0) {
                 int appended = append(&out, packet);
                 if (appended) {
-                    int full = appended == -1 || (appended == -3 && (errno == ENOSPC || errno == EDQUOT));
-                    failure = full ? "size_or_space" : "local_io";
-                    result = full ? 5 : 2;
+                    result = append_failure(appended, errno);
+                    failure = result <= GUARD_DISK_QUOTA ? "size_or_space" : "local_io";
                     goto done;
                 }
                 av_packet_unref(packet);

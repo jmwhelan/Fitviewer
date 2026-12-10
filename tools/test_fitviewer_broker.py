@@ -40,6 +40,13 @@ class BrokerTest(unittest.TestCase):
                 broker.write_consumer(d, 0, 0)
             self.assertEqual(victim.read_bytes(), b'preserve')
 
+    def test_initial_space_guard(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(media_job.sys, 'argv', ['media_job.py','recording','/CARDV/Movie/test.mp4',tmp]), \
+                patch.object(media_job.shutil, 'disk_usage', return_value=Mock(free=1)), patch.object(media_job.os, 'execv') as execute:
+            self.assertEqual(media_job.main(), 52)
+            execute.assert_not_called()
+            self.assertEqual(json.loads((Path(tmp)/'media-diagnostic.json').read_text()), {'stage':'configuration','detail':'size_or_space'})
+
     def test_sequence(self):
         self.assertTrue(broker.valid_sequence(1, 0))
         self.assertTrue(broker.valid_sequence(2, 1))
@@ -70,6 +77,9 @@ class BrokerTest(unittest.TestCase):
             fake_job = root / 'fake_job.py'
             fake_job.write_text('import sys, time, json, os, signal\n'
                                 'from pathlib import Path\n'
+                                'if sys.argv[2].endswith("/guard.mp4"):\n'
+                                '    Path(sys.argv[3], "media-diagnostic.json").write_text(json.dumps({"stage":"prepare","detail":"size_or_space"}))\n'
+                                '    sys.exit(44)\n'
                                 'if sys.argv[1] == "recording" and sys.argv[2].endswith(("/exit.mp4", "/signal.mp4")):\n'
                                 '    Path(sys.argv[3], "media-diagnostic.json").write_text(json.dumps({"stage": "download", "detail": "checking_space"}))\n'
                                 '    if sys.argv[2].endswith("/signal.mp4"): os.kill(os.getpid(), signal.SIGKILL)\n'
@@ -135,6 +145,13 @@ class BrokerTest(unittest.TestCase):
                     if case == 'refuse':
                         send('start', sequence=None)
                         self.assertEqual(event(), 'lease_expired')
+                    elif case == 'worker_guard':
+                        send('start', mode='recording', target='/CARDV/Movie/guard.mp4')
+                        while True:
+                            reply = json.loads(incoming.readline())
+                            if reply['event'] != 'progress': break
+                        self.assertEqual(reply['event'], 'too_large')
+                        self.assertEqual(reply['diagnostic'], {'stage':'prepare','detail':'size_or_space','workerExit':44})
                     elif case in ('worker_exit', 'worker_signal'):
                         send('start', mode='recording', target='/CARDV/Movie/' + ('exit' if case == 'worker_exit' else 'signal') + '.mp4')
                         while True:
@@ -214,7 +231,7 @@ class BrokerTest(unittest.TestCase):
                 self.assertEqual(written[1:], ['pause', 'resume'])
 
     def test_session_lifecycle(self):
-        for case in ('worker_exit', 'worker_signal', 'refuse', 'finish', 'stale', 'delayed', 'clock_offset', 'silence', 'disconnect', 'recording', 'feedback', 'recording_unconfirmed', 'live_stale', 'signals_drive', 'signals_stale', 'signals_unknown'):
+        for case in ('worker_guard', 'worker_exit', 'worker_signal', 'refuse', 'finish', 'stale', 'delayed', 'clock_offset', 'silence', 'disconnect', 'recording', 'feedback', 'recording_unconfirmed', 'live_stale', 'signals_drive', 'signals_stale', 'signals_unknown'):
             with self.subTest(case=case):
                 self.exercise(case)
 

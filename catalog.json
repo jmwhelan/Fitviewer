@@ -6,7 +6,7 @@
       "kind": "tool",
       "title": "Fit Viewer local playback",
       "description": "Work in progress; parked testing only. Media playback and saved-network switching for Fit Viewer.",
-      "version": "0.4.16",
+      "version": "0.4.17",
       "mguHmi": [
         "ID7"
       ],
@@ -16,10 +16,10 @@
       },
       "uninstallable": true,
       "artifact": {
-        "name": "fitviewer-local@0.4.16.tgz",
-        "url": "https://github.com/jmwhelan/Fitviewer/releases/download/v0.4.16/fitviewer-local@0.4.16.tgz",
-        "size": 1468937,
-        "sha256": "53a9188ff277647691c6ce0a2018025fe0c030955aa2aa8e90b4d04dab5d1111"
+        "name": "fitviewer-local@0.4.17.tgz",
+        "url": "https://github.com/jmwhelan/Fitviewer/releases/download/v0.4.17/fitviewer-local@0.4.17.tgz",
+        "size": 1469277,
+        "sha256": "228d0ca97922786dcb6660b4f2070928a1f9e6af9bcb9f561071f911d8d2bd0d"
       }
     },
     {
@@ -27,20 +27,20 @@
       "kind": "app",
       "title": "Fit Viewer",
       "description": "Work in progress; parked testing only. FITCAMX live preview and SD recordings for BMW iDrive.",
-      "version": "0.4.16",
+      "version": "0.4.17",
       "uninstallable": true,
       "mguHmi": [
         "ID7"
       ],
       "requires": {
-        "fitviewer-local": "0.4.16",
+        "fitviewer-local": "0.4.17",
         "mgu-render": "0.6.11"
       },
       "artifact": {
-        "name": "fitviewer_dashcam@0.4.16.tgz",
-        "url": "https://github.com/jmwhelan/Fitviewer/releases/download/v0.4.16/fitviewer_dashcam@0.4.16.tgz",
-        "size": 2337964,
-        "sha256": "7ca3f070d4541f2e2eac77ee8f927c14941de095c1e8b4efe6aca7dc6cf2401a"
+        "name": "fitviewer_dashcam@0.4.17.tgz",
+        "url": "https://github.com/jmwhelan/Fitviewer/releases/download/v0.4.17/fitviewer_dashcam@0.4.17.tgz",
+        "size": 2338537,
+        "sha256": "ccf0d77298ccfa1fdb24720d5a8e3dd2e3eaca46383ad2e35449969b372503d3"
       }
     }
   ]

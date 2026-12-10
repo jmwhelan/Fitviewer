@@ -1,6 +1,7 @@
 'use strict';
 
 const net = require('net');
+const { mediaGuard } = require('./media-guard');
 const { watchScreen } = require('./screen-visibility');
 const { describeFailure } = require('./camera');
 const { playbackLayout } = require('./playback-layout');
@@ -30,6 +31,8 @@ const SOCKET_FAILURES = {
 };
 
 function recordingFailure(event, fields) {
+    const guard = mediaGuard(fields);
+    if (guard) return guard[1] + ' See Logs (guard ' + fields.workerExit + ').';
     if (fields.workerSignal) return 'Recording worker stopped (signal ' + fields.workerSignal + '). See Logs.';
     if (fields.detail === 'worker_exception') return 'Recording worker error: ' + (fields.exception || 'unknown') + '. See Logs.';
     if (fields.workerExit && ['started', 'connecting', 'headers_received', 'checking_space', 'opening_file', 'receiving', 'worker_exit'].indexOf(fields.detail) >= 0)

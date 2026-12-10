@@ -131,7 +131,7 @@ def package():
                          'javascript/local-sample.js', 'javascript/screen-visibility.js',
                          'javascript/camera-checks.js', 'javascript/rtsp-description.js',
                          'javascript/controller.js', 'javascript/playback-layout.js', 'javascript/sidebar.js', 'javascript/camera-settings.js', 'javascript/speller.js', 'javascript/diagnostics.js',
-                         'javascript/recordings.js', 'javascript/recording-cache.js', 'javascript/recording-order.js', 'javascript/wifi-screen.js',
+                         'javascript/media-guard.js', 'javascript/recordings.js', 'javascript/recording-cache.js', 'javascript/recording-order.js', 'javascript/wifi-screen.js',
                          'javascript/diagnostic-schema.js', 'javascript/error-report.js',
                          'javascript/report-contract.js', 'javascript/report-client.js',
                          'javascript/report-store.js', 'javascript/reporting-screen.js',

@@ -32,6 +32,8 @@ Version 0.4.15 adds breathing room below the header on Live, Recordings and Sett
 
 Version 0.4.16 sorts fresh and cached recordings newest first using the camera timestamp, with filename timestamp fallback; undated entries follow in stable order. Recording-list reads retry transient connection/timeouts up to three times (10 seconds per attempt, short backoff; about 31 seconds maximum by default). Leaving the tab cancels the request/retries. Recording playback permits slower reads (30-second initialization bound and 10-second ongoing read deadlines); Live deadlines and recording safeguards are unchanged. A reserved diagnostic block preserves the final error even if media storage fills. These changes do not establish the cause or resolution of the owner's latest on-car playback failure.
 
+Version 0.4.17 identifies individual playback guards on the player/log screen. Fixed native `workerExit` codes 40–52 distinguish timestamp range, duration, backwards timestamps, empty/oversized packets, frame count, output/input transfer budgets, full storage, disk quota, local write/cache failures and initial free-space refusal. Codes remain in the private diagnostic JSON and public report previews without changing their schemas. USB text exports include the code legend. Existing limits are unchanged; this is diagnostic instrumentation, not a fix for the owner's recording stop. See the [guard table](docs/vehicle-test-plan.md#precise-playback-guard-diagnostics-with-fit-viewer-0417).
+
 ## What is verified, and what is not
 
 | Area | Current evidence / limitation |
@@ -60,7 +62,7 @@ Do not rely on Fit Viewer to configure the dashcam, preserve footage, or establi
 
 ## Add Fit Viewer as an MGU Store source
 
-In MGU Store's source settings, add **`jmwhelan/Fitviewer`** (or `https://github.com/jmwhelan/Fitviewer`) and select **Releases**. The dedicated [`catalog` release](https://github.com/jmwhelan/Fitviewer/releases/tag/catalog) lists both the app and its native helper, with dependencies, ID7 compatibility, sizes, and SHA-256 hashes. Adding this source exposes experimental 0.4.16 builds; it does not make them a stable release or install them without your action.
+In MGU Store's source settings, add **`jmwhelan/Fitviewer`** (or `https://github.com/jmwhelan/Fitviewer`) and select **Releases**. The dedicated [`catalog` release](https://github.com/jmwhelan/Fitviewer/releases/tag/catalog) lists both the app and its native helper, with dependencies, ID7 compatibility, sizes, and SHA-256 hashes. Adding this source exposes experimental 0.4.17 builds; it does not make them a stable release or install them without your action.
 
 For an HTTPS catalog source, use:
 
@@ -74,17 +76,17 @@ Use one source/channel for an installation, rather than installing duplicate cop
 
 ## Download and install
 
-Use the matching app/helper files from the [0.4.16 prerelease](https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.16), or check [all releases](https://github.com/jmwhelan/Fitviewer/releases).
+Use the matching app/helper files from the [0.4.17 prerelease](https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.17), or check [all releases](https://github.com/jmwhelan/Fitviewer/releases).
 
 1. Review the known limitations above and the [vehicle test plan](docs/vehicle-test-plan.md). Installation is a manual owner decision; test parked with safe power conditions.
-2. Download `fitviewer-usb-0.4.16.zip` and extract it to the root of a USB drive already supported by MGU Store. Preserve this layout:
+2. Download `fitviewer-usb-0.4.17.zip` and extract it to the root of a USB drive already supported by MGU Store. Preserve this layout:
 
    ```text
    mgu-repo/
      fitviewer/
        catalog.json
-       fitviewer_dashcam@0.4.16.tgz
-       fitviewer-local@0.4.16.tgz
+       fitviewer_dashcam@0.4.17.tgz
+       fitviewer-local@0.4.17.tgz
    ```
 
 3. Open **MGU Store → USB** and install/update **both Fit Viewer and Fit Viewer local playback** to the same version. A pending helper update may complete after the next normal head-unit start; follow the Store's own prompts.

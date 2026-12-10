@@ -250,7 +250,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                                     media_error['workerSignal'] = min(-status, 64)
                                 else:
                                     media_error['workerExit'] = min(status, 255)
-                            result = {3: 'unsupported', 4: 'recording_unconfirmed', 5: 'too_large'}.get(status, 'media_failed')
+                            result = 'too_large' if 40 <= status <= 49 or status == 52 else {3: 'unsupported', 4: 'recording_unconfirmed', 5: 'too_large'}.get(status, 'media_failed')
                             return
                         if child is None:
                             start_decoder(temporary.name, wait)

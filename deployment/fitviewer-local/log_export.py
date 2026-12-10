@@ -94,9 +94,10 @@ def report(request):
             not re.fullmatch(r'\d{1,3}\.\d{1,3}\.\d{1,3}', request['version']) or
             not isinstance(request['events'], list) or len(request['events']) > 200):
         raise ValueError('invalid report')
-    lines = ['Fit Viewer diagnostic log', 'App version: ' + request['version'], 'USB helper version: 0.4.6',
+    lines = ['Fit Viewer diagnostic log', 'App version: ' + request['version'], 'USB export format: 1',
              'Times are UTC as reported by the head unit; elapsedMs is per app run.',
-             'Camera addresses, network names, credentials and recording paths are excluded.', '']
+             'Camera addresses, network names, credentials and recording paths are excluded.',
+             'Native guard exits: 40=timestamp_range 41=duration_limit 42=timestamp_backwards 43=empty_packet 44=packet_limit 45=frame_count_limit 46=output_limit 47=input_limit 48=disk_full 49=disk_quota 50=write_failed 51=cache_failed 52=free_space_check', '']
     for event in request['events']:
         if (not isinstance(event, dict) or event.get('code') not in CODES or
                 not isinstance(event.get('time'), str) or not re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z', event['time']) or

@@ -197,7 +197,8 @@ def live(address, directory, media, config=None):
     if not safe_live(address, config) or not recording_active(config=config):
         return 4
     if shutil.disk_usage(directory).free < MIN_FREE + MAX_RECORDING:
-        return 5
+        diagnostic(directory, 'configuration', 'size_or_space')
+        return 52
 
     def confirm():
         stamp = directory / 'recording-confirmed.part'
@@ -240,7 +241,8 @@ def main():
             host, port, prefix = http_target(config, recording=True)
             address = 'http://' + host + (':' + str(port) if port != 80 else '') + prefix.rstrip('/') + target
             if shutil.disk_usage(directory).free < MIN_FREE + MAX_RECORDING:
-                raise OverflowError('cache free space')
+                diagnostic(directory, stage, 'size_or_space')
+                return 52
             stage = 'prepare'
             diagnostic(directory, stage, 'started')
             os.execv(media, [media, 'recording', address, str(directory), host])

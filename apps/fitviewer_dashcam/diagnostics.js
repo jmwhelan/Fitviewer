@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('fs');
+const { mediaGuard } = require('./media-guard');
 const path = require('path');
 const net = require('net');
 
@@ -178,7 +179,7 @@ function startLogSettings(ctx, log, send = usbRequest, reporting = null) {
                 (row.mode ? ' [' + row.mode + ']' : '') + (row.reason ? ' — ' + row.reason.replace(/_/g, ' ') : '') +
                 (row.errorCode ? ' — ' + row.errorCode : '') + (row.errno ? ' ' + row.errno : '') +
                 (row.httpStatus ? ' HTTP ' + row.httpStatus : '') + (row.stage ? ' ' + row.stage : '') +
-                (row.detail ? '/' + row.detail.replace(/_/g, ' ') : '') + (row.codec && row.codec !== 'unknown' ? ' ' + row.codec : '') +
+                (mediaGuard(row) ? '/' + mediaGuard(row)[0].replace(/_/g, ' ') : row.detail ? '/' + row.detail.replace(/_/g, ' ') : '') + (row.codec && row.codec !== 'unknown' ? ' ' + row.codec : '') +
                 (row.width && row.height ? ' ' + row.width + 'x' + row.height : '') +
                 (row.exception ? ' ' + row.exception : '') + (row.step ? ' at ' + row.step.replace(/_/g, ' ') : '') + (row.workerSignal ? ' signal ' + row.workerSignal : '') +
                 (Number.isInteger(row.workerExit) ? ' exit ' + row.workerExit : '') : '');

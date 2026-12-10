@@ -306,3 +306,26 @@ After one successful list refresh, close and reopen the app. Open Recordings: sa
 Owner-operated parked acceptance only; update both components. Fresh and cached lists should show newest camera timestamps first, use filename dates when metadata is missing, and place undated entries last. Confirm row selection still opens the correct file. A slow list request may take up to about31seconds for three bounded attempts while cached rows remain usable. Leaving the tab cancels pending attempts; do not repeatedly press Refresh to start parallel requests.
 
 Retry one existing supported completed recording. This candidate allows slower SD reads and improves storage-failure diagnostics; actual cause/resolution of the December7 brief-picture/exit2 failure is unconfirmed. If it fails, export a fresh sanitized log as text after the attempt so final prepare detail/worker exit/codec fields can be examined; keep the time of that attempt. A real full storage error should now retain size_or_space or local_io rather than only started. Verify camera recording before/during/after, pause/resume/stop and visibility cleanup. Do not change camera resolution/recording state, OEM configuration or unrelated networking. Stop on resource/stability/OEM degradation.
+
+
+## Precise playback guard diagnostics with Fit Viewer 0.4.17
+
+Owner-operated parked acceptance only; update both components, retry the same recording and capture the new player message or newest log entry. Direct SSH copy of data/fitviewer-diagnostics.json remains available if USB is read-only. No camera write, mount/remount or vehicle configuration change is part of this update.
+
+| workerExit | Reason | Existing limit/condition |
+|---|---|---|
+| 40 | timestamp_range | Absolute converted timestamp outside ±10^13 ms |
+| 41 | duration_limit | Relative timestamp above 610,000 ms |
+| 42 | timestamp_backwards | Relative timestamp below -1,000 ms |
+| 43 | empty_packet | Video packet has no bytes |
+| 44 | packet_limit | Video packet above 4 MiB |
+| 45 | frame_count_limit | 36,000 indexed frames |
+| 46 | output_limit | Prepared video above 2 GiB |
+| 47 | input_limit | Camera reads above 2 GiB |
+| 48 | disk_full | ENOSPC while writing video/index |
+| 49 | disk_quota | EDQUOT while writing video/index |
+| 50 | write_failed | Other video/index write failure |
+| 51 | cache_failed | Cache feedback/reclamation failure or cancellation/session expiry in that wait |
+| 52 | free_space_check | Less than 384 MiB initially available |
+
+The playback screen and error-log rows translate these fixed codes to readable reasons; the JSON/report retains existing stage/detail plus workerExit. Unknown and legacy exit5 remain generic. Report/USB privacy fields are unchanged. This table must not be used to infer a reason for older errors that have exit5; 0.4.17 must reproduce the failure first.

@@ -40,6 +40,15 @@ class ExportTest(unittest.TestCase):
              'reason': 'heartbeat_timeout', 'password': 'SECRET', 'url': 'http://PRIVATE/', 'path': 'PRIVATE_CLIP',
              'errno': 'SECRET', 'errorCode': 'SECRET'}]}
 
+    def test_guard_codes_survive_export(self):
+        for code in range(40, 53):
+            self.request['events'] = [{'time':'2026-12-10T12:00:00.000Z','elapsedMs':1,'code':'too_large',
+                                      'stage':'prepare','detail':'size_or_space','workerExit':code}]
+            body = logs.report(self.request)
+            rows = [json.loads(line) for line in body.decode().splitlines() if line.startswith('{')]
+            self.assertEqual(rows[0]['workerExit'], code)
+            self.assertIn('44=packet_limit', body.decode())
+
     def export(self):
         return logs.export(self.request, str(self.mounts), str(self.media))
 

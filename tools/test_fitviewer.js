@@ -914,6 +914,16 @@ async function main() {
     assert(recordingFailure('unsupported', { codec: 'h264', width: 3840, height: 2160 }).includes('3840x2160'));
     assert(!recordingFailure('media_failed', { codec: 'h264', width: 2560, height: 1440 }).includes('Playback currently'));
     assert(recordingFailure('unsupported', { codec: 'h264', width: 2562, height: 1440 }).includes('2560x1440'));
+    const { GUARDS, mediaGuard } = require(path.join(app, 'media-guard'));
+    const { mediaFields } = require(path.join(app, 'diagnostics'));
+    Object.keys(GUARDS).forEach((value) => {
+        const workerExit = Number(value), row = { stage: workerExit === 52 ? 'configuration' : 'prepare', detail: workerExit === 47 ? 'invalid_length' : workerExit >= 50 && workerExit !== 52 ? 'local_io' : 'size_or_space', workerExit };
+        assert.strictEqual(mediaFields(row).workerExit, workerExit);
+        assert(recordingFailure('too_large', row).includes(GUARDS[value][1]));
+        assert.strictEqual(mediaGuard(row)[0], GUARDS[value][0]);
+        assert.strictEqual(mediaGuard(Object.assign({}, row, { stage: 'download' })), null);
+    });
+    assert.strictEqual(mediaGuard({stage:'prepare',detail:'size_or_space',workerExit:5}), null, 'legacy errors remain generic');
     protocolTests();
     await transportTests();
     await viewSwitchTests();
