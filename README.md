@@ -38,6 +38,8 @@ Version 0.4.18 addresses the confirmed disk-quota failure by reclaiming consumed
 
 Version 0.4.20 fixes issue-reporting DNS resolution to use the MGU internet uplink's lease. Enrollment failures now show specific connection/DNS/timeout/TLS/service-response messages and retain sanitized classifications in exported logs. Actual enrollment on the owner's MGU remains a manual test.
 
+Version 0.4.21 fixes repeated allocation of playback cache feedback files under storage pressure. Feedback is reserved before preparation and updated with reader/writer locking. Genuine decoder exits/signals and feedback I/O failures are now distinguished in player messages and exported diagnostics. The owner's exact prior decoder failure remains unconfirmed until a vehicle retest.
+
 ## What is verified, and what is not
 
 | Area | Current evidence / limitation |

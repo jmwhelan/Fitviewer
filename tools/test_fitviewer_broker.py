@@ -2,6 +2,9 @@
 
 import importlib.util
 import io
+import errno
+import fcntl
+import subprocess
 import json
 import os
 from pathlib import Path
@@ -13,6 +16,7 @@ import threading
 import time
 import unittest
 from unittest.mock import patch, Mock
+from contextlib import nullcontext
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,18 +31,38 @@ media_spec.loader.exec_module(media_job)
 class BrokerTest(unittest.TestCase):
     def test_consumer_feedback_file(self):
         with tempfile.TemporaryDirectory() as d:
-            for offset in (0, 1048576, 400000000):
-                broker.write_consumer(d, offset, 12345)
+            fd = broker.open_consumer(d, 0)
+            try:
                 path = Path(d) / 'consumer.bin'
-                self.assertEqual(path.read_bytes(), struct.pack('<QQ', offset, 12345))
+                inode = path.stat().st_ino
+                for offset in (0, 1048576, 400000000):
+                    # Once reserved, updates must allocate/open no new file.
+                    with patch.object(broker.os, 'open', side_effect=OSError(errno.EDQUOT, 'quota')):
+                        self.assertTrue(broker.write_consumer(fd, offset, 12345))
+                    self.assertEqual(path.read_bytes(), struct.pack('<QQ', offset, 12345))
+                    self.assertEqual(path.stat().st_ino, inode)
                 self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-                self.assertFalse((Path(d) / 'consumer.bin.part').exists())
+                with path.open('rb') as reader:
+                    fcntl.flock(reader.fileno(), fcntl.LOCK_SH)
+                    self.assertFalse(broker.write_consumer(fd, 0, 0))
+                    fcntl.flock(reader.fileno(), fcntl.LOCK_UN)
+                self.assertTrue(broker.write_consumer(fd, 0, 0))
+            finally:
+                os.close(fd)
             victim = Path(d) / 'unrelated'
-            victim.write_bytes(b'preserve')
-            (Path(d) / 'consumer.bin.part').symlink_to(victim)
+            victim.write_bytes(b'preserve'); path.unlink(); path.symlink_to(victim)
             with self.assertRaises(OSError):
-                broker.write_consumer(d, 0, 0)
+                broker.open_consumer(d, 0)
             self.assertEqual(victim.read_bytes(), b'preserve')
+
+    def test_decoder_exit_diagnostics(self):
+        for status in (0, 4, 70, -9, -11):
+            child = Mock(); child.wait.return_value = status
+            diagnostic = broker.decoder_diagnostic(child)
+            self.assertEqual(diagnostic['detail'], 'worker_exit')
+            self.assertEqual(diagnostic['workerSignal' if status < 0 else 'workerExit'], abs(status))
+        child.wait.side_effect = subprocess.TimeoutExpired('decoder', 0.1)
+        self.assertEqual(broker.decoder_diagnostic(child), {'stage':'worker','detail':'worker_exit'})
 
     def test_initial_space_guard(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(media_job.sys, 'argv', ['media_job.py','recording','/CARDV/Movie/test.mp4',tmp]), \
@@ -114,6 +138,11 @@ class BrokerTest(unittest.TestCase):
                                '    Path(sys.argv[2], \"decoder-started\").touch()\n'
                                '    for line in sys.stdin:\n'
                                '        log.write(line)\n'
+                               f'        if {case!r} in ("decoder_exit", "decoder_signal") and line.startswith("clock "):\n'
+                               f'            if {case!r} == "decoder_signal":\n'
+                               '                import os, signal; os.kill(os.getpid(), signal.SIGKILL)\n'
+                               '            print(json.dumps({"ev":"error","msg":"PRIVATE decoder detail"}),flush=True)\n'
+                               '            sys.exit(4)\n'
                                '        if line == "resume\\n":\n'
                                '            print(json.dumps({"ev": "eof"}), flush=True)\n')
             decoder.chmod(0o700)
@@ -121,7 +150,7 @@ class BrokerTest(unittest.TestCase):
             errors = []
             def server():
                 try:
-                    with service:
+                    with service, (patch.object(broker, 'write_consumer', side_effect=OSError(errno.EDQUOT, 'PRIVATE')) if case == 'feedback_quota' else nullcontext()):
                         broker.serve(service, str(decoder), d, str(frame), str(fake_job), root)
                 except Exception as exc:
                     errors.append(exc)
@@ -168,12 +197,18 @@ class BrokerTest(unittest.TestCase):
                         self.assertEqual(event(), 'ready')
                         self.assertEqual(event(), 'recording_unconfirmed')
                     else:
-                        if case in ('recording', 'feedback'):
+                        if case in ('recording', 'feedback', 'feedback_quota'):
                             send('start', mode='recording', target='/CARDV/Movie/a.mp4')
                         else:
                             send('start', leaseMs=10**15 if case == 'clock_offset' else -123456)
                         self.assertEqual(event(), 'ready')
-                        if case == 'feedback':
+                        if case in ('decoder_exit', 'decoder_signal', 'feedback_quota'):
+                            reply = json.loads(incoming.readline())
+                            self.assertEqual(reply['event'], 'media_failed' if case == 'feedback_quota' else 'decoder_failed')
+                            expected = {'stage':'worker','detail':'size_or_space'} if case == 'feedback_quota' else dict(stage='worker',detail='worker_exit', **({'workerExit':4} if case == 'decoder_exit' else {'workerSignal':9}))
+                            self.assertEqual(reply['diagnostic'], expected)
+                            self.assertNotIn('PRIVATE', json.dumps(reply))
+                        elif case == 'feedback':
                             send('pause')
                             self.assertEqual(event(), 'paused')
                             files = list(root.glob('fitviewer-media-*/consumer.bin'))
@@ -231,7 +266,7 @@ class BrokerTest(unittest.TestCase):
                 self.assertEqual(written[1:], ['pause', 'resume'])
 
     def test_session_lifecycle(self):
-        for case in ('worker_guard', 'worker_exit', 'worker_signal', 'refuse', 'finish', 'stale', 'delayed', 'clock_offset', 'silence', 'disconnect', 'recording', 'feedback', 'recording_unconfirmed', 'live_stale', 'signals_drive', 'signals_stale', 'signals_unknown'):
+        for case in ('decoder_exit', 'decoder_signal', 'feedback_quota', 'worker_guard', 'worker_exit', 'worker_signal', 'refuse', 'finish', 'stale', 'delayed', 'clock_offset', 'silence', 'disconnect', 'recording', 'feedback', 'recording_unconfirmed', 'live_stale', 'signals_drive', 'signals_stale', 'signals_unknown'):
             with self.subTest(case=case):
                 self.exercise(case)
 

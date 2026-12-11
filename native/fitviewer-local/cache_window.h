@@ -6,6 +6,7 @@
 #include <signal.h>
 #include <linux/falloc.h>
 #include <sys/stat.h>
+#include <sys/file.h>
 #include <sys/syscall.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -15,7 +16,11 @@
 #define FV_WINDOW_BYTES (UINT64_C(256) * 1024 * 1024)
 #endif
 #define FV_TRANSFER_BYTES (UINT64_C(2) * 1024 * 1024 * 1024)
-struct cache_window { uint64_t released; int64_t began; int unsupported; };
+struct cache_window {
+    uint64_t released, feedback_offset, feedback_stamp;
+    int64_t began;
+    int unsupported, have_feedback;
+};
 static int64_t window_now(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -40,12 +45,20 @@ static int window_room(struct cache_window *w, int video, uint64_t written,
         int fresh = 0;
         uint64_t offset = 0;
         if (fd >= 0) {
-            if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == getuid() &&
+            int locked = flock(fd, LOCK_SH | LOCK_NB);
+            int lock_error = errno;
+            if (!locked && !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == getuid() &&
                 st.st_nlink == 1 && st.st_size == 16 && read(fd, b, 16) == 16) {
                 offset = window_le64(b);
                 uint64_t stamp = window_le64(b + 8);
                 fresh = stamp <= (uint64_t)now && (uint64_t)now - stamp <= 5000;
                 if (offset > written || offset < w->released) { close(fd); return -1; }
+                w->feedback_offset = offset; w->feedback_stamp = stamp; w->have_feedback = 1;
+            } else if (locked && (lock_error == EWOULDBLOCK || lock_error == EAGAIN) && w->have_feedback) {
+                /* A writer's brief lock does not invalidate the last complete
+                 * feedback. Its original five-second deadline still applies. */
+                offset = w->feedback_offset;
+                fresh = w->feedback_stamp <= (uint64_t)now && (uint64_t)now - w->feedback_stamp <= 5000;
             }
             close(fd);
         }

@@ -1,5 +1,7 @@
 """Serve one authenticated, bounded local sample session on a systemd socket."""
 
+import errno
+import fcntl
 import grp
 import json
 import os
@@ -180,21 +182,53 @@ def media_diagnostic(directory):
     except (OSError, ValueError, TypeError, RecursionError):
         return None
 
-def write_consumer(directory, offset, now):
-    path = Path(directory) / 'consumer.bin.part'
-    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+def open_consumer(directory, now):
+    # Allocate the feedback block before video competes for the app quota.
+    fd = os.open(str(Path(directory) / 'consumer.bin'),
+                 os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
-        if os.write(fd, struct.pack('<QQ', offset, now)) != 16:
-            raise OSError('short consumer write')
-    finally:
+        if os.write(fd, struct.pack('<QQ', 0, now)) != 16:
+            raise OSError(errno.EIO, 'short consumer allocation')
+        return fd
+    except BaseException:
         os.close(fd)
-    os.replace(str(path), str(Path(directory) / 'consumer.bin'))
+        raise
+
+
+def write_consumer(fd, offset, now):
+    # Overwrite the reserved block, never allocate a new file per update.
+    # Reader uses the same advisory lock, so it cannot see a torn record.
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False  # Keep previous feedback; the next stats event retries.
+    try:
+        if os.pwrite(fd, struct.pack('<QQ', offset, now), 0) != 16:
+            raise OSError(errno.EIO, 'short consumer update')
+        return True
+    finally:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+def decoder_diagnostic(child):
+    # A real exit/signal only, never the later cleanup kill or raw decoder text.
+    value = {'stage': 'worker', 'detail': 'worker_exit'}
+    try:
+        status = child.wait(timeout=0.1)
+    except subprocess.TimeoutExpired:
+        return value
+    if status < 0:
+        value['workerSignal'] = min(-status, 64)
+    else:
+        value['workerExit'] = min(status, 255)
+    return value
 
 
 def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None):
     child = None
     job = None
     temporary = None
+    consumer_fd = None
     mode = None
     ready = paused = False
     pending = {'client': b'', 'decoder': b''}
@@ -228,7 +262,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
         message = {'event': event}
         if event == 'lease_expired':
             message['reason'] = expiry_reason
-        if media_error and event in ('media_failed', 'unsupported', 'too_large'):
+        if media_error and event in ('media_failed', 'unsupported', 'too_large', 'decoder_failed'):
             message['diagnostic'] = media_error
         conn.sendall((json.dumps(message) + '\n').encode('ascii'))
 
@@ -299,6 +333,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                     raw = conn.recv(4096) if source == 'client' else os.read(child.stdout.fileno(), 4096)
                     if not raw:
                         if source == 'decoder':
+                            media_error = decoder_diagnostic(child)
                             result = 'decoder_failed'
                         return
                     pending[source] += raw
@@ -327,8 +362,15 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                                 if type(offset) is not int or not consumed <= offset <= 2 * 1024 * 1024 * 1024:
                                     raise ValueError('invalid consumer offset')
                                 consumed = offset
-                                write_consumer(temporary.name, offset, now)
+                                try:
+                                    write_consumer(consumer_fd, offset, now)
+                                except OSError as error:
+                                    media_error = {'stage': 'worker', 'detail': 'size_or_space' if error.errno in (errno.ENOSPC, errno.EDQUOT) else 'local_io'}
+                                    result = 'media_failed'
+                                    return
                             elif event in ('eof', 'error'):
+                                if event == 'error':
+                                    media_error = decoder_diagnostic(child)
                                 result = 'ended' if event == 'eof' else 'decoder_failed'
                                 return
                             continue
@@ -352,6 +394,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                                     raise ValueError('invalid media')
                                 try:
                                     temporary = prepare_media_cache(cache)
+                                    consumer_fd = open_consumer(temporary.name, now)
                                 except OSError:
                                     result = 'cache_unavailable'
                                     return
@@ -379,7 +422,15 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                             raise ValueError('invalid command')
                         sequence = incoming_sequence
                         lease_until = now + HEARTBEAT_MS
-    except (OSError, ValueError, RecursionError):
+    except OSError as error:
+        if child is not None and error.errno == errno.EPIPE:
+            media_error = decoder_diagnostic(child)
+            result = 'decoder_failed'
+        else:
+            media_error = {'stage': 'worker', 'detail': 'local_io'}
+            result = 'media_failed'
+    except (ValueError, RecursionError):
+        media_error = {'stage': 'worker', 'detail': 'worker_exception', 'exception': 'OtherError'}
         result = 'decoder_failed'
     finally:
         try:
@@ -405,6 +456,8 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                 except ProcessLookupError:
                     pass
                 job.wait(timeout=1)
+            if consumer_fd is not None:
+                os.close(consumer_fd)
             if temporary:
                 temporary.cleanup()
             try:

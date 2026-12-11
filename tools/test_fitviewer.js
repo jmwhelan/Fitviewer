@@ -906,6 +906,9 @@ async function wifiScreenTest() {
 }
 
 async function main() {
+    assert(recordingFailure('decoder_failed', {stage:'worker',detail:'worker_exit',workerExit:4}).includes('decoder exited (4)'));
+    assert(recordingFailure('decoder_failed', {stage:'worker',detail:'worker_exit',workerSignal:11}).includes('decoder stopped (signal 11)'));
+    assert(recordingFailure('media_failed', {stage:'worker',detail:'size_or_space'}).includes('feedback'));
     assert(recordingFailure('media_failed', { workerSignal: 9 }).includes('signal 9'));
     assert(recordingFailure('media_failed', { detail: 'worker_exception', exception: 'AttributeError' }).includes('AttributeError'));
     assert(recordingFailure('media_failed', { workerExit: 7, detail: 'checking_space' }).includes('checking space'));

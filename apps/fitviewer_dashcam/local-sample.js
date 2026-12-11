@@ -31,6 +31,10 @@ const SOCKET_FAILURES = {
 };
 
 function recordingFailure(event, fields) {
+    if (fields.stage === 'worker' && fields.detail === 'size_or_space') return 'Playback cache feedback could not be updated: temporary storage is full or over quota. See Logs.';
+    if (fields.stage === 'worker' && fields.detail === 'local_io') return 'Playback helper could not update local playback state. See Logs.';
+    if (event === 'decoder_failed' && fields.workerSignal) return 'Video decoder stopped (signal ' + fields.workerSignal + '). See Logs.';
+    if (event === 'decoder_failed' && Number.isInteger(fields.workerExit)) return 'Video decoder exited (' + fields.workerExit + '). See Logs.';
     const guard = mediaGuard(fields);
     if (guard) return guard[1] + ' See Logs (guard ' + fields.workerExit + ').';
     if (fields.workerSignal) return 'Recording worker stopped (signal ' + fields.workerSignal + '). See Logs.';

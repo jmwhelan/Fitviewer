@@ -44,6 +44,31 @@ int main(void) {
     assert(!window_room(&w,f,w.released+FV_WINDOW_BYTES,chunk,&cancelled));
     assert(window_now()-resumed>=200);
     int status; assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+    /* In-place feedback is locked: a reader must retain the previous safe
+     * prefix while a writer owns the record, then accept the complete update. */
+    feedback(w.released+chunk,window_now());
+    int held=open("consumer.bin",O_WRONLY); assert(held>=0);
+    assert(!flock(held,LOCK_EX));
+    uint64_t before=w.released;
+    assert(!window_room(&w,f,written,chunk,&cancelled) && w.released==before);
+    assert(!flock(held,LOCK_UN)); close(held);
+    assert(!window_room(&w,f,written,chunk,&cancelled) && w.released==before+chunk);
+    /* At capacity, a brief writer lock preserves valid cached feedback and
+     * backpressure; it must not falsely declare a stalled consumer. */
+    int syncfd[2]; assert(!pipe(syncfd));
+    child=fork(); assert(child>=0);
+    if(!child) {
+        close(syncfd[0]); int lock=open("consumer.bin",O_WRONLY); assert(lock>=0 && !flock(lock,LOCK_EX));
+        assert(write(syncfd[1],"x",1)==1); usleep(250000);
+        unsigned char next[16]; uint64_t advance=w.released+2*chunk, stamp=window_now();
+        for(int i=0;i<8;i++) { next[i]=advance>>(8*i); next[i+8]=stamp>>(8*i); }
+        assert(pwrite(lock,next,16,0)==16); close(lock); close(syncfd[1]); _exit(0);
+    }
+    close(syncfd[1]); char synced; assert(read(syncfd[0],&synced,1)==1); close(syncfd[0]);
+    resumed=window_now();
+    assert(!window_room(&w,f,w.released+FV_WINDOW_BYTES,chunk,&cancelled));
+    assert(window_now()-resumed>=200);
+    assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
     /* Unsupported reclamation retains the bounded accumulation fallback. */
     struct cache_window unsupported={0}; unsupported.unsupported=1;
     feedback(0,window_now());

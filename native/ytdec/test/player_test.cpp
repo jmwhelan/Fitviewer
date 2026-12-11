@@ -727,7 +727,7 @@ void test_consumed_feedback()
     int fd = open((d + "/video.h264").c_str(), O_WRONLY);
     std::vector<uint8_t> zeros(offset, 0);
     assert(pwrite(fd, zeros.data(), zeros.size(), 0) == (ssize_t)zeros.size()); close(fd);
-    r.cmd("pause"); r.run(45000);
+    r.cmd("pause"); r.run(Player::kIdleMs + 1000);
     assert(consumed() == offset);
     uint64_t before = r.p->shown;
     r.cmd("resume"); r.run(4000);
