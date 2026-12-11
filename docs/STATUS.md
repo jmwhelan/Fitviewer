@@ -708,7 +708,7 @@ Remote migration 0003 applied after recording the pre-migration D1 recovery book
 0.4.22 publication verified: https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.22, source 75cbcf1540cecea64ab0e4d86c471239be622d3d. All five uploaded asset sizes/SHA-256 matched tested local files before advancing the public catalog; old catalog retained under dist/catalog-before-0.4.22. `node tools/test_fitviewer_store.js --remote` discovered both 0.4.22 components and downloaded matching hashes. Anonymous unknown-ID status and operator setup checks both returned 404, as expected. New users require no enrollment; real MGU send/status acceptance remains manual. No vehicle change or new public test issue occurred.
 
 
-## Issue #3 — held recording frame and subsequent EDQUOT (in progress)
+## Issue #3 — held recording frame and subsequent EDQUOT (host/package pass; device pending)
 
 Owner reports that a still frame appears but recording does not move. GitHub issue #3 records 0.4.21, H.264 1920x1080, video_ready 31.189 seconds after playback_start, native preparation exit 49/EDQUOT 34.731 seconds later. It contains no shown-frame counts, playhead, cache residency or exact quota. Do not claim an actual hardware decoder fault or prove a cross-runtime clock mismatch from this event alone.
 
@@ -722,3 +722,6 @@ Host/native validation so far: future external anchor reproduces a held first pi
 
 
 0.4.23 final local checks passed: all ten packaged app suites on pinned Node 8.16.2; offline unprivileged/read-only-root/no-network/200 MiB temporary-storage Store build; USB discovery, both installer validators, dependency/catalog/package hashes and ZIP CRC. Matching decoder/media binaries are ABI checked and packaged. The recording watchdog test also proves a pause longer than its test threshold does not fire and resume still completes. Shared reporting policy deployed as Worker 411d1e41-ff77-45c8-874e-2befa6b7f56b after 31 mocked service tests passed, including the playback_stalled detail and numeric bounds. Production invalid-only anonymous POST returned 422; no valid report or public GitHub issue was created. No car install/configuration or system quota change. Preparing public prerelease; hardware playback and root cause of issue #3 remain unverified.
+
+
+0.4.23 publication verified: https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.23, source 72200d729090eba651037655da82f6f2e2a4988e. All five uploaded assets matched tested local sizes/SHA-256 before the public Store catalog advanced. Previous catalog retained under dist/catalog-before-0.4.23. Public pinned Store discovery downloaded both matched 0.4.23 components and verified their hashes. Source/deployment inputs pushed. Issue #3 remains an unverified on-car playback failure; do not close it as device-fixed from these tests. Next owner-operated manual gate is the same completed recording beyond 45 seconds, pause/resume and visibility cleanup, with the new selected error report if still held. No car install, system quota change, OEM change or public issue comment/creation occurred.
