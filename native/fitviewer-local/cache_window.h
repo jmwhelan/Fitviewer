@@ -17,7 +17,8 @@
 #endif
 #define FV_TRANSFER_BYTES (UINT64_C(2) * 1024 * 1024 * 1024)
 struct cache_window {
-    uint64_t released, feedback_offset, feedback_stamp;
+    uint64_t released, feedback_offset, feedback_stamp, presented_ms;
+    int have_playhead;
     int64_t began;
     int unsupported, have_feedback;
 };
@@ -39,7 +40,7 @@ static int window_room(struct cache_window *w, int video, uint64_t written,
     for (;;) {
         int64_t now = window_now();
         if (*cancel || now - w->began >= 610000) return -2;
-        unsigned char b[16];
+        unsigned char b[24];
         struct stat st;
         int fd = open("consumer.bin", O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
         int fresh = 0;
@@ -48,11 +49,16 @@ static int window_room(struct cache_window *w, int video, uint64_t written,
             int locked = flock(fd, LOCK_SH | LOCK_NB);
             int lock_error = errno;
             if (!locked && !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == getuid() &&
-                st.st_nlink == 1 && st.st_size == 16 && read(fd, b, 16) == 16) {
+                st.st_nlink == 1 && (st.st_size == 16 || st.st_size == 24) && read(fd, b, st.st_size) == st.st_size) {
                 offset = window_le64(b);
                 uint64_t stamp = window_le64(b + 8);
                 fresh = stamp <= (uint64_t)now && (uint64_t)now - stamp <= 5000;
                 if (offset > written || offset < w->released) { close(fd); return -1; }
+                if (st.st_size == 24) {
+                    uint64_t presented = window_le64(b + 16);
+                    if (presented > 610000 || (w->have_playhead && presented < w->presented_ms)) { close(fd); return -1; }
+                    w->presented_ms = presented; w->have_playhead = 1;
+                }
                 w->feedback_offset = offset; w->feedback_stamp = stamp; w->have_feedback = 1;
             } else if (locked && (lock_error == EWOULDBLOCK || lock_error == EAGAIN) && w->have_feedback) {
                 /* A writer's brief lock does not invalidate the last complete
@@ -74,6 +80,17 @@ static int window_room(struct cache_window *w, int video, uint64_t written,
         }
         if (written - w->released + incoming <= FV_WINDOW_BYTES) return 0;
         if (!fresh || w->unsupported) return -1;
+        struct timespec delay = {0, 20000000};
+        nanosleep(&delay, NULL);
+    }
+}
+/* Two-second read-ahead follows presented frames, including pause/startup. */
+static int window_pace(struct cache_window *w, int video, uint64_t written,
+                       uint32_t pts, volatile sig_atomic_t *cancel) {
+    for (;;) {
+        int status = window_room(w, video, written, 0, cancel);
+        if (status) return status;
+        if (!w->have_playhead || pts <= w->presented_ms + 2000) return 0;
         struct timespec delay = {0, 20000000};
         nanosleep(&delay, NULL);
     }

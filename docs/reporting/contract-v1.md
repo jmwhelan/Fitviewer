@@ -25,3 +25,6 @@ The repository is fixed to jmwhelan/Fitviewer; the client cannot supply a destin
 - `python3 -B tools/test_fitviewer_log_export.py` checks USB-log compatibility.
 
 All fixture events are synthetic. No GitHub credential is required by Step 1.
+
+
+From 0.4.23, optional bounded numeric playback measurements are decodedFrames/shownFrames (0..36000), positionMs (0..2147483647), presentedMs (0..610000), bufferedBytes/releasedBytes (0..2147483648). bufferedBytes is allocated blocks in the prepared video file, not total filesystem usage or an estimate of the user's quota. No new arbitrary string or identifier is accepted. The deployed service must carry the matching shared allowlist before app publication.

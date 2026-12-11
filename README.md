@@ -199,6 +199,8 @@ Components retain their own licenses, including the MIT app kit and Intel API he
 When redistributing compiled builds, retain license notices and provide matching corresponding source and the build/relink material required by the applicable licenses. The repository's retained upstream code and build tools are included for attribution and reproducibility; they do not make this an official BMW or FITCAMX product.
 
 
+Version 0.4.23 starts Fit Viewer’s silent playback clock inside the decoder and limits recording read-ahead to two seconds beyond displayed frames. A held/paused frame no longer lets recording reads accumulate by wall time. Failure reports now retain bounded frame counts, playback/display position and allocated cache measurements. This addresses verified held-frame/backpressure paths; the exact cause of the owner’s issue #3 and sustained hardware playback still need the parked retest.
+
 ## Anonymous error reporting
 
 From version 0.4.22, no enrollment, pairing approval, GitHub account or sign-in is required. Open an error in **Settings → Logs**, review every page of the public preview, then explicitly choose **Approve and send public issue** or **Approve and save for later**. Internet is needed to send or check status. Nothing uploads on startup, and reporting never changes Wi-Fi automatically.

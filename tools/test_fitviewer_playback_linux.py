@@ -91,7 +91,7 @@ with tempfile.TemporaryDirectory() as temp:
                        '    assert (clip / "index.bin").stat().st_size > 20\n'
                        '    assert any(f.stat().st_size > 0 for f in clip.glob("video.h264*"))\n'
                        'print(\'{"ev":"ready"}\', flush=True)\n'
-                       'assert sys.stdin.readline().startswith("clock 0 ")\n'
+                       'assert sys.stdin.readline() == "play\\n"\n'
                        'print(\'{"ev":"eof"}\', flush=True)\n')
     decoder.chmod(0o755)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:

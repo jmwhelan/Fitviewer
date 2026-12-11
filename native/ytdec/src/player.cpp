@@ -235,6 +235,13 @@ void Player::stats(int64_t now)
              (unsigned long long)decoded, (unsigned long long)shown, (unsigned long long)dropped,
              late_n_ ? late_sum_ / late_n_ : 0.0, cpu_ ? cpu_() : 0.0, secs > 0 ? (shown - s_shown_) / secs : 0.0,
              (long long)pos(now));
+#ifdef YTDEC_FITVIEWER
+    // Keep the original RideTube event unchanged outside this build.
+    snprintf(b, sizeof b,
+             "{\"ev\":\"stats\",\"decoded\":%llu,\"shown\":%llu,\"pos_ms\":%lld,\"shown_ms\":%lld}",
+             (unsigned long long)decoded, (unsigned long long)shown,
+             (long long)pos(now), (long long)last_shown_pts);
+#endif
     emit_(b);
 #ifdef YTDEC_FITVIEWER
     /* Retain a clean SPS keyframe before the displayed/paused position.
@@ -333,6 +340,15 @@ bool Player::command(const std::string &line, int64_t now)
     if (sscanf(line.c_str(), "%15s", word) != 1)
         return true;
     const std::string cmd = word;
+#ifdef YTDEC_FITVIEWER
+    if (cmd == "play") {
+        /* Silent Fit Viewer playback has no external audio clock. Anchor in
+         * this process, rather than importing another runtime's timestamp. */
+        has_clock_ = true;
+        elapsed_ = 0; mono_ = now;
+        paused_ = false;
+    } else
+#endif
     if (cmd == "clock" && sscanf(line.c_str(), "%*s %lld %lld", &a, &b) == 2) {
         has_clock_ = true;
         elapsed_ = a, mono_ = b;

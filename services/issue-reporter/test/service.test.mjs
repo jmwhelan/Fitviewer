@@ -210,3 +210,10 @@ assert c.execute('SELECT COUNT(*) FROM pairings').fetchone()[0]==1
 print('Legacy rows preserved and anonymous insertion needs no pairing')`;
  const output=execFileSync('python3',['-c',script],{input:JSON.stringify(['0001_enrollment.sql','0002_delivery.sql','0003_anonymous_reports.sql'].map(name=>readFileSync(root+'/migrations/'+name,'utf8'))),encoding:'utf8'});assert(output.includes('Legacy rows preserved'));
 });
+
+test('anonymous playback failure accepts bounded frame/playhead/cache measurements only',async()=>{
+ const value=report();Object.assign(value.event,{stage:'worker',detail:'playback_stalled',decodedFrames:2,shownFrames:1,positionMs:9000,presentedMs:0,bufferedBytes:2097152,releasedBytes:0});
+ assert.equal((await call('/v1/reports',value)).status,202);
+ const row=await db.prepare('SELECT body FROM reports WHERE id=?').bind(value.reportId).first();assert.equal(JSON.parse(row.body).event.shownFrames,1);
+ const invalid=report();invalid.event.shownFrames=36001;assert.equal((await call('/v1/reports',invalid)).status,422);
+});

@@ -24,7 +24,7 @@ CODES = set(('controller_unavailable app_started app_shutdown playback_start hel
 FIELDS = {
     'mode': {'sample', 'recording', 'live'},
     'stage': {'configuration', 'download', 'prepare', 'worker'},
-    'detail': set('connecting headers_received checking_space opening_file receiving worker_exception worker_exit started downloaded invalid_path http_status response_encoding non_video_response invalid_length empty_response incomplete_download download_timeout http_protocol download_network local_io invalid_configuration size_or_space initialization container_open stream_info no_video unsupported_video bitstream_filter packet_read'.split()),
+    'detail': set('connecting headers_received checking_space opening_file receiving worker_exception worker_exit started downloaded invalid_path http_status response_encoding non_video_response invalid_length empty_response incomplete_download download_timeout http_protocol download_network local_io invalid_configuration size_or_space playback_stalled initialization container_open stream_info no_video unsupported_video bitstream_filter packet_read'.split()),
     'step': {'started', 'connecting', 'headers_received', 'checking_space', 'opening_file', 'receiving'},
     'codec': {'h264', 'hevc', 'other', 'unknown'},
     'exception': {'AttributeError', 'TypeError', 'MemoryError', 'RuntimeError', 'NotImplementedError', 'ImportError', 'OtherError'},
@@ -149,7 +149,7 @@ def report(request):
         row.update(time=event['time'], elapsedMs=event['elapsedMs'], code=event['code'])
         if type(event.get('httpStatus')) is int and 100 <= event['httpStatus'] <= 599:
             row['httpStatus'] = event['httpStatus']
-        for key, limit in (('bytes', 256 * 1024 * 1024), ('totalBytes', 256 * 1024 * 1024), ('workerExit', 255), ('workerSignal', 64), ('width', 16384), ('height', 16384)):
+        for key, limit in (('decodedFrames', 36000), ('shownFrames', 36000), ('positionMs', 2147483647), ('presentedMs', 610000), ('bufferedBytes', 2 * 1024 * 1024 * 1024), ('releasedBytes', 2 * 1024 * 1024 * 1024), ('bytes', 256 * 1024 * 1024), ('totalBytes', 256 * 1024 * 1024), ('workerExit', 255), ('workerSignal', 64), ('width', 16384), ('height', 16384)):
             if type(event.get(key)) is int and 0 <= event[key] <= limit:
                 row[key] = event[key]
         lines.append(json.dumps(row, sort_keys=True, ensure_ascii=True))

@@ -58,7 +58,7 @@ int connect(int fd, const struct sockaddr *addr, socklen_t len)
 }
 
 struct output {
-    int video, index;
+    int video, index, paced;
     struct cache_window window;
     uint32_t count;
     uint64_t offset;
@@ -138,7 +138,8 @@ static int append(struct output *out, const AVPacket *packet)
     if (packet->size > MAX_FRAME) return GUARD_PACKET;
     if (out->count >= MAX_FRAMES) return GUARD_FRAMES;
     if (out->offset + packet->size > MAX_BYTES) return GUARD_OUTPUT;
-    if (window_room(&out->window, out->video, out->offset, packet->size, &stopping)) return -2;
+    if ((out->paced && window_pace(&out->window, out->video, out->offset, elapsed > 0 ? (uint32_t)elapsed : 0, &stopping)) ||
+        window_room(&out->window, out->video, out->offset, packet->size, &stopping)) return -2;
     uint8_t record[17] = {0}, count[4];
     AV_WL32(record, elapsed > 0 ? elapsed : 0);
     AV_WL64(record + 4, out->offset);
@@ -171,14 +172,20 @@ static int expired(void *opaque)
 }
 
 /* Fixed-schema diagnostics only: never FFmpeg text, URLs or clip names. */
+static struct output *diagnostic_output;
 static void media_diagnostic(const char *detail, const AVCodecParameters *codec)
 {
     const char *name = !codec ? "unknown" : codec->codec_id == AV_CODEC_ID_H264 ? "h264" :
         codec->codec_id == AV_CODEC_ID_HEVC ? "hevc" : "other";
-    char json[256];
+    struct stat video_info;
+    uint64_t resident = diagnostic_output && diagnostic_output->video >= 0 &&
+        !fstat(diagnostic_output->video, &video_info) ? (uint64_t)video_info.st_blocks * 512 : 0;
+    char json[384];
     int length = snprintf(json, sizeof(json),
-        "{\"stage\":\"prepare\",\"detail\":\"%s\",\"codec\":\"%s\",\"width\":%d,\"height\":%d,\"bytes\":%llu}\n",
-        detail, name, codec ? codec->width : 0, codec ? codec->height : 0, (unsigned long long)input_bytes);
+        "{\"stage\":\"prepare\",\"detail\":\"%s\",\"codec\":\"%s\",\"width\":%d,\"height\":%d,\"bytes\":%llu,\"bufferedBytes\":%llu,\"releasedBytes\":%llu}\n",
+        detail, name, codec ? codec->width : 0, codec ? codec->height : 0, (unsigned long long)input_bytes,
+        (unsigned long long)resident,
+        (unsigned long long)(diagnostic_output ? diagnostic_output->window.released : 0));
     if (length <= 0 || (size_t)length >= sizeof(json)) return;
     /* Reserve this block before media writes: an ENOSPC/EDQUOT failure
      * must not erase its own explanation by needing another allocation. */
@@ -219,7 +226,8 @@ int main(int argc, char **argv)
     AVBSFContext *filter = NULL;
     AVPacket *packet = av_packet_alloc();
     AVDictionary *options = NULL;
-    struct output out = {.video = -1, .index = -1};
+    struct output out = {.video = -1, .index = -1, .paced = !live};
+    diagnostic_output = &out;
     const AVBitStreamFilter *annexb = av_bsf_get_by_name("h264_mp4toannexb");
     if (!input || !packet || !annexb) goto done;
     input->max_streams = 8;

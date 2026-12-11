@@ -92,6 +92,26 @@ int main(void) {
     assert(window_now()-began>=900 && window_now()-began<2500);
     cancelled=0; w.began=window_now()-610001;
     assert(window_room(&w,f,written,chunk,&cancelled)==-2);
+    /* Production playhead: delayed/paused rendering must not grow the cache
+     * beyond two seconds, even when the filesystem byte limit has room. */
+    w.began=window_now();
+    unsigned char played[24]={0};
+    uint64_t offset=w.released, stamp=window_now();
+    for(int i=0;i<8;i++) { played[i]=offset>>(8*i); played[8+i]=stamp>>(8*i); }
+    int pf=open("consumer.bin",O_WRONLY|O_TRUNC); assert(pf>=0 && write(pf,played,24)==24); close(pf);
+    assert(!window_pace(&w,f,written,2000,&cancelled));
+    child=fork(); assert(child>=0);
+    if(!child) {
+        usleep(250000); played[16]=0xe8; played[17]=0x03; /* displayed 1000 ms */
+        int update=open("consumer.bin",O_WRONLY); assert(update>=0 && !flock(update,LOCK_EX));
+        assert(pwrite(update,played,24,0)==24); close(update); _exit(0);
+    }
+    resumed=window_now(); assert(!window_pace(&w,f,written,3000,&cancelled));
+    assert(window_now()-resumed>=200);
+    assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+    ualarm(150000,0); resumed=window_now();
+    assert(window_pace(&w,f,written,4000,&cancelled)==-2);
+    assert(window_now()-resumed<1000);
     close(f); free(b); unlink("video"); unlink("consumer.bin");
     assert(!chdir("/") && !rmdir(d));
     puts("384 MiB lifetime / <=9 MiB resident with 8 MiB retained; retained bytes, stale/invalid/symlink feedback, pause backpressure, cancellation and session expiry passed");

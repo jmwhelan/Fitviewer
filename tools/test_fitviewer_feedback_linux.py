@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as tmp:
         finally: os.close(late)
         for offset in (1048576,2097152,3145728):
             assert broker.write_consumer(fd,offset,12345)
-            assert (root/'consumer.bin').read_bytes()==struct.pack('<QQ',offset,12345)
+            assert (root/'consumer.bin').read_bytes()==struct.pack('<QQQ',offset,12345,0)
             assert (root/'consumer.bin').stat().st_ino==inode
         print('Reproduced old feedback ENOSPC on full tmpfs; preallocated in-place feedback continues with exact contents and unchanged inode')
     finally:

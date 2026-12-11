@@ -39,7 +39,7 @@ class BrokerTest(unittest.TestCase):
                     # Once reserved, updates must allocate/open no new file.
                     with patch.object(broker.os, 'open', side_effect=OSError(errno.EDQUOT, 'quota')):
                         self.assertTrue(broker.write_consumer(fd, offset, 12345))
-                    self.assertEqual(path.read_bytes(), struct.pack('<QQ', offset, 12345))
+                    self.assertEqual(path.read_bytes(), struct.pack('<QQQ', offset, 12345, 0))
                     self.assertEqual(path.stat().st_ino, inode)
                 self.assertEqual(path.stat().st_mode & 0o777, 0o600)
                 with path.open('rb') as reader:
@@ -134,11 +134,12 @@ class BrokerTest(unittest.TestCase):
                                'from pathlib import Path\n'
                                f'with open({str(commands)!r}, "w", buffering=1) as log:\n'
                                '    print(json.dumps({"ev": "ready"}), flush=True)\n'
+                               f'    if {case!r} in (\"feedback_quota\",\"stalled\"): print(json.dumps({{\"ev\":\"stats\",\"decoded\":2,\"shown\":1,\"pos_ms\":9000,\"shown_ms\":0,\"private\":\"PRIVATE\"}}),flush=True)\n'
                                '    print(json.dumps({\"ev\": \"consumed\", \"offset\": 0}), flush=True)\n'
                                '    Path(sys.argv[2], \"decoder-started\").touch()\n'
                                '    for line in sys.stdin:\n'
                                '        log.write(line)\n'
-                               f'        if {case!r} in ("decoder_exit", "decoder_signal") and line.startswith("clock "):\n'
+                               f'        if {case!r} in ("decoder_exit", "decoder_signal") and line == "play\\n":\n'
                                f'            if {case!r} == "decoder_signal":\n'
                                '                import os, signal; os.kill(os.getpid(), signal.SIGKILL)\n'
                                '            print(json.dumps({"ev":"error","msg":"PRIVATE decoder detail"}),flush=True)\n'
@@ -150,7 +151,7 @@ class BrokerTest(unittest.TestCase):
             errors = []
             def server():
                 try:
-                    with service, (patch.object(broker, 'write_consumer', side_effect=OSError(errno.EDQUOT, 'PRIVATE')) if case == 'feedback_quota' else nullcontext()):
+                    with service, patch.object(broker, 'STALL_MS', 200 if case in ('stalled', 'paused_stall') else broker.STALL_MS), (patch.object(broker, 'write_consumer', side_effect=OSError(errno.EDQUOT, 'PRIVATE')) if case == 'feedback_quota' else nullcontext()):
                         broker.serve(service, str(decoder), d, str(frame), str(fake_job), root)
                 except Exception as exc:
                     errors.append(exc)
@@ -197,23 +198,36 @@ class BrokerTest(unittest.TestCase):
                         self.assertEqual(event(), 'ready')
                         self.assertEqual(event(), 'recording_unconfirmed')
                     else:
-                        if case in ('recording', 'feedback', 'feedback_quota'):
+                        if case in ('recording', 'feedback', 'feedback_quota', 'stalled', 'paused_stall'):
                             send('start', mode='recording', target='/CARDV/Movie/a.mp4')
                         else:
                             send('start', leaseMs=10**15 if case == 'clock_offset' else -123456)
                         self.assertEqual(event(), 'ready')
-                        if case in ('decoder_exit', 'decoder_signal', 'feedback_quota'):
+                        if case == 'stalled':
+                            reply = json.loads(incoming.readline())
+                            self.assertEqual(reply['event'], 'media_failed')
+                            self.assertEqual(reply['diagnostic']['detail'], 'playback_stalled')
+                            self.assertEqual(reply['diagnostic']['shownFrames'], 1)
+                            self.assertEqual(reply['diagnostic']['presentedMs'], 0)
+                            self.assertNotIn('workerExit', reply['diagnostic'])
+                            self.assertNotIn('PRIVATE', json.dumps(reply))
+                        elif case in ('decoder_exit', 'decoder_signal', 'feedback_quota'):
                             reply = json.loads(incoming.readline())
                             self.assertEqual(reply['event'], 'media_failed' if case == 'feedback_quota' else 'decoder_failed')
                             expected = {'stage':'worker','detail':'size_or_space'} if case == 'feedback_quota' else dict(stage='worker',detail='worker_exit', **({'workerExit':4} if case == 'decoder_exit' else {'workerSignal':9}))
+                            if case == 'feedback_quota': expected.update(decodedFrames=2,shownFrames=1,positionMs=9000,presentedMs=0)
                             self.assertEqual(reply['diagnostic'], expected)
                             self.assertNotIn('PRIVATE', json.dumps(reply))
+                        elif case == 'paused_stall':
+                            send('pause'); self.assertEqual(event(), 'paused')
+                            time.sleep(0.35)
+                            send('resume'); self.assertEqual(event(), 'resumed'); self.assertEqual(event(), 'ended')
                         elif case == 'feedback':
                             send('pause')
                             self.assertEqual(event(), 'paused')
                             files = list(root.glob('fitviewer-media-*/consumer.bin'))
                             self.assertEqual(len(files), 1)
-                            offset, stamp = struct.unpack('<QQ', files[0].read_bytes())
+                            offset, stamp, presented = struct.unpack('<QQQ', files[0].read_bytes())
                             self.assertEqual(offset, 0)
                             self.assertLess(abs(broker.mono_ms() - stamp), 2000)
                             send('stop')
@@ -262,11 +276,11 @@ class BrokerTest(unittest.TestCase):
                 self.assertFalse(commands.exists())
             elif case == 'finish':
                 written = commands.read_text().splitlines()
-                self.assertTrue(written[0].startswith('clock 0 '))
+                self.assertTrue(written[0] == 'play')
                 self.assertEqual(written[1:], ['pause', 'resume'])
 
     def test_session_lifecycle(self):
-        for case in ('decoder_exit', 'decoder_signal', 'feedback_quota', 'worker_guard', 'worker_exit', 'worker_signal', 'refuse', 'finish', 'stale', 'delayed', 'clock_offset', 'silence', 'disconnect', 'recording', 'feedback', 'recording_unconfirmed', 'live_stale', 'signals_drive', 'signals_stale', 'signals_unknown'):
+        for case in ('paused_stall', 'stalled', 'decoder_exit', 'decoder_signal', 'feedback_quota', 'worker_guard', 'worker_exit', 'worker_signal', 'refuse', 'finish', 'stale', 'delayed', 'clock_offset', 'silence', 'disconnect', 'recording', 'feedback', 'recording_unconfirmed', 'live_stale', 'signals_drive', 'signals_stale', 'signals_unknown'):
             with self.subTest(case=case):
                 self.exercise(case)
 

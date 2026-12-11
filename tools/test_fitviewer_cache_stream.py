@@ -29,8 +29,8 @@ if '--inside' not in sys.argv:
         'sh', '-c', 'gcc -std=c11 -Wall -Wextra -Werror -O2 -DFV_WINDOW_BYTES=16777216 -Ibuild/ffmpeg-7.1.5 -o /tmp/media media.c build/ffmpeg-7.1.5/libavformat/libavformat.a build/ffmpeg-7.1.5/libavcodec/libavcodec.a build/ffmpeg-7.1.5/libavutil/libavutil.a -pthread -lm && python3 /w/tools/test_fitviewer_cache_stream.py --inside ' + digest], check=True, timeout=60)
 else:
     directory = Path('/tmp/prepared'); directory.mkdir()
-    def ack(offset):
-        (directory / 'consumer.bin.part').write_bytes(struct.pack('<QQ', offset, int(time.monotonic()*1000)))
+    def ack(offset, presented=0):
+        (directory / 'consumer.bin.part').write_bytes(struct.pack('<QQQ', offset, int(time.monotonic()*1000), presented))
         os.replace(str(directory / 'consumer.bin.part'), str(directory / 'consumer.bin'))
     ack(0)
     child = subprocess.Popen(['/tmp/media', 'recording', '/w/native/fitviewer-local/build/cache-stream.mp4', str(directory)], stderr=subprocess.PIPE)
@@ -38,7 +38,12 @@ else:
     began = time.monotonic()
     try:
         # Give producer time to fill its window while consumer is paused.
-        time.sleep(0.5)
+        time.sleep(1)
+        paused_count = struct.unpack_from('<I', (directory / 'index.bin').read_bytes(), 16)[0]
+        assert 50 <= paused_count <= 61, paused_count
+        time.sleep(1)
+        assert struct.unpack_from('<I', (directory / 'index.bin').read_bytes(), 16)[0] == paused_count, 'held frame must stop further reads'
+
         assert child.poll() is None, 'producer must backpressure instead of failing at capacity'
         while time.monotonic() - began < 30:
             index = directory / 'index.bin'
@@ -57,7 +62,7 @@ else:
                             for old_pts, old_offset, old_key in rows:
                                 if old_key and old_pts <= pts - 5000: keep = max(keep, old_offset)
                         largest = max(largest, os.fstat(video.fileno()).st_blocks * 512)
-                    ack(keep)
+                    ack(keep, rows[-1][0] if rows else 0)
             if child.poll() is not None:
                 final_count = struct.unpack_from('<I', index.read_bytes(), 16)[0]
                 if count == final_count: break

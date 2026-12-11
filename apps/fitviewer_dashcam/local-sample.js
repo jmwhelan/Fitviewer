@@ -31,6 +31,7 @@ const SOCKET_FAILURES = {
 };
 
 function recordingFailure(event, fields) {
+    if (fields.detail === 'playback_stalled') return 'Recording playback stopped advancing. See Logs for frame and cache measurements.';
     if (fields.stage === 'worker' && fields.detail === 'size_or_space') return 'Playback cache feedback could not be updated: temporary storage is full or over quota. See Logs.';
     if (fields.stage === 'worker' && fields.detail === 'local_io') return 'Playback helper could not update local playback state. See Logs.';
     if (event === 'decoder_failed' && fields.workerSignal) return 'Video decoder stopped (signal ' + fields.workerSignal + '). See Logs.';

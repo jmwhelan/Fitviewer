@@ -706,7 +706,12 @@ void test_consumed_feedback()
     write_file(d + "/video.h264", s.video);
     write_file(d + "/index.bin", index_bytes(s, s.recs.size()));
     Rig r(d);
-    r.run(300); r.clock(0); r.run(16000);
+    r.run(300);
+    // Importing a future external anchor reproduces a held first picture.
+    r.cmd("clock 0 " + std::to_string(r.now + 60000));
+    r.run(2000); assert(r.p->shown == 1);
+    // Fit Viewer starts its clock locally, without an external timestamp.
+    r.cmd("play"); r.run(16000);
     auto consumed = [&]() {
         unsigned long long offset = 0;
         for (auto &e : r.events) {

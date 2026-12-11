@@ -25,6 +25,7 @@ MANAGER_UID = 12201
 FRAME_FILE = '/dev/shm/mgu-video-fitviewer-media'
 HEARTBEAT_MS = 1500
 MAX_SESSION_MS = 610000
+STALL_MS = 15000
 SIZE = (640, 360)
 HEADER = struct.Struct('<16I')
 
@@ -152,7 +153,7 @@ def blank_frame(path):
 MEDIA_DETAILS = {'connecting', 'headers_received', 'checking_space', 'opening_file', 'receiving', 'worker_exception', 'worker_exit', 'started', 'downloaded', 'invalid_path', 'http_status', 'response_encoding', 'non_video_response',
                  'invalid_length', 'empty_response', 'incomplete_download', 'download_timeout', 'http_protocol',
                  'download_network', 'local_io', 'invalid_configuration', 'size_or_space', 'initialization',
-                 'container_open', 'stream_info', 'no_video', 'unsupported_video', 'bitstream_filter', 'packet_read'}
+                 'playback_stalled', 'container_open', 'stream_info', 'no_video', 'unsupported_video', 'bitstream_filter', 'packet_read'}
 
 
 def media_diagnostic(directory):
@@ -171,7 +172,7 @@ def media_diagnostic(directory):
         result = {key: value[key] for key in ('stage', 'detail')}
         if value.get('codec') in ('h264', 'hevc', 'other', 'unknown'):
             result['codec'] = value['codec']
-        for key, limit in (('width', 16384), ('height', 16384), ('bytes', 256 * 1024 * 1024), ('totalBytes', 256 * 1024 * 1024), ('httpStatus', 599)):
+        for key, limit in (('width', 16384), ('height', 16384), ('bytes', 256 * 1024 * 1024), ('totalBytes', 256 * 1024 * 1024), ('httpStatus', 599), ('bufferedBytes', 2 * 1024 * 1024 * 1024), ('releasedBytes', 2 * 1024 * 1024 * 1024)):
             if type(value.get(key)) is int and 0 <= value[key] <= limit:
                 result[key] = value[key]
         if value.get('exception') in ('AttributeError', 'TypeError', 'MemoryError', 'RuntimeError', 'NotImplementedError', 'ImportError', 'OtherError'):
@@ -187,7 +188,7 @@ def open_consumer(directory, now):
     fd = os.open(str(Path(directory) / 'consumer.bin'),
                  os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
-        if os.write(fd, struct.pack('<QQ', 0, now)) != 16:
+        if os.write(fd, struct.pack('<QQQ', 0, now, 0)) != 24:
             raise OSError(errno.EIO, 'short consumer allocation')
         return fd
     except BaseException:
@@ -195,7 +196,7 @@ def open_consumer(directory, now):
         raise
 
 
-def write_consumer(fd, offset, now):
+def write_consumer(fd, offset, now, presented_ms=0):
     # Overwrite the reserved block, never allocate a new file per update.
     # Reader uses the same advisory lock, so it cannot see a torn record.
     try:
@@ -203,7 +204,7 @@ def write_consumer(fd, offset, now):
     except BlockingIOError:
         return False  # Keep previous feedback; the next stats event retries.
     try:
-        if os.pwrite(fd, struct.pack('<QQ', offset, now), 0) != 16:
+        if os.pwrite(fd, struct.pack('<QQQ', offset, now, presented_ms), 0) != 24:
             raise OSError(errno.EIO, 'short consumer update')
         return True
     finally:
@@ -241,6 +242,9 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
     last_progress = None
     progress_at = 0
     consumed = 0
+    presented_ms = 0
+    decoder_stats = {}
+    advanced_at = None
     playback_started = started
 
     def startup(phase):
@@ -263,7 +267,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
         if event == 'lease_expired':
             message['reason'] = expiry_reason
         if media_error and event in ('media_failed', 'unsupported', 'too_large', 'decoder_failed'):
-            message['diagnostic'] = media_error
+            message['diagnostic'] = dict(media_error, **decoder_stats)
         conn.sendall((json.dumps(message) + '\n').encode('ascii'))
 
     def command(s):
@@ -280,6 +284,21 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                 if at >= deadline:
                     expiry_reason = 'session_limit' if at >= started + MAX_SESSION_MS else 'heartbeat_timeout'
                     result = 'lease_expired'
+                    return
+                if mode == 'recording' and ready and not paused and advanced_at is not None and at - advanced_at >= STALL_MS:
+                    media_error = {'stage': 'worker', 'detail': 'playback_stalled'}
+                    if temporary:
+                        try:
+                            fd = os.open(str(Path(temporary.name) / 'video.h264.part'), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                            try:
+                                info = os.fstat(fd)
+                                if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid():
+                                    media_error['bufferedBytes'] = min(info.st_blocks * 512, 2 * 1024 * 1024 * 1024)
+                            finally:
+                                os.close(fd)
+                        except OSError:
+                            pass
+                    result = 'media_failed'
                     return
                 if job:
                     status = job.poll()
@@ -354,16 +373,28 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                             event = msg.get('ev')
                             if event == 'ready' and not ready:
                                 ready = True
+                                advanced_at = now
                                 startup("video_ready")
-                                command(f'clock 0 {now}\n'.encode('ascii'))
+                                command(b'play\n')
                                 send('ready')
+                            elif event == 'stats':
+                                limits = {'decoded': 36000, 'shown': 36000, 'pos_ms': 2147483647, 'shown_ms': 610000}
+                                for key, limit in limits.items():
+                                    value = msg.get(key)
+                                    if type(value) is int and 0 <= value <= limit:
+                                        decoder_stats[{'decoded': 'decodedFrames', 'shown': 'shownFrames', 'pos_ms': 'positionMs', 'shown_ms': 'presentedMs'}[key]] = value
+                                value = msg.get('shown_ms')
+                                if type(value) is int and 0 <= value <= 610000:
+                                    if value > presented_ms:
+                                        advanced_at = now
+                                    presented_ms = max(presented_ms, value)
                             elif event == 'consumed' and temporary is not None:
                                 offset = msg.get('offset')
                                 if type(offset) is not int or not consumed <= offset <= 2 * 1024 * 1024 * 1024:
                                     raise ValueError('invalid consumer offset')
                                 consumed = offset
                                 try:
-                                    write_consumer(consumer_fd, offset, now)
+                                    write_consumer(consumer_fd, offset, now, presented_ms)
                                 except OSError as error:
                                     media_error = {'stage': 'worker', 'detail': 'size_or_space' if error.errno in (errno.ENOSPC, errno.EDQUOT) else 'local_io'}
                                     result = 'media_failed'
@@ -417,6 +448,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                         elif op == 'resume' and ready and paused:
                             command(b'resume\n')
                             paused = False
+                            advanced_at = now
                             send('resumed')
                         elif op != 'lease' or mode is None:
                             raise ValueError('invalid command')
