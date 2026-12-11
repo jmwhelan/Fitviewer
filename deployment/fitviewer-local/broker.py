@@ -207,6 +207,12 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
     last_progress = None
     progress_at = 0
     consumed = 0
+    playback_started = started
+
+    def startup(phase):
+        # Fixed phase names and elapsed time only; no camera URLs or clip names.
+        print(json.dumps(dict(event="playback_startup", phase=phase,
+                              elapsedMs=mono_ms() - playback_started)), file=sys.stderr, flush=True)
 
     def start_decoder(directory, wait):
         nonlocal child
@@ -216,6 +222,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
         )
         os.set_blocking(child.stdin.fileno(), False)
         wait.register(child.stdout, selectors.EVENT_READ, 'decoder')
+        startup("decoder_started")
 
     def send(event):
         message = {'event': event}
@@ -312,6 +319,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                             event = msg.get('ev')
                             if event == 'ready' and not ready:
                                 ready = True
+                                startup("video_ready")
                                 command(f'clock 0 {now}\n'.encode('ascii'))
                                 send('ready')
                             elif event == 'consumed' and temporary is not None:
@@ -333,6 +341,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                             result = 'lease_expired'
                             return
                         if op == 'start' and mode is None:
+                            playback_started = now
                             mode = msg.get('mode', 'sample')
                             blank_frame(frame_file)
                             if mode == 'sample':

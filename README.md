@@ -34,6 +34,8 @@ Version 0.4.16 sorts fresh and cached recordings newest first using the camera t
 
 Version 0.4.17 identifies individual playback guards on the player/log screen. Fixed native `workerExit` codes 40–52 distinguish timestamp range, duration, backwards timestamps, empty/oversized packets, frame count, output/input transfer budgets, full storage, disk quota, local write/cache failures and initial free-space refusal. Codes remain in the private diagnostic JSON and public report previews without changing their schemas. USB text exports include the code legend. Existing limits are unchanged; this is diagnostic instrumentation, not a fix for the owner's recording stop. See the [guard table](docs/vehicle-test-plan.md#precise-playback-guard-diagnostics-with-fit-viewer-0417).
 
+Version 0.4.18 addresses the confirmed disk-quota failure by reclaiming consumed video earlier and retrying storage-pressure writes for up to five seconds when the decoder frees more data. It preserves partial writes and the retained keyframe history. Fixed startup timing records in the helper journal separate container opening, stream probing, initial buffering and decoder readiness. The actual car quota and two-second startup target still require measurement; see the [manual acceptance steps](docs/vehicle-test-plan.md#quota-recovery-and-startup-measurement-with-0418).
+
 ## What is verified, and what is not
 
 | Area | Current evidence / limitation |

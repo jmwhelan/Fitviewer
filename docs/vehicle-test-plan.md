@@ -329,3 +329,24 @@ Owner-operated parked acceptance only; update both components, retry the same re
 | 52 | free_space_check | Less than 384 MiB initially available |
 
 The playback screen and error-log rows translate these fixed codes to readable reasons; the JSON/report retains existing stage/detail plus workerExit. Unknown and legacy exit5 remain generic. Report/USB privacy fields are unchanged. This table must not be used to infer a reason for older errors that have exit5; 0.4.17 must reproduce the failure first.
+
+
+## Quota recovery and startup measurement with 0.4.18
+
+The 0.4.17 device event reported `workerExit: 49` (`EDQUOT`) 15.653 seconds after decoder readiness. It does not identify the quota type or size. Filesystem free space alone cannot establish the app UID's remaining quota. Version 0.4.18 reclaims every available decoder-confirmed 1 MiB prefix instead of waiting for 128 MiB resident. It also waits up to five seconds for further confirmed reclamation after a storage-pressure write. A quota smaller than the retained video can still stop playback; unsupported hole punching retains the existing bounded fallback. No system quota, service privilege or camera recording setting is changed.
+
+After the owner approves installation, test parked with safe power conditions:
+
+1. Install both matching 0.4.18 components using the USB ZIP or the existing Store workflow after publication. Do not mix app/helper versions.
+2. Select the same 1440p recording and let it play beyond the previous failure point, preferably to completion. Pause/resume, leave the app, and reselect the recording. Playback must stop when hidden.
+3. If it fails, retain the exact player guard and private diagnostics JSON before clearing logs. Guard 49 still means the operating system refused allocation under quota.
+4. Capture the helper journal using the read-only command below. `media_startup` reports cumulative worker milliseconds for container opening (including HTTP/MP4 metadata), stream probing, first indexed packet and the 12-packet startup buffer. `playback_startup` reports decoder launch and decoder readiness from the broker's received start request. Journal timestamps correlate the two clocks; do not subtract their elapsed values directly. Decoder readiness is not a visible-first-frame measurement. Record the observed first picture separately. No two-second vehicle startup claim is made from host tests.
+
+```sh
+journalctl --no-pager -u 'fitviewer-local@*' --since '10 minutes ago' -o short-monotonic
+ls -ld /var/opt/fitviewer-local/media-cache/*
+cat /proc/mounts
+command -v quota
+```
+
+These commands do not change the car. If `quota` exists, query the numeric owner UID shown by `ls -ldn /var/opt/fitviewer-local/media-cache/*` with `quota -u UID` (replace UID). Record an unavailable command or unsupported quota query as such. Do not install tools, enable accounting, raise quotas, remount storage or alter OEM configuration. The raw journal/mount listing may contain unrelated device information; review it before sharing publicly. The app's sanitized JSON does not include these journal-only startup phases.

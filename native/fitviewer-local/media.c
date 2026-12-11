@@ -80,6 +80,43 @@ static int write_all(int fd, const uint8_t *data, size_t length)
     return 0;
 }
 
+/* Retry only storage-pressure writes, retaining the exact unwritten suffix.
+ * Reclamation uses published decoder feedback, never a speculative read head.
+ * A quota smaller than retained decoder data still fails within five seconds. */
+#ifndef FV_OUTPUT_WRITE
+#define FV_OUTPUT_WRITE write
+#endif
+static int write_output(struct output *out, int fd, const uint8_t *data, size_t length)
+{
+    int64_t until = 0;
+    while (length) {
+        ssize_t n = FV_OUTPUT_WRITE(fd, data, length);
+        if (n < 0 && errno == EINTR) continue;
+        if (n > 0) { data += n; length -= n; continue; }
+        int error = n == 0 ? EIO : errno;
+        if (error != EDQUOT && error != ENOSPC) { errno = error; return -1; }
+        if (!until) until = window_now() + 5000;
+        uint64_t released = out->window.released;
+        do {
+            if (stopping || window_now() >= until ||
+                window_room(&out->window, out->video, out->offset, 0, &stopping)) {
+                errno = error;
+                return -1;
+            }
+            if (out->window.released > released) break;
+            av_usleep(20000);
+        } while (1);
+    }
+    return 0;
+}
+
+static int64_t startup_began;
+static void startup(const char *phase)
+{
+    fprintf(stderr, "{\"event\":\"media_startup\",\"phase\":\"%s\",\"elapsedMs\":%lld}\n",
+            phase, (long long)((av_gettime_relative() - startup_began) / 1000));
+}
+
 static int append(struct output *out, const AVPacket *packet)
 {
     int key = !!(packet->flags & AV_PKT_FLAG_KEY);
@@ -108,8 +145,8 @@ static int append(struct output *out, const AVPacket *packet)
     AV_WL32(record + 12, packet->size);
     record[16] = key;
     AV_WL32(count, out->count + 1);
-    if (write_all(out->video, packet->data, packet->size) ||
-        write_all(out->index, record, sizeof(record)) ||
+    if (write_output(out, out->video, packet->data, packet->size) ||
+        write_output(out, out->index, record, sizeof(record)) ||
         pwrite(out->index, count, sizeof(count), 16) != sizeof(count))
         return -3;
     out->offset += packet->size;
@@ -154,6 +191,7 @@ static void media_diagnostic(const char *detail, const AVCodecParameters *codec)
 int main(int argc, char **argv)
 {
     if ((argc != 4 && argc != 5) || (strcmp(argv[1], "recording") && strcmp(argv[1], "live"))) return 2;
+    startup_began = av_gettime_relative();
     int live = !strcmp(argv[1], "live");
     int remote = argc == 5;
     if ((live && !remote) || (remote && inet_pton(AF_INET, argv[4], &camera_address) != 1)) return 2;
@@ -198,6 +236,7 @@ int main(int argc, char **argv)
     }
     failure = "container_open";
     if (avformat_open_input(&input, argv[2], live ? av_find_input_format("rtsp") : NULL, &options) < 0) goto done;
+    startup("container_opened");
     if (live) {
         /* Some cameras omit Session timeout. FFmpeg then defaults to 60 s
          * and sends its first keepalive after 30 s. Preserve a shorter
@@ -214,6 +253,7 @@ int main(int argc, char **argv)
     }
     failure = "stream_info";
     if (avformat_find_stream_info(input, NULL) < 0) goto done;
+    startup("stream_probed");
     failure = "no_video";
     if ((stream = av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0)) < 0) goto done;
     AVStream *track = input->streams[stream];
@@ -265,6 +305,8 @@ int main(int argc, char **argv)
                     failure = result <= GUARD_DISK_QUOTA ? "size_or_space" : "local_io";
                     goto done;
                 }
+                if (out.count == 1) startup("first_packet");
+                if (out.count == 12) startup("buffer_ready");
                 av_packet_unref(packet);
                 /* Keep SD-card reads close to playback instead of downloading
                  * the entire clip before rendering. The decoder tails .part. */

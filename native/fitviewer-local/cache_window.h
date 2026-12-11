@@ -52,8 +52,7 @@ static int window_room(struct cache_window *w, int video, uint64_t written,
         /* 1 MiB aligned reclamation bounds filesystem metadata and never
          * touches the retained keyframe (round down, not up). */
         uint64_t release = offset & ~UINT64_C(1048575);
-        if (fresh && release > w->released && !w->unsupported &&
-            written - w->released + incoming > FV_WINDOW_BYTES / 2) {
+        if (fresh && release > w->released && !w->unsupported) {
             if (syscall(SYS_fallocate, video, FALLOC_FL_KEEP_SIZE | FALLOC_FL_PUNCH_HOLE,
                         (off_t)w->released, (off_t)(release - w->released))) {
                 if (errno == ENOSYS || errno == EOPNOTSUPP || errno == EINVAL) w->unsupported = 1;

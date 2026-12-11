@@ -29,7 +29,7 @@ int main(void) {
         assert(!window_room(&w,f,written,chunk,&cancelled));
         assert(write(f,b,chunk)==chunk); written+=chunk;
         struct stat st; assert(!fstat(f,&st));
-        assert((uint64_t)st.st_blocks*512<=FV_WINDOW_BYTES);
+        assert((uint64_t)st.st_blocks*512<=9*chunk);
         unsigned char byte=0;
         assert(pread(f,&byte,1,written-1)==1 && byte==0x5a);
         if(w.released) { assert(pread(f,&byte,1,0)==1 && byte==0); }
@@ -69,5 +69,5 @@ int main(void) {
     assert(window_room(&w,f,written,chunk,&cancelled)==-2);
     close(f); free(b); unlink("video"); unlink("consumer.bin");
     assert(!chdir("/") && !rmdir(d));
-    puts("384 MiB lifetime / <=256 MiB resident; retained bytes, stale/invalid/symlink feedback, pause backpressure, cancellation and session expiry passed");
+    puts("384 MiB lifetime / <=9 MiB resident with 8 MiB retained; retained bytes, stale/invalid/symlink feedback, pause backpressure, cancellation and session expiry passed");
 }

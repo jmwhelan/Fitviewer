@@ -11,7 +11,7 @@
         "ID7"
       ],
       "requires": {
-        "fitviewer-local": "0.4.17",
+        "fitviewer-local": "0.4.18",
         "mgu-render": "0.6.11"
       },
       "build": {

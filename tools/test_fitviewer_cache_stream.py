@@ -33,7 +33,7 @@ else:
         (directory / 'consumer.bin.part').write_bytes(struct.pack('<QQ', offset, int(time.monotonic()*1000)))
         os.replace(str(directory / 'consumer.bin.part'), str(directory / 'consumer.bin'))
     ack(0)
-    child = subprocess.Popen(['/tmp/media', 'recording', '/w/native/fitviewer-local/build/cache-stream.mp4', str(directory)])
+    child = subprocess.Popen(['/tmp/media', 'recording', '/w/native/fitviewer-local/build/cache-stream.mp4', str(directory)], stderr=subprocess.PIPE)
     digest = hashlib.sha256(); count = 0; keep = 0; rows = []; largest = 0
     began = time.monotonic()
     try:
@@ -63,6 +63,10 @@ else:
                 if count == final_count: break
             time.sleep(0.005)
         assert child.wait(timeout=1) == 0, (child.returncode, list(directory.iterdir()))
+        timing = [json.loads(line) for line in child.stderr.read().decode().splitlines()]
+        assert [row['phase'] for row in timing] == ['container_opened', 'stream_probed', 'first_packet', 'buffer_ready'], timing
+        assert all(set(row) == {'event', 'phase', 'elapsedMs'} and row['event'] == 'media_startup' and 0 <= row['elapsedMs'] <= 30000 for row in timing), timing
+        assert sorted(row['elapsedMs'] for row in timing) == [row['elapsedMs'] for row in timing]
         assert count == 1200, count
         assert digest.hexdigest() == sys.argv[-1], 'packet stream changed during reclamation'
         assert keep > 16777216 and largest <= 16777216, (keep, largest)
