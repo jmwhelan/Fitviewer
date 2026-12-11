@@ -21,7 +21,7 @@ This project adapts the proven [RideTube](https://github.com/JustAnotherPU/ridet
 - **Recordings:** read-only SD-card listing and progressive HTTP playback for supported recordings. The decoder can start while the prepared video is still growing; playback does not require a complete original-file download first.
 - **Settings:** editable camera HTTP API, recording base, live RTSP override, and fallback addresses. Same-camera validation rejects credentials in URLs, traversal, and cross-camera destinations.
 - **Diagnostics:** bounded private event logs, an in-app viewer, and a manual sanitized USB text export. Selecting a drive for export attempts to make a verified read-only USB drive writable before saving.
-- **Error reporting (0.4.12, experimental):** select an error, review its public issue preview, and explicitly save/send it. Each installation needs owner-approved enrollment. GitHub credentials stay server-side; ordinary camera use remains offline-capable.
+- **Error reporting (0.4.12, experimental):** select an error, review its public issue preview, and explicitly save/send it. From 0.4.22, no enrollment, account or sign-in is required. GitHub credentials stay server-side; ordinary camera use remains offline-capable.
 - **Wi-Fi:** manual connection first, plus explicit saved-network switching/recovery through the existing MGU Store integration. Fit Viewer does not collect or store Wi-Fi passwords.
 - **Navigation:** touch targets and a rotary-controller fallback. Actual controller behavior remains a vehicle test item.
 - **Local test clip:** a synthetic offline sample for separating decoder/rendering issues from camera connectivity.
@@ -188,7 +188,7 @@ The immediate work is to verify sustained Live playback, progressive playback on
 
 Bug reports should include reproducible steps, exact sanitized errors, firmware/codec details if known, and whether the test was on a host, simulator, or real MGU. Do not post passwords, private footage, raw personal camera paths, or proprietary BMW files. Changes should include relevant error/cancellation/cleanup checks and update the evidence in `docs/STATUS.md`.
 
-Per-error GitHub reporting now has a host-tested source implementation: public preview/consent, private saved reports, device enrollment and a Cloudflare/GitHub App backend. Version 0.4.12 enables reporting at the owner’s explicit request despite measured cold authentication CPU spikes. One live synthetic issue and duplicate/status checks passed; cold authentication reached 14 ms against the target 10 ms budget and may cause intermittent failures. The service remains restricted to owner-approved enrollments. See [live acceptance results](docs/reporting/acceptance-2026-12-04.md), [setup and remaining acceptance gates](docs/reporting/setup.md) and the [reporting implementation plan](docs/issue-reporting-plan.md).
+Per-error GitHub reporting now has a host-tested source implementation: public preview/consent, private saved reports, device enrollment and a Cloudflare/GitHub App backend. Version 0.4.12 enables reporting at the owner’s explicit request despite measured cold authentication CPU spikes. One live synthetic issue and duplicate/status checks passed; cold authentication reached 14 ms against the target 10 ms budget and may cause intermittent failures. From 0.4.22, the service accepts anonymous submissions under its global limits. See [live acceptance results](docs/reporting/acceptance-2026-12-04.md), [setup and remaining acceptance gates](docs/reporting/setup.md) and the [reporting implementation plan](docs/issue-reporting-plan.md).
 
 ## License and credits
 
@@ -199,13 +199,8 @@ Components retain their own licenses, including the MIT app kit and Intel API he
 When redistributing compiled builds, retain license notices and provide matching corresponding source and the build/relink material required by the applicable licenses. The repository's retained upstream code and build tools are included for attribution and reproducibility; they do not make this an official BMW or FITCAMX product.
 
 
-## Error reporting enrollment
+## Anonymous error reporting
 
-For owner-operated parked setup after updating, open **Settings → Logs → Issue reporting → Start enrollment**. The screen displays a full pairing fingerprint. The Cloudflare-authenticated owner compares that full fingerprint and approves it on the development Mac:
+From version 0.4.22, no enrollment, pairing approval, GitHub account or sign-in is required. Open an error in **Settings → Logs**, review every page of the public preview, then explicitly choose **Approve and send public issue** or **Approve and save for later**. Internet is needed to send or check status. Nothing uploads on startup, and reporting never changes Wi-Fi automatically.
 
-```sh
-cd services/issue-reporter
-node tools/operator.mjs approve FULL_32_CHARACTER_PAIRING_ID --remote
-```
-
-Then select **Check owner approval** in the app. Enrollment lasts thirty days and is revocable. An error row opens its public preview; review all pages before **Approve and send public issue** or **Approve and save for later**. Saved reports require manual sending/status checks; nothing uploads on startup. Internet is needed only for enrollment/report requests, and Fit Viewer never changes Wi-Fi automatically for reporting. A failed send can already have created an issue: use its saved status rather than generating a new report. The private reporting credential is not a GitHub token.
+Saved reports keep their original IDs across the upgrade. Obsolete local pairing credentials are removed. If a send has an uncertain outcome, check its saved status; do not generate another report. Issues are public in jmwhelan/Fitviewer. Strict sanitized payload validation, duplicate protection, a shared twenty-new-reports-per-day cap and forty requests/minute remain enforced. GitHub posting credentials stay on the server.

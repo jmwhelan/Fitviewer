@@ -16,7 +16,7 @@ Diagnostics persist schemaVersion 2 with CSPRNG 128-bit IDs. Existing valid uniq
 
 ## Future endpoint/error contract
 
-The repository is fixed to jmwhelan/Fitviewer; the client cannot supply a destination or outbound URL. The planned authenticated POST /v1/reports validates this v1 body before reserving a report ID. Pairing and status routes remain as specified in ../issue-reporting-plan.md. Expected service outcomes: 401 enrollment required, 422 invalid body, 409 conflicting ID/payload, 429 quota with bounded retry guidance, and 503 unavailable. Successful/uncertain outcomes must distinguish created from pending reconciliation; an uncertain GitHub POST is never blindly repeated. These production endpoints are specifications, not deployed routes.
+The repository is fixed to jmwhelan/Fitviewer; the client cannot supply a destination or outbound URL. The anonymous POST /v1/reports validates this v1 body before reserving a report ID. GET /v1/reports/:id returns minimal status without authentication; pairing routes are legacy compatibility only. Expected service outcomes: 401 enrollment required, 422 invalid body, 409 conflicting ID/payload, 429 quota with bounded retry guidance, and 503 unavailable. Successful/uncertain outcomes must distinguish created from pending reconciliation; an uncertain GitHub POST is never blindly repeated. These routes are deployed; see setup.md for current rollout status.
 
 ## Reproducible host checks
 

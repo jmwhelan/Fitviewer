@@ -32,7 +32,7 @@ async function main() {
                 let value;
                 if(req.url==='/v1/pairings') {assert.strictEqual(req.headers.authorization,undefined);assert.deepStrictEqual(Object.keys(input).sort(),['credential','proof','schemaVersion']);value={schemaVersion:1,pairingId:'a'.repeat(32),expiresAt:1234567890};}
                 else if(req.url==='/v1/pairings/status')value={schemaVersion:1,state:'approved',credentialExpiresAt:1234567890};
-                else {assert.strictEqual(req.headers.authorization,'Bearer '+'b'.repeat(64));if(req.method==='POST')assert.deepStrictEqual(input,fixture);value={schemaVersion:1,reportId:fixture.reportId,state:'created',issueNumber:123};}
+                else {assert.strictEqual(req.headers.authorization,mode==='client_anon'?undefined:'Bearer '+'b'.repeat(64));if(req.method==='POST')assert.deepStrictEqual(input,fixture);value={schemaVersion:1,reportId:fixture.reportId,state:'created',issueNumber:123};}
                 if(mode==='client_extra')value.secret='SECRET';
                 if(mode==='client_wrong_id')value.reportId='f'.repeat(32);
                 return res.end(JSON.stringify(value));
@@ -84,6 +84,10 @@ async function main() {
         assert.strictEqual((await reports.pairing('a'.repeat(32),'c'.repeat(64)).result).state,'approved');
         assert.strictEqual((await reports.send(JSON.stringify(fixture),'b'.repeat(64)).result).issueNumber,123);
         assert.strictEqual((await reports.status(fixture.reportId,'b'.repeat(64)).result).issueNumber,123);
+        mode='client_anon';
+        assert.strictEqual((await reports.send(JSON.stringify(fixture)).result).issueNumber,123);
+        assert.strictEqual((await reports.status(fixture.reportId).result).issueNumber,123);
+        mode='client_ok';
         const lease=path.join(folder,'uplink.json');fs.writeFileSync(lease,JSON.stringify({dns:['192.168.8.1']}));
         let resolved=0;
         const uplink=client('https://'+host,{request:transport(true),network:()=>network(lease,{resolver:()=>({setServers(servers){assert.deepStrictEqual(servers,['192.168.8.1']);},resolve4(name,done){assert.strictEqual(name,host);resolved++;process.nextTick(()=>done(null,['127.0.0.1']));},cancel(){}})})});

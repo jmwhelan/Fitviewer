@@ -1,3 +1,5 @@
+> Current policy override (2026-12-11, owner request): from 0.4.22, submissions and minimal outcome status are anonymous. Enrollment/authentication sections below describe the historical design and legacy client compatibility, not a setup requirement. See [current setup](reporting/setup.md). Public preview/explicit Send, strict validation, shared quotas and duplicate protection remain.
+
 # Per-error GitHub reporting implementation plan
 
 Status: reporting is enabled experimentally in 0.4.12 at the owner's explicit request, despite the measured cold-authentication CPU limitation. App/key/repository scope, live issue/duplicate/status checks and host packaging are verified. Free-plan headroom still did not pass (up to 14 ms); vehicle acceptance remains deferred. See [setup/status](reporting/setup.md) and [historical live results](reporting/acceptance-2026-12-04.md).

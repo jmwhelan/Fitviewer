@@ -1,6 +1,6 @@
-# Fit Viewer issue reporter (in development)
+# Fit Viewer issue reporter
 
-The service is enabled experimentally at the owner's explicit request and used by Fit Viewer 0.4.12. Authenticated setup verified one selected repository and only Issues write/metadata read. Cold authentication CPU reached 14 ms in the [live acceptance test](../../docs/reporting/acceptance-2026-12-04.md), so intermittent free-plan failures remain possible. No paid upgrade occurred. Tests use mocked GitHub unless explicitly documented as live; camera use is independent of this service.
+The service is enabled experimentally at the owner's explicit request and accepts anonymous submissions from Fit Viewer 0.4.22. Authenticated setup verified one selected repository and only Issues write/metadata read. Cold authentication CPU reached 14 ms in the [live acceptance test](../../docs/reporting/acceptance-2026-12-04.md), so intermittent free-plan failures remain possible. No paid upgrade occurred. Tests use mocked GitHub unless explicitly documented as live; camera use is independent of this service.
 
 ## Local setup and checks
 
@@ -14,9 +14,9 @@ npm run migrate:local
 npm run dev
 ```
 
-Tests run the bundled Worker and migration against local Cloudflare D1, with a mocked GitHub API. Local `wrangler dev` can accept HTTP on localhost; the production handler requires HTTPS. Integration tests use an HTTPS request URL. `REPORTS_ENABLED=true` is now owner-approved. Set it false to suspend submissions; an approved installation then receives 503 reporting_not_ready.
+Tests run the bundled Worker and migration against local Cloudflare D1, with a mocked GitHub API. Local `wrangler dev` can accept HTTP on localhost; the production handler requires HTTPS. Integration tests use an HTTPS request URL. `REPORTS_ENABLED=true` is now owner-approved. Set it false to suspend submissions; submissions then receive 503 reporting_not_ready.
 
-## Enrollment contract
+## Legacy enrollment contract (clients before 0.4.22)
 
 The device generates **two distinct random 32-byte secrets**: proof and reporting credential. Keep both in private storage, never shell arguments or logs. POST `/v1/pairings` accepts exactly `{schemaVersion:1,proof,credential}` where secrets are 64 lowercase hexadecimal characters. It returns a random 32-character pairingId and Unix-seconds expiresAt, ten minutes later. The entire pairing ID is the fingerprint to compare; no shortened code is sufficient for owner approval. The server stores only SHA-256 hashes of the secrets.
 
@@ -33,9 +33,9 @@ The CLI asks to type the fingerprint again. Approval is a guarded update of one 
 
 ## Report reservations and limits
 
-Authorization is `Bearer <device credential>`. POST `/v1/reports` uses the strict shared v1 contract, 16 KiB UTF-8 maximum and a two-second request-body deadline. GET `/v1/reports/:id` returns only the authenticated installation's minimal state. Repeated IDs with the same canonical payload return the existing reservation; conflicting IDs/payloads/events return 409. Reservation is not a claim that an issue exists. With valid server configuration, the submitting request claims a reserved report once and creates its exact approved title/body. Uncertain/in-flight outcomes can be reconciled on later explicit status checks, but are never made eligible for another creation POST.
+Fit Viewer 0.4.22 sends no Authorization header. Enrollment and sign-in are not required. Older approved clients can still send a legacy `Bearer <device credential>`; an invalid supplied credential is rejected. POST `/v1/reports` uses the strict shared v1 contract, 16 KiB UTF-8 maximum and a two-second request-body deadline. GET `/v1/reports/:id` returns only minimal state/issue number, without report contents or device metadata; no authentication is required (legacy bearer requests retain their installation scope). Repeated IDs with the same canonical payload return the existing reservation; conflicting IDs/payloads/events return 409. Reservation is not a claim that an issue exists. With valid server configuration, the submitting request claims a reserved report once and creates its exact approved title/body. Uncertain/in-flight outcomes can be reconciled on later explicit status checks, but are never made eligible for another creation POST.
 
-Indexed SQLite triggers enforce five new reports per installation and twenty globally in a rolling 24-hour period, atomically with insertion. Pairing limits are ten starts per UTC minute, twenty unexpired pending and one hundred starts per rolling day. All recognized requests share a 40/minute cap. These limits protect service work; provider traffic quotas can still be exhausted by hostile traffic. No IP addresses are stored. Service errors are fixed codes, with no request/credential/SQL-body logging or echo. No CORS, redirects, arbitrary destinations, camera URLs or credentials in query strings are supported.
+Indexed SQLite triggers enforce twenty new reports globally (legacy authenticated clients additionally retain their five-per-installation limit) in a rolling 24-hour period, atomically with insertion. Pairing limits are ten starts per UTC minute, twenty unexpired pending and one hundred starts per rolling day. All recognized requests share a 40/minute cap. These limits protect service work; provider traffic quotas can still be exhausted by hostile traffic. No IP addresses are stored. Service errors are fixed codes, with no request/credential/SQL-body logging or echo. No CORS, redirects, arbitrary destinations, camera URLs or credentials in query strings are supported.
 
 ## Live deployment (experimental enablement)
 
@@ -53,7 +53,7 @@ Delivery transitions reserved → in_flight before the issue POST, then created 
 
 Hourly bounded cleanup deletes expired rate-counter rows and expired unreferenced enrollments, and removes report bodies after seven days while preserving ID/hash/outcome metadata. Completed reports drop bodies immediately. Metadata currently stays retained, with hard ceilings of 1,000 report and enrollment rows; the service fails closed at capacity. Thirty-day outcome-metadata deletion remains deferred until duplicate retention policy is reviewed. This conservative deviation avoids re-enabling an old event after deleting its tombstone.
 
-Before enabling REPORTS_ENABLED, prove configured secrets, free-tier CPU budget (including cold RSA signing), local/mocked tests and synthetic live authentication. Creating one clearly marked real test issue needs separate owner approval. The owner-approved Worker/D1 deployment has completed with submissions disabled; no real issue has been created. A reporting timeout may mean the issue exists; the client must preserve its report ID and check status, never generate a fresh report as a retry.
+Before enabling REPORTS_ENABLED, prove configured secrets, free-tier CPU budget (including cold RSA signing), local/mocked tests and synthetic live authentication. Creating one clearly marked real test issue needs separate owner approval. The Worker is enabled; the earlier separately authorized synthetic issue is documented in the acceptance results. A reporting timeout may mean the issue exists; the client must preserve its report ID and check status, never generate a fresh report as a retry.
 
 
 Owner setup tools (host Node 24):
@@ -64,10 +64,16 @@ node tools/configure-github.mjs APP_ID /absolute/private/path/app.pem --apply
 node tools/live-check.mjs https://fitviewer-issue-reporter.jasonwhelan.workers.dev
 ```
 
-`--check` verifies App/installation permissions and exactly one selected repository with a metadata-only token that it revokes afterward. `--apply` additionally writes public IDs and transfers PKCS#8 key material through Wrangler secret stdin. Keys must be outside the repo and are never printed. Deploy afterward to apply public variables. The live check creates/approves/expires/revokes one synthetic enrollment and sends only an invalid report body; it cannot create a GitHub issue. Run it only as the authenticated owner against the reviewed endpoint/database.
+`--check` verifies App/installation permissions and exactly one selected repository with a metadata-only token that it revokes afterward. `--apply` additionally writes public IDs and transfers PKCS#8 key material through Wrangler secret stdin. Keys must be outside the repo and are never printed. Deploy afterward to apply public variables. The legacy live check creates/approves/expires/revokes one synthetic enrollment and sends only an invalid report body; it cannot create a GitHub issue. Run it only as the authenticated owner against the reviewed endpoint/database.
 
 
 Live acceptance tooling (`tools/acceptance.mjs`, `tools/metrics.mjs`) is host-only and never auto-runs. It keeps normal submissions disabled, gates one exact synthetic payload/installation/hash, marks the issue clearly synthetic, and tears the window down afterward. GET /v1/setup/check works only inside that temporary authenticated window. Outside it, the endpoint cannot exercise GitHub. Setup counters contain only per-instance integers/cache labels; no identifiers or tokens. Creating another public issue requires new owner authorization. The retained source configuration has no SETUP_* variables. No database migration was needed for this test.
 
 
 Enabled-mode non-creation check: `node tools/live-check.mjs https://fitviewer-issue-reporter.jasonwhelan.workers.dev --enabled`. It expects an approved invalid report to be refused with 422, always sends only `{}`, and revokes its temporary credential. The old no-flag mode intentionally expects a disabled service. Do not invoke acceptance.mjs send to test enablement: the single previously approved real issue has already been created and any new one needs owner approval.
+
+## Anonymous reporting rollout (0.4.22)
+
+Apply migration `0003_anonymous_reports.sql` before deploying this Worker. It copies every report field before replacing the enrollment foreign key, retains old report IDs/outcomes/tombstones, and adds global event duplicate protection. Anonymous rows use the constant `anonymous`, not a device identifier. Existing pairing routes/operator tools are legacy compatibility only; the app removes enrollment controls and unused local secrets. No IP identifiers, cookies or device tokens are introduced.
+
+For a production non-creation check, POST only `{}` to `/v1/reports` with Content-Type application/json and no Authorization header: expect 422 invalid_report. An unknown random report ID returns 404; anonymous `/v1/setup/check` returns 404. Do not submit a valid fixture to production: that would create a public GitHub issue. Local tests mock GitHub and cover actual anonymous creation, stable retries, minimal status, migration and global quotas.

@@ -18,7 +18,7 @@ before(async()=>{
  db=await mf.getD1Database('DB');
  // SQLite's own complete_statement parser respects the semicolons inside triggers.
  migrationStatements=JSON.parse(execFileSync('python3',['-c',
-  "import sqlite3,json,sys; s=''; out=[]\nfor line in sys.stdin:\n s+=line\n if sqlite3.complete_statement(s): out.append(s); s=''\nassert not s.strip(); print(json.dumps(out))"],{input:readFileSync(root+'/migrations/0001_enrollment.sql','utf8')+'\n'+readFileSync(root+'/migrations/0002_delivery.sql','utf8'),encoding:'utf8'}));
+  "import sqlite3,json,sys; s=''; out=[]\nfor line in sys.stdin:\n s+=line\n if sqlite3.complete_statement(s): out.append(s); s=''\nassert not s.strip(); print(json.dumps(out))"],{input:readFileSync(root+'/migrations/0001_enrollment.sql','utf8')+'\n'+readFileSync(root+'/migrations/0002_delivery.sql','utf8')+'\n'+readFileSync(root+'/migrations/0003_anonymous_reports.sql','utf8'),encoding:'utf8'}));
  for(const sql of migrationStatements) await db.prepare(sql).run();
 });
 after(async()=>{if(mf) await mf.dispose();});
@@ -137,19 +137,18 @@ test('bounded cleanup removes stale private bodies but preserves duplicate/outco
  assert.equal(row.body,null);assert.equal(row.state,'needs_review');assert.equal(row.id,value.reportId);assert(row.payload_hash);
 });
 
-test('configured Worker enrollment-to-issue HTTP flow uses mocked GitHub and suppresses duplicate POSTs',async()=>{
+test('configured Worker anonymous-to-issue HTTP flow uses mocked GitHub and suppresses duplicate POSTs',async()=>{
  const f=fake();
  const local=new Miniflare(convertV4MiniflareOptions({modules:true,script:readFileSync(root+'/../../dist/issue-reporter-test/worker.js','utf8'),compatibilityDate:'2026-12-04',d1Databases:['DB'],bindings:{...testEnv,REPORTS_ENABLED:'true'},
   outboundService:async request=>f.fetch(request.url,{method:request.method,redirect:'manual',headers:{Authorization:request.headers.get('authorization'),'X-GitHub-Api-Version':request.headers.get('x-github-api-version')},body:request.method==='POST'?await request.text():undefined})}));
  try{
   const database=await local.getD1Database('DB');for(const sql of migrationStatements)await database.prepare(sql).run();
-  const credential=secret(),proof=secret();
   const send=async(path,body,token)=>{const response=await local.dispatchFetch('https://report.test'+path,{method:body?'POST':'GET',headers:{...(body?{'content-type':'application/json'}:{}),...(token?{authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:response.status,body:await response.json()};};
-  const pairing=await send('/v1/pairings',{schemaVersion:1,credential,proof});assert.equal(pairing.status,201);
-  await database.prepare("UPDATE pairings SET state='approved',credential_expires_at=? WHERE id=?").bind(Math.floor(Date.now()/1000)+3600,pairing.body.pairingId).run();
-  const value=report();let result=await send('/v1/reports',value,credential);assert.equal(result.status,200,JSON.stringify({result,calls:f.calls,failure:await database.prepare('SELECT failure_code FROM reports').first()}));assert.equal(result.body.state,'created');assert.equal(result.body.issueNumber,37);
-  result=await send('/v1/reports',value,credential);assert.equal(result.status,200);assert.equal(f.creates,1);
-  assert.equal((await send('/v1/reports/'+value.reportId,undefined,credential)).body.issueNumber,37);
+  assert.equal((await database.prepare('SELECT COUNT(*) AS n FROM pairings').first()).n,0);
+  const value=report();let result=await send('/v1/reports',value);assert.equal(result.status,200,JSON.stringify(result));assert.equal(result.body.state,'created');assert.equal(result.body.issueNumber,37);
+  result=await send('/v1/reports',value);assert.equal(result.status,200);assert.equal(f.creates,1);
+  assert.deepEqual((await send('/v1/reports/'+value.reportId)).body,{schemaVersion:1,reportId:value.reportId,state:'created',issueNumber:37});
+  assert.equal((await send('/v1/setup/check')).status,404);
   assert.equal((await database.prepare('SELECT body FROM reports').first()).body,null);
  }finally{await local.dispose();}
 });
@@ -172,4 +171,42 @@ test('live acceptance gate admits only exact installation, report ID and canonic
   assert.equal((await send('/v1/reports',value,credential)).status,200);assert.equal(f.creates,1);assert(f.issues[0].title.startsWith('[SYNTHETIC SETUP TEST]'));
   assert.equal((await database.prepare('SELECT COUNT(*) AS n FROM reports').first()).n,1);
  }finally{await local.dispose();}
+});
+
+test('anonymous submissions need no pairing, remain idempotent and expose only minimal status',async()=>{
+ const value=report();const replies=await Promise.all(Array.from({length:12},()=>call('/v1/reports',value)));
+ assert(replies.every(r=>r.status===202));assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM reports').first()).n,1);
+ assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM pairings').first()).n,0);
+ assert.equal((await db.prepare('SELECT installation_id FROM reports').first()).installation_id,'anonymous');
+ assert.deepEqual((await call('/v1/reports/'+value.reportId)).body,{schemaVersion:1,reportId:value.reportId,state:'reserved'});
+ assert.equal((await call('/v1/reports',{...value,helperVersion:'0.4.10'})).status,409);
+ assert.equal((await call('/v1/reports',{...value,reportId:id()})).status,409);
+ assert.equal((await call('/v1/reports',{})).status,422);
+ assert.equal((await call('/v1/setup/check')).status,404);
+});
+test('anonymous global quota admits twenty reports without a device identity',async()=>{
+ const replies=await Promise.all(Array.from({length:25},()=>call('/v1/reports',report())));
+ assert.equal(replies.filter(r=>r.status===202).length,20);assert.equal(replies.filter(r=>r.status===429).length,5);
+});
+test('anonymous transition preserves legacy report IDs and blocks cross-mode event duplicates',async()=>{
+ const device=await enroll(),value=report();await call('/v1/reports',value,device.credential);
+ assert.equal((await call('/v1/reports',value)).status,202);
+ assert.equal((await call('/v1/reports',{...value,reportId:id()})).status,409);
+ assert.deepEqual((await call('/v1/reports/'+value.reportId)).body,{schemaVersion:1,reportId:value.reportId,state:'reserved'});
+ assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM reports').first()).n,1);
+});
+
+test('SQL migration preserves existing reports, bodies, outcomes and tombstones',()=>{
+ const script=`import sqlite3,json,sys
+m=json.load(sys.stdin); c=sqlite3.connect(':memory:'); c.execute('PRAGMA foreign_keys=ON')
+c.executescript(m[0]); c.executescript(m[1])
+c.execute("INSERT INTO pairings(id,proof_hash,credential_hash,created_at,expires_at,state,credential_expires_at) VALUES(?,?,?,?,?,'approved',?)",('a'*32,'b'*64,'c'*64,100,700,10000))
+for i,state in enumerate(['reserved','in_flight','uncertain','created','needs_review']):
+ c.execute("INSERT INTO reports(id,installation_id,event_id,payload_hash,body,created_at,state,issue_number,updated_at,failure_code) VALUES(?,?,?,?,?,?,?,?,?,?)",(str(i)*32,'a'*32,str(i+1)*32,'d'*64,None if state=='created' else 'preserved body',100,state,37 if state=='created' else None,200,'preserved_code'))
+c.commit(); before=c.execute('SELECT * FROM reports ORDER BY id').fetchall()
+c.executescript(m[2]); assert before==c.execute('SELECT * FROM reports ORDER BY id').fetchall(); assert not c.execute('PRAGMA foreign_key_check').fetchall()
+c.execute("INSERT INTO reports(id,installation_id,event_id,payload_hash,body,created_at,state) VALUES(?,?,?,?,?,?,?)",('e'*32,'anonymous','f'*32,'d'*64,'anonymous body',300,'reserved'))
+assert c.execute('SELECT COUNT(*) FROM pairings').fetchone()[0]==1
+print('Legacy rows preserved and anonymous insertion needs no pairing')`;
+ const output=execFileSync('python3',['-c',script],{input:JSON.stringify(['0001_enrollment.sql','0002_delivery.sql','0003_anonymous_reports.sql'].map(name=>readFileSync(root+'/migrations/'+name,'utf8'))),encoding:'utf8'});assert(output.includes('Legacy rows preserved'));
 });

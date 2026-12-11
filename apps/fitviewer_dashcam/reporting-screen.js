@@ -1,5 +1,5 @@
 'use strict';
-const crypto=require('crypto'),path=require('path');
+const path=require('path');
 const {network}=require('./report-network');
 const {watchScreen}=require('./screen-visibility');
 const {capture}=require('./error-report');
@@ -11,7 +11,9 @@ function startReporting(ctx,log,options={}){
     let service='',transport=null;
     try{service=endpoint((ctx.spec.config||{}).reportingEndpoint);transport=options.client||client(service,{network:()=>network(path.join(ctx.dataDir,'uplink.json'))});}catch(error){}
     const data=options.store||store(ctx.dataDir,service);
-    let closed=false,working=false,request=null,requestScreen=null,selected=null,preview=null,page=0,seenLast=false,listPage=0,listRows=[],lastPoll=0,visibilityEpoch=0,activeScreen=null;
+    const reportingReady=data.ready.then(()=>data.anonymous());
+    reportingReady.catch(()=>{});
+    let closed=false,working=false,request=null,requestScreen=null,selected=null,preview=null,page=0,seenLast=false,listPage=0,listRows=[],visibilityEpoch=0,activeScreen=null;
     const guards={};
     const text=(id,value)=>ctx.ui.text(id,value,0,'Text',{literal:true});
     const visible=screen=>!closed&&guards[screen]&&guards[screen]();
@@ -40,7 +42,7 @@ function startReporting(ctx,log,options={}){
     }
     function cancelHidden(){if(working&&activeScreen&&!visible(activeScreen))visibilityEpoch++;if(request&&requestScreen&&!visible(requestScreen))request.cancel();}
     SCREENS.forEach(screen=>{guards[screen]=watchScreen(ctx,screen,cancelHidden);});
-    function bind(id,screen,action){ctx.ui.onClick(id,()=>{if(!visible(screen)||working)return;return Promise.resolve().then(()=>{if(!visible(screen)||working)return;return action();}).catch(error=>{if(!visible(screen))return;note(screen==='REPORT_SETTINGS'?'REPORT_CONFIG_STATUS':screen==='REPORT_PREVIEW'?'REPORT_NOTICE':'REPORT_DETAIL_STATUS',error);});});}
+    function bind(id,screen,action){ctx.ui.onClick(id,()=>{if(!visible(screen)||working)return;return reportingReady.then(()=>{if(!visible(screen)||working)return;return action();}).catch(error=>{if(!visible(screen))return;note(screen==='REPORT_SETTINGS'?'REPORT_CONFIG_STATUS':screen==='REPORT_PREVIEW'?'REPORT_NOTICE':'REPORT_DETAIL_STATUS',error);});});}
     async function run(screen,pending){request=pending;requestScreen=screen;try{return await pending.result;}finally{if(request===pending){request=null;requestScreen=null;}}}
     function row(){return data.snapshot().reports.find(value=>value.id===selected);}
     function renderPreview(){
@@ -57,9 +59,8 @@ function startReporting(ctx,log,options={}){
         const value=row();if(!value)return;
         text('REPORT_DETAIL_STATUS',value.state==='created'?'Created issue #'+value.issueNumber+' · https://github.com/jmwhelan/Fitviewer/issues/'+value.issueNumber:messages[value.state]);
         text('REPORT_RETRY','Send approved report');
-        const account=data.snapshot().enrollment,owns=account&&(!value.installation||value.installation===account.id);
-        ctx.ui.enabled('REPORT_RETRY',!!transport&&!!owns&&!!value.json&&['saved','not_found','reserved'].includes(value.state));
-        ctx.ui.enabled('REPORT_CHECK',!!transport&&!!owns&&!!value.installation);
+        ctx.ui.enabled('REPORT_RETRY',!!transport&&!!value.json&&['saved','not_found','reserved'].includes(value.state));
+        ctx.ui.enabled('REPORT_CHECK',!!transport&&value.state!=='saved');
         ctx.ui.enabled('REPORT_REVIEW',!!value.json);ctx.ui.enabled('REPORT_CANCEL',!!value.json);
     }
     function list(){
@@ -68,19 +69,17 @@ function startReporting(ctx,log,options={}){
         for(let i=0;i<5;i++){const value=listRows[i];text('REPORT_PENDING_'+i,value?(value.state==='created'?'Issue #'+value.issueNumber:value.state.replace(/_/g,' '))+' · '+value.id.slice(0,8):'');ctx.ui.enabled('REPORT_PENDING_'+i,!!value);}
         ctx.ui.enabled('REPORT_PENDING_PREV',listPage>0);ctx.ui.enabled('REPORT_PENDING_NEXT',listPage+1<total);
     }
-    function settings(){const value=data.snapshot();text('REPORT_CONFIG_STATUS',!transport?'Reporting service setup is pending.':value.enrollment?'Enrolled until '+new Date(value.enrollment.expiresAt*1000).toISOString().slice(0,10):'Enroll this installation to send approved reports.');text('REPORT_FINGERPRINT',value.pairing?'Compare full pairing fingerprint: '+value.pairing.id:'No pending enrollment.');}
+    function settings(){text('REPORT_CONFIG_STATUS',transport?'Anonymous issue reporting. No enrollment or sign-in required.':'Reporting service setup is pending.');text('REPORT_FINGERPRINT','Review the public preview before sending. Internet is required to send.');}
     async function send(screen){
-        const value=row(),account=data.snapshot().enrollment;
+        const value=row();
         if(!transport)throw new Error('reporting_not_configured');
-        if(!account||account.expiresAt<=Math.floor(Date.now()/1000))throw new Error('enrollment_required');
-        if(value.installation&&value.installation!==account.id)throw new Error('enrollment_changed');
         if(!value.json||!['saved','not_found','reserved'].includes(value.state))return;
         if(Date.now()-value.createdAt>7*86400000){await data.expire();throw new Error('expired');}
         working=true;activeScreen=screen;const epoch=visibilityEpoch;
         try{
-            await data.update(value.id,{state:'sending',installation:account.id});
+            await data.update(value.id,{state:'sending'});
             if(!visible(screen)||epoch!==visibilityEpoch){await data.update(value.id,{state:'uncertain'});return;}
-            try{const result=await run(screen,transport.send(value.json,account.credential));await data.update(value.id,result);}
+            try{const result=await run(screen,transport.send(value.json));await data.update(value.id,result);}
             catch(error){await data.update(value.id,{state:'uncertain'});throw error;}
         }finally{working=false;if(visible(screen))detail();}
     }
@@ -93,7 +92,7 @@ function startReporting(ctx,log,options={}){
         if(andSend)await send('REPORT_PREVIEW');
         if(visible('REPORT_PREVIEW')){ctx.ui.open('REPORT_DETAIL');detail();}
     }
-    ctx.ui.onClick('LOG_REPORT_SETTINGS',()=>{if(closed||!ctx.ui.isVisible('LOGS')||!ctx.ui.hasFocus('LOGS'))return;ctx.ui.open('REPORT_SETTINGS');return data.ready.then(()=>{if(visible('REPORT_SETTINGS'))settings();});});
+    ctx.ui.onClick('LOG_REPORT_SETTINGS',()=>{if(closed||!ctx.ui.isVisible('LOGS')||!ctx.ui.hasFocus('LOGS'))return;ctx.ui.open('REPORT_SETTINGS');return reportingReady.then(()=>{if(visible('REPORT_SETTINGS'))settings();});});
     bind('REPORT_PREV','REPORT_PREVIEW',()=>{page--;renderPreview();});bind('REPORT_NEXT','REPORT_PREVIEW',()=>{page++;renderPreview();});
     bind('REPORT_SAVE','REPORT_PREVIEW',()=>save(false));bind('REPORT_SEND','REPORT_PREVIEW',()=>save(true));
     bind('REPORT_PREVIEW_CANCEL','REPORT_PREVIEW',()=>{preview=null;ctx.ui.open('LOG_VIEWER');});
@@ -102,40 +101,26 @@ function startReporting(ctx,log,options={}){
     for(let i=0;i<5;i++)bind('REPORT_PENDING_'+i,'REPORT_PENDING',()=>{if(!listRows[i])return;selected=listRows[i].id;ctx.ui.open('REPORT_DETAIL');detail();});
     bind('REPORT_RETRY','REPORT_DETAIL',()=>send('REPORT_DETAIL'));
     bind('REPORT_CHECK','REPORT_DETAIL',async()=>{
-        const value=row(),account=data.snapshot().enrollment;if(!transport||!value||!account||value.installation!==account.id)throw new Error('enrollment_changed');
+        const value=row();if(!transport||!value)throw new Error('reporting_not_configured');
         working=true;activeScreen='REPORT_DETAIL';
-        try{const result=await run('REPORT_DETAIL',transport.status(value.id,account.credential));await data.update(value.id,result);}
+        try{const result=await run('REPORT_DETAIL',transport.status(value.id));await data.update(value.id,result);}
         catch(error){if(error.code==='not_found')await data.update(value.id,{state:'not_found'});else throw error;}
         finally{working=false;if(visible('REPORT_DETAIL'))detail();}
     });
     bind('REPORT_CANCEL','REPORT_DETAIL',async()=>{await data.cancel(selected);detail();});
     bind('REPORT_REVIEW','REPORT_DETAIL',()=>{const value=row();if(!value||!value.json)return;const report=require('./report-contract').parse(value.json),issue=require('./report-contract').format(report);preview={report,json:value.json,sha256:value.sha256,title:issue.title,body:issue.body,notice:'PUBLIC issue in jmwhelan/Fitviewer.'};page=0;seenLast=false;renderPreview();ctx.ui.open('REPORT_PREVIEW');});
-    bind('REPORT_ENROLL','REPORT_SETTINGS',async()=>{
-        if(!transport)throw new Error('reporting_not_configured');
-        const proof=crypto.randomBytes(32).toString('hex'),credential=crypto.randomBytes(32).toString('hex');
-        working=true;activeScreen='REPORT_SETTINGS';
-        try{const result=await run('REPORT_SETTINGS',transport.begin(proof,credential));if(!visible('REPORT_SETTINGS'))return;await data.pair({id:result.pairingId,expiresAt:result.expiresAt,proof,credential});settings();}
-        finally{working=false;}
-    });
-    bind('REPORT_PAIR_CHECK','REPORT_SETTINGS',async()=>{
-        const pending=data.snapshot().pairing;if(!transport||!pending||pending.expiresAt<=Math.floor(Date.now()/1000))throw new Error('enrollment_required');
-        if(Date.now()-lastPoll<10000)return;lastPoll=Date.now();working=true;activeScreen='REPORT_SETTINGS';
-        try{const result=await run('REPORT_SETTINGS',transport.pairing(pending.id,pending.proof));if(result.state==='approved')await data.enroll({id:pending.id,credential:pending.credential,expiresAt:result.credentialExpiresAt});if(visible('REPORT_SETTINGS')){settings();if(result.state==='pending')text('REPORT_CONFIG_STATUS','Waiting for owner approval.');}}
-        finally{working=false;}
-    });
-    bind('REPORT_FORGET','REPORT_SETTINGS',async()=>{await data.enroll(null);settings();text('REPORT_CONFIG_STATUS','Local credential removed. Owner must revoke it server-side.');});
     ctx.app.on('shutdown',()=>{closed=true;if(request)request.cancel();preview=null;});
     return {
         async select(event){
             if(closed||working||!event||event.level!=='error'||!ctx.ui.isVisible('LOG_VIEWER')||!ctx.ui.hasFocus('LOG_VIEWER'))return;
             working=true;activeScreen='LOG_VIEWER';const epoch=visibilityEpoch;
-            try{const values=await Promise.all([capture(log,event.id,'unknown'),data.ready]);const value=values[0];if(epoch!==visibilityEpoch||!visible('LOG_VIEWER'))return;
+            try{const values=await Promise.all([capture(log,event.id,'unknown'),reportingReady]);const value=values[0];if(epoch!==visibilityEpoch||!visible('LOG_VIEWER'))return;
                 const existing=data.snapshot().reports.find(row=>row.eventId===event.id);
                 if(existing){selected=existing.id;preview=null;ctx.ui.open('REPORT_DETAIL');detail();return;}
                 preview=value;selected=null;page=0;seenLast=false;renderPreview();ctx.ui.open('REPORT_PREVIEW');}
             catch(error){text('LOG_PAGE','Report preview unavailable. Log identity/storage must be available.');}
             finally{working=false;}
-        },data
+        },data,ready:reportingReady
     };
 }
 module.exports={startReporting};

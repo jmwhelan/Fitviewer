@@ -36,10 +36,10 @@ async function main(){
   // New isolated store for actual UI flow; previous tests retain tombstones intentionally.
   fs.unlinkSync(path.join(dir,'fitviewer-reporting.json'));data=store(dir,service);await data.ready;await data.enroll(account);
   const mock=uiMock();let sends=0,checks=0,mode='success',cancelled=0,rejectSend;
-  const transport={send(json,credential){sends++;assert.strictEqual(credential,account.credential);const value=JSON.parse(json);assert(!/SECRET|PRIVATE/.test(json));
+  const transport={send(json,credential){sends++;assert.strictEqual(credential,undefined);const value=JSON.parse(json);assert(!/SECRET|PRIVATE/.test(json));
     if(mode==='pending')return {result:new Promise((resolve,reject)=>{rejectSend=reject;}),cancel(){cancelled++;const error=new Error('cancelled');error.code='cancelled';rejectSend(error);}};
     return {result:Promise.resolve({schemaVersion:1,reportId:value.reportId,state:'created',issueNumber:25}),cancel(){}};},
-   status(id){checks++;return {result:Promise.resolve({schemaVersion:1,reportId:id,state:'created',issueNumber:25}),cancel(){}};}};
+   status(id,credential){assert.strictEqual(credential,undefined);checks++;return {result:Promise.resolve({schemaVersion:1,reportId:id,state:'created',issueNumber:25}),cancel(){}};}};
   const ctx={app:mock.app,ui:mock.ui,spec:{version:'0.4.11',config:{reportingEndpoint:service}},dataDir:dir};
   const reporting=startReporting(ctx,log,{store:data,client:transport});startLogSettings(ctx,log,undefined,reporting);
   mock.buttons.OPEN_LOGS();mock.buttons.LOG_VIEW();await mock.buttons.LOG_ROW_0();assert.strictEqual(mock.screen(),'REPORT_PREVIEW');assert.strictEqual(sends,0);
@@ -62,24 +62,21 @@ async function main(){
   // A stale temporary file fails closed before any further report can be sent.
   fs.writeFileSync(path.join(dir,'fitviewer-reporting.json.new'),'interrupted write');
   const held=data.snapshot().enrollment;await rejects(data.enroll(null),'storage_failed');assert.deepStrictEqual(data.snapshot().enrollment,held);fs.unlinkSync(path.join(dir,'fitviewer-reporting.json.new'));
-  // Enrollment is explicit, shows only a fingerprint and stores the device-generated credential privately.
-  let pairingSecrets;
-  transport.begin=(proof,credential)=>{assert(/^[a-f0-9]{64}$/.test(proof));assert.notStrictEqual(proof,credential);pairingSecrets={proof,credential};return {result:Promise.resolve({schemaVersion:1,pairingId:'c'.repeat(32),expiresAt:Math.floor(Date.now()/1000)+600}),cancel(){}};};
-  transport.pairing=(id,proof)=>{assert.strictEqual(id,'c'.repeat(32));assert.strictEqual(proof,pairingSecrets.proof);return {result:Promise.resolve({schemaVersion:1,state:'approved',credentialExpiresAt:Math.floor(Date.now()/1000)+3600}),cancel(){}};};
-  mock.ui.open('REPORT_SETTINGS');await mock.buttons.REPORT_ENROLL();assert(mock.labels.REPORT_FINGERPRINT.includes('c'.repeat(32)));assert(!JSON.stringify(mock.labels).includes(pairingSecrets.credential));
-  await mock.buttons.REPORT_PAIR_CHECK();assert.strictEqual(data.snapshot().enrollment.credential,pairingSecrets.credential);assert.strictEqual(data.snapshot().pairing,null);
-  await mock.buttons.REPORT_FORGET();assert.strictEqual(data.snapshot().enrollment,null);assert(mock.labels.REPORT_CONFIG_STATUS.includes('revoke'));
-  // Enrollment failure displays a fixed actionable reason and survives sanitized export.
-  for(const entry of [['network','connect'],['timeout','timed out'],['invalid_response','unexpected'],['unavailable','HTTP 503']]){
-   transport.begin=()=>{const error=new Error(entry[0]);error.code=entry[0];if(entry[0]==='unavailable')error.httpStatus=503;return {result:Promise.reject(error),cancel(){}};};
-   await mock.buttons.REPORT_ENROLL();assert(mock.labels.REPORT_CONFIG_STATUS.includes(entry[1]));
-   const last=log.events().slice(-1)[0];assert.strictEqual(last.code,'settings_error');assert.strictEqual(last.operation,'pair');
-   assert(!JSON.stringify(last).includes(pairingSecrets.credential));
+  // Existing local credentials are removed; no enrollment actions or credentials are needed.
+  assert.strictEqual(data.snapshot().enrollment,null);assert.strictEqual(data.snapshot().pairing,null);
+  assert(data.snapshot().reports.every(value=>value.installation===null));
+  assert.strictEqual(mock.buttons.REPORT_ENROLL,undefined);assert.strictEqual(mock.buttons.REPORT_PAIR_CHECK,undefined);assert.strictEqual(mock.buttons.REPORT_FORGET,undefined);
+  mock.ui.open('LOGS');await mock.buttons.LOG_REPORT_SETTINGS();assert(mock.labels.REPORT_CONFIG_STATUS.includes('No enrollment'));
+  // Network failures keep an actionable, sanitized reason on anonymous status checks.
+  mock.ui.open('REPORT_PENDING');await mock.buttons.REPORT_PENDING_OPEN();
+  mock.ui.open('REPORT_SETTINGS');await mock.buttons.REPORT_PENDING_OPEN();await mock.buttons.REPORT_PENDING_0();
+  for(const entry of [['network','connect'],['timeout','timed out'],['invalid_response','unexpected'],['unavailable','HTTP 503'],['network','DNS lookup']]){
+   transport.status=()=>{const error=new Error(entry[0]);error.code=entry[0];if(entry[0]==='unavailable')error.httpStatus=503;if(entry[1]==='DNS lookup')error.networkCode='ENOTFOUND';return {result:Promise.reject(error),cancel(){}};};
+   await mock.buttons.REPORT_CHECK();assert(mock.labels.REPORT_DETAIL_STATUS.includes(entry[1]));
+   assert(!JSON.stringify(mock.labels).includes(account.credential));
   }
-  transport.begin=()=>{const error=new Error('network');error.code='network';error.networkCode='ENOTFOUND';return {result:Promise.reject(error),cancel(){}};};
-  await mock.buttons.REPORT_ENROLL();assert(mock.labels.REPORT_CONFIG_STATUS.includes('DNS lookup'));
   // No automatic upload from reopening, log arrival, or restart.
-  const before=sends;log.record('helper_error');await data.ready;mock.ui.open('REPORT_SETTINGS');assert.strictEqual(sends,before);mock.app.emit('shutdown');await mock.buttons.REPORT_ENROLL();assert.strictEqual(sends,before);
+  const before=sends;log.record('helper_error');await data.ready;mock.ui.open('REPORT_SETTINGS');assert.strictEqual(sends,before);mock.app.emit('shutdown');await mock.buttons.REPORT_CHECK();assert.strictEqual(sends,before);
   await log.flush();
   fs.writeFileSync(path.join(dir,'fitviewer-reporting.json'),'corrupt');const broken=store(dir,service);await broken.ready;assert(broken.failed());await rejects(broken.enroll(account),'storage_invalid');
   console.log('Private report queue, stable retries, quotas/expiry, public preview consent, row selection and visibility cancellation passed on '+process.version);

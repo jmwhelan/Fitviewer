@@ -91,14 +91,20 @@ async function handle(request,env) {
         if(row.state==='revoked' || (row.state==='pending'&&row.expires_at<=now) || (row.state==='approved'&&row.credential_expires_at<=now)) refuse(401,'invalid_pairing');
         return reply(200,{schemaVersion:1,state:row.state,...(row.state==='approved'?{credentialExpiresAt:row.credential_expires_at}:{})});
     }
-    const installation=await auth(request,db,now);
+    // Anonymous is the normal path. Legacy bearer support keeps older clients
+    // and the operator-only setup tooling working during upgrades.
+    const anonymous=!request.headers.has('authorization');
+    const installation=anonymous?'anonymous':await auth(request,db,now);
     if(setup){
-        if(!acceptance(env,installation))refuse(404,'not_found');
+        if(anonymous||!acceptance(env,installation))refuse(404,'not_found');
         await throttle(db,'setup',now,10);
         try{return reply(200,await setupCheck(env));}catch{refuse(503,'github_not_ready');}
     }
     if(status) {
-        let row=await db.prepare('SELECT * FROM reports WHERE id=? AND installation_id=?').bind(status[1],installation).first();
+        // Public status returns only outcome/issue number for a supplied ID.
+        // It never exposes the report body, event, installation or credentials.
+        let row=anonymous?await db.prepare('SELECT * FROM reports WHERE id=?').bind(status[1]).first():
+            await db.prepare('SELECT * FROM reports WHERE id=? AND installation_id=?').bind(status[1],installation).first();
         if(!row) refuse(404,'not_found');
         row=await reconcile(db,env,row,now);
         return reply(200,result(row));
@@ -111,12 +117,13 @@ async function handle(request,env) {
     const hash=await digest(body);
     if(setupAllowed&&(report.reportId!==env.SETUP_REPORT_ID||hash!==env.SETUP_PAYLOAD_SHA256))refuse(503,'reporting_not_ready');
     // A transactional unique ID/event reservation prevents concurrent duplicates. No GitHub call in Phase 2.
-    const existing=()=>db.prepare('SELECT id,installation_id,event_id,payload_hash,state,issue_number FROM reports WHERE id=? OR (installation_id=? AND event_id=?)')
-        .bind(report.reportId,installation,report.event.id).all();
+    const existing=()=>db.prepare('SELECT id,installation_id,event_id,payload_hash,state,issue_number FROM reports WHERE id=? OR event_id=?')
+        .bind(report.reportId,report.event.id).all();
     const respond=async rows=> {
-        if(rows.length!==1 || rows[0].installation_id!==installation || rows[0].id!==report.reportId || rows[0].payload_hash!==hash) refuse(409,'report_conflict');
-        await deliver(db,env,report.reportId,installation,now);
-        const latest=await db.prepare('SELECT id,state,issue_number FROM reports WHERE id=? AND installation_id=?').bind(report.reportId,installation).first();
+        if(rows.length!==1 || (!anonymous&&rows[0].installation_id!==installation) || rows[0].id!==report.reportId || rows[0].payload_hash!==hash) refuse(409,'report_conflict');
+        const owner=rows[0].installation_id;
+        await deliver(db,env,report.reportId,owner,now);
+        const latest=await db.prepare('SELECT id,state,issue_number FROM reports WHERE id=? AND installation_id=?').bind(report.reportId,owner).first();
         return reply(latest.state==='created'?200:202,result(latest));
     };
     const prior=await existing();

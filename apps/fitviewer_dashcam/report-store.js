@@ -49,6 +49,11 @@ function store(directory,service){
             if(update.installation!==undefined){if(row.installation&&row.installation!==update.installation)throw new Error('enrollment_changed');row.installation=update.installation;}
             row.state=update.state;if(update.state==='created'){row.issueNumber=update.issueNumber;row.json=null;}
         });},
+        anonymous(){return ready.then(()=>{
+            if(bad)throw new Error('storage_invalid');
+            if(!state.enrollment&&!state.pairing&&!state.reports.some(row=>row.installation))return;
+            return change(next=>{next.enrollment=null;next.pairing=null;next.reports.forEach(row=>{row.installation=null;});});
+        });},
         pair(value){return change(next=>{next.pairing=value;});},
         enroll(value){return change(next=>{next.enrollment=value;next.pairing=null;});},
         expire(){return change(trim);},

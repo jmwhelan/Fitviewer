@@ -2,7 +2,7 @@
   "id": "fitviewer_dashcam",
   "title": "Fit Viewer",
   "description": "FITCAMX live preview and SD recordings for BMW iDrive.",
-  "version": "0.4.21",
+  "version": "0.4.22",
   "vendor": "Fit Viewer",
   "license": "GPL-3.0-or-later",
   "loggingId": "OFVW",
@@ -546,23 +546,8 @@
         ],
         [
           "button",
-          "REPORT_ENROLL",
-          "Start enrollment"
-        ],
-        [
-          "button",
-          "REPORT_PAIR_CHECK",
-          "Check owner approval"
-        ],
-        [
-          "button",
           "REPORT_PENDING_OPEN",
           "Saved reports"
-        ],
-        [
-          "button",
-          "REPORT_FORGET",
-          "Forget local credential"
         ]
       ]
     },

@@ -61,8 +61,8 @@ function client(value,options={}){
     return {
         begin(proof,credential){if(!secret(proof)||!secret(credential)||proof===credential)throw new Error('invalid_pairing');return run('/v1/pairings',{schemaVersion:1,proof,credential},null,value=>keys(value,['schemaVersion','pairingId','expiresAt'])&&value.schemaVersion===1&&id(value.pairingId)&&time(value.expiresAt));},
         pairing(pairingId,proof){if(!id(pairingId)||!secret(proof))throw new Error('invalid_pairing');return run('/v1/pairings/status',{schemaVersion:1,pairingId,proof},null,value=>keys(value,['schemaVersion','state'].concat(value&&value.state==='approved'?['credentialExpiresAt']:[]))&&value.schemaVersion===1&&['pending','approved'].includes(value.state)&&(value.state!=='approved'||time(value.credentialExpiresAt)));},
-        send(json,credential){if(!secret(credential))throw new Error('enrollment_required');const report=require('./report-contract').parse(json);return run('/v1/reports',report,credential,value=>status(value,report.reportId));},
-        status(reportId,credential){if(!id(reportId)||!secret(credential))throw new Error('enrollment_required');return run('/v1/reports/'+reportId,undefined,credential,value=>status(value,reportId));}
+        send(json,credential){if(credential!==undefined&&!secret(credential))throw new Error('invalid_pairing');const report=require('./report-contract').parse(json);return run('/v1/reports',report,credential,value=>status(value,report.reportId));},
+        status(reportId,credential){if(!id(reportId)||(credential!==undefined&&!secret(credential)))throw new Error('invalid_pairing');return run('/v1/reports/'+reportId,undefined,credential,value=>status(value,reportId));}
     };
 }
 module.exports={client,endpoint};
