@@ -33,7 +33,7 @@ def restricted():
         _fields_ = [('effective', ctypes.c_uint32), ('permitted', ctypes.c_uint32), ('inheritable', ctypes.c_uint32)]
     libc = ctypes.CDLL(None, use_errno=True)
     header = Header(0x20080522, 0)
-    data = (Data * 2)(Data(4, 4, 0), Data(0, 0, 0))  # CAP_DAC_READ_SEARCH only, as in the unit.
+    data = (Data * 2)(Data(0x200004, 0x200004, 0), Data(0, 0, 0))  # CAP_DAC_READ_SEARCH and CAP_SYS_ADMIN, as in the unit.
     if libc.capset(ctypes.byref(header), ctypes.byref(data)) != 0 or libc.prctl(38, 1, 0, 0, 0) != 0:
         raise OSError(ctypes.get_errno(), 'cannot restrict helper capabilities')
 
@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory() as directory:
     mounts.write_text(f'41 1 {os.major(device)}:{os.minor(device)} / /media/TEST\\040USB rw - vfat /dev/fitviewer-test-usb rw\n')
     program = ('import runpy\n'
                'from pathlib import Path\n'
-               'assert "CapEff:\\t0000000000000004" in Path("/proc/self/status").read_text()\n'
+               'assert "CapEff:\\t0000000000200004" in Path("/proc/self/status").read_text()\n'
                f'm = runpy.run_path({str(here / "log_export.py")!r})\n'
                f'm["serve"].__defaults__ = ({str(mounts)!r}, "/media")\n'
                'm["main"]()\n')
@@ -91,4 +91,4 @@ with tempfile.TemporaryDirectory() as directory:
         mounts.write_text('')
         assert request(13001, body)['code'] == 'no_usb'
         assert len(list((drive / 'FitViewer-logs').iterdir())) == 1
-print('Linux log helper passed real peer UID checks, read-only capability boundary, sanitized copy and removed-drive refusal')
+print('Linux log helper passed real peer UID checks, bounded capability set, sanitized copy and removed-drive refusal')

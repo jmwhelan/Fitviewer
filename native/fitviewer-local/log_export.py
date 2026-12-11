@@ -12,6 +12,7 @@ import secrets
 import socket
 import stat
 import struct
+import subprocess
 import time
 
 MAX_BYTES = 128 * 1024
@@ -35,6 +36,7 @@ FIELDS = {
 }
 FOLDER = 'FitViewer-logs'
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+REMOUNT_FILESYSTEMS = frozenset(('vfat', 'msdos', 'exfat', 'texfat', 'ntfs', 'fuseblk'))
 
 
 def unescape(value):
@@ -83,10 +85,50 @@ def drives(mounts='/proc/self/mountinfo', root='/media', summary=None):
                 continue
             key = hashlib.sha256((fields[2] + '\0' + device + '\0' + mount).encode()).hexdigest()[:16]
             result.append({'id': 'usb-' + key, 'label': ''.join(c if 32 <= ord(c) <= 126 else '?' for c in leaf)[:40],
-                           'leaf': leaf, 'dev': os.makedev(major, minor), 'readonly': readonly})
+                           'leaf': leaf, 'dev': os.makedev(major, minor), 'readonly': readonly,
+                           'device': unescape(device), 'filesystem': filesystem, 'mount_id': fields[0],
+                           'options': fields[5].split(',') + fields[separator + 3].split(',')})
         except (IndexError, ValueError):
             continue
     return sorted(result, key=lambda row: row['leaf'])[:4]
+
+
+def physical_usb(selected):
+    # Bind the mounted major/minor to a real USB-backed block node. Internal
+    # disks and arbitrary /dev aliases never authorize a remount.
+    try:
+        source = os.path.realpath(selected['device'])
+        node = os.stat(source)
+        if (not source.startswith('/dev/') or not stat.S_ISBLK(node.st_mode) or
+                (selected['filesystem'] != 'fuseblk' and node.st_rdev != selected['dev'])):
+            return False
+        system = os.path.realpath('/sys/dev/block/{}:{}'.format(os.major(node.st_rdev), os.minor(node.st_rdev)))
+        return system.startswith('/sys/devices/') and bool(re.search(r'/usb[0-9]+/', system))
+    except OSError:
+        return False
+
+
+def remount_usb(selected, mount_fd):
+    if selected['filesystem'] not in REMOUNT_FILESYSTEMS or not physical_usb(selected):
+        return False
+    # Pin the target mount by descriptor. No app-supplied path, shell, fstab
+    # lookup or global remount. Retain its existing mount/filesystem options.
+    options = sorted(set(option for option in selected['options'] if option not in ('ro', 'rw')))
+    try:
+        subprocess.run(['/bin/mount', '-n', '-o', ','.join(options + ['remount', 'rw']),
+                        selected['device'], '/proc/self/fd/' + str(mount_fd)],
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       pass_fds=(mount_fd,), timeout=4, check=True, env={'PATH': '/usr/bin:/bin'})
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def same_mount(selected, mounts, root):
+    current = [row for row in drives(mounts, root) if row['id'] == selected['id']]
+    if len(current) != 1 or current[0]['mount_id'] != selected['mount_id']:
+        return None
+    return current[0]
 
 
 def report(request):
@@ -121,11 +163,10 @@ def export(request, mounts='/proc/self/mountinfo', root='/media'):
     body = report(request)
     if not isinstance(request['drive'], str) or not re.fullmatch(r'usb-[a-f0-9]{16}', request['drive']):
         return {'code': 'invalid'}
-    selected = next((row for row in drives(mounts, root) if row['id'] == request['drive']), None)
+    candidates = [row for row in drives(mounts, root) if row['id'] == request['drive']]
+    selected = candidates[0] if len(candidates) == 1 else None
     if selected is None:
         return {'code': 'no_usb'}
-    if selected['readonly']:
-        return {'code': 'readonly'}
     with_fd = []
     file_fd = None
     filename = None
@@ -135,9 +176,18 @@ def export(request, mounts='/proc/self/mountinfo', root='/media'):
         mount_fd = os.open(selected['leaf'], FLAGS, dir_fd=parent); with_fd.append(mount_fd)
         if os.fstat(mount_fd).st_dev != selected['dev']:
             return {'code': 'no_usb'}
+        if same_mount(selected, mounts, root) is None:
+            return {'code': 'no_usb'}
         space = os.fstatvfs(mount_fd)
-        if space.f_flag & os.ST_RDONLY:
-            return {'code': 'readonly'}
+        if selected['readonly'] or space.f_flag & os.ST_RDONLY:
+            if not remount_usb(selected, mount_fd):
+                return {'code': 'readonly'}
+            current = same_mount(selected, mounts, root)
+            if current is None or os.fstat(mount_fd).st_dev != selected['dev']:
+                return {'code': 'no_usb'}
+            space = os.fstatvfs(mount_fd)
+            if current['readonly'] or space.f_flag & os.ST_RDONLY:
+                return {'code': 'readonly'}
         if space.f_bavail * space.f_frsize < 2 * 1024 * 1024:
             return {'code': 'full'}
         try:
@@ -157,7 +207,7 @@ def export(request, mounts='/proc/self/mountinfo', root='/media'):
                     count += 1
         if count >= MAX_FILES:
             return {'code': 'quota'}
-        if not any(row['id'] == selected['id'] for row in drives(mounts, root)):
+        if same_mount(selected, mounts, root) is None:
             return {'code': 'no_usb'}
         stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
         filename = 'fitviewer-log-' + stamp + '-' + secrets.token_hex(4) + '.txt'
@@ -171,7 +221,7 @@ def export(request, mounts='/proc/self/mountinfo', root='/media'):
             view = view[written:]
         os.fsync(file_fd)
         os.close(file_fd); file_fd = None
-        if not any(row['id'] == selected['id'] for row in drives(mounts, root)):
+        if same_mount(selected, mounts, root) is None:
             raise OSError('USB removed')
         return {'code': 'saved', 'file': filename}
     except OSError as error:
@@ -222,7 +272,7 @@ def serve(conn, uid, mounts='/proc/self/mountinfo', root='/media'):
         if request == {'op': 'status'}:
             summary = {}
             available = drives(mounts, root, summary)
-            result = {'code': 'ok', 'drives': [{k: row[k] for k in ('id', 'label')} for row in available if not row['readonly']],
+            result = {'code': 'ok', 'drives': [{k: row[k] for k in ('id', 'label')} for row in available],
                       'reason': 'readonly' if summary['readonly'] else 'unsupported' if summary['mounted'] else 'not_mounted'}
         elif request.get('op') == 'export':
             result = export(request, mounts, root)

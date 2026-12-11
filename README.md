@@ -20,7 +20,7 @@ This project adapts the proven [RideTube](https://github.com/JustAnotherPU/ridet
 - **Camera views:** a View button below Stop cycles Front → Rear → Dual. Successful switching reconnects an active preview; a stopped preview stays stopped. The firmware-specific mapping remains to be verified on the vehicle.
 - **Recordings:** read-only SD-card listing and progressive HTTP playback for supported recordings. The decoder can start while the prepared video is still growing; playback does not require a complete original-file download first.
 - **Settings:** editable camera HTTP API, recording base, live RTSP override, and fallback addresses. Same-camera validation rejects credentials in URLs, traversal, and cross-camera destinations.
-- **Diagnostics:** bounded private event logs, an in-app viewer, and a manual sanitized USB text export when the drive is writable.
+- **Diagnostics:** bounded private event logs, an in-app viewer, and a manual sanitized USB text export. Selecting a drive for export attempts to make a verified read-only USB drive writable before saving.
 - **Error reporting (0.4.12, experimental):** select an error, review its public issue preview, and explicitly save/send it. Each installation needs owner-approved enrollment. GitHub credentials stay server-side; ordinary camera use remains offline-capable.
 - **Wi-Fi:** manual connection first, plus explicit saved-network switching/recovery through the existing MGU Store integration. Fit Viewer does not collect or store Wi-Fi passwords.
 - **Navigation:** touch targets and a rotary-controller fallback. Actual controller behavior remains a vehicle test item.

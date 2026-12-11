@@ -211,7 +211,7 @@ function startLogSettings(ctx, log, send = usbRequest, reporting = null) {
             const empty = { readonly: 'The connected USB drive is mounted read-only.',
                 unsupported: 'USB mount found, but its backing device could not be verified.',
                 not_mounted: 'No mounted USB drive found. Connect one and select Refresh.' };
-            text('LOG_USB_STATUS', drives.length ? 'Select a drive to copy the diagnostic log.' :
+            text('LOG_USB_STATUS', drives.length ? 'Select a drive to copy logs. Read-only USB drives will be made writable if possible.' :
                 result.code !== 'ok' ? 'USB log helper could not inspect drives. Check the helper update.' :
                 empty[result.reason] || 'No writable USB drive found. Connect one and select Refresh.');
         } catch (error) { if (!closed) text('LOG_USB_STATUS', 'USB log helper unavailable. Check the Fit Viewer helper update.'); }
@@ -219,12 +219,12 @@ function startLogSettings(ctx, log, send = usbRequest, reporting = null) {
     }
     bind('LOG_EXPORT', 'LOGS', () => { ctx.ui.open('LOG_USB'); return scan(); });
     bind('LOG_USB_REFRESH', 'LOG_USB', scan);
-    const messages = { no_usb: 'The USB drive is no longer connected. Refresh and try again.', readonly: 'The USB drive is read-only.',
+    const messages = { no_usb: 'The USB drive is no longer connected. Refresh and try again.', readonly: 'The USB drive is still read-only. It could not be made writable.',
         full: 'Not enough free space on the USB drive.', quota: 'The FitViewer-logs folder is full. Remove old log copies on your computer.',
         denied: 'The USB drive is not writable by the log helper.', invalid: 'The diagnostic report could not be exported.', io: 'USB copy failed. Check the drive and retry.' };
     for (let i = 0; i < 4; i++) bind('LOG_USB_' + i, 'LOG_USB', async () => {
         if (exporting || scanning || !drives[i]) return;
-        exporting = true; log.record('export_started'); text('LOG_USB_STATUS', 'Copying diagnostic log…');
+        exporting = true; log.record('export_started'); text('LOG_USB_STATUS', 'Preparing USB drive and copying diagnostic log…');
         try {
             const result = await send(Object.assign({ op: 'export', drive: drives[i].id }, log.snapshot())).result;
             if (result.code === 'saved' && typeof result.file === 'string' && /^fitviewer-log-[0-9TZ-]+-[a-f0-9]{8}\.txt$/.test(result.file)) {

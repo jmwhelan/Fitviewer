@@ -350,3 +350,17 @@ command -v quota
 ```
 
 These commands do not change the car. If `quota` exists, query the numeric owner UID shown by `ls -ldn /var/opt/fitviewer-local/media-cache/*` with `quota -u UID` (replace UID). Record an unavailable command or unsupported quota query as such. Do not install tools, enable accounting, raise quotas, remount storage or alter OEM configuration. The raw journal/mount listing may contain unrelated device information; review it before sharing publicly. The app's sanitized JSON does not include these journal-only startup phases.
+
+
+## USB log write enabling with 0.4.19
+
+Owner approved making the selected USB drive writable as part of explicit log export. Install both matching 0.4.19 components only after owner approval, parked with safe power conditions. No manual remount command is required.
+
+1. Open Settings → Logs → Copy to USB. Refresh must list the connected drive even if read-only, and must not change its mount state.
+2. Select **Copy logs to <drive>**. The app explains it may make the drive writable. The helper checks the physical USB block device, attempts one remount if needed, verifies the same mount is writable, then writes one sanitized file under `FitViewer-logs/`.
+3. Expect **Saved: FitViewer-logs/fitviewer-log-…txt**. A second export must create a distinct file. Existing USB files must remain intact. A successful remount leaves the selected USB writable; the app does not force it read-only afterward, which could interfere with another writer. Use the car's normal safe-removal workflow.
+4. If write enabling fails or the drive is hardware-protected/cannot be remounted, expect **The USB drive is still read-only. It could not be made writable.** No log file is created in that case. Removal/replacement requires Refresh; no other drive should be remounted.
+
+The short-lived USB log service adds CAP_SYS_ADMIN for the fixed remount operation; CAP_DAC_READ_SEARCH still permits reading the private app UID registry. Peer authentication, fixed operations, direct /media mount checks, physical USB ancestry, filesystem restrictions, no-shell command, descriptor target, timeout, mount identity checks, sanitized payload bounds, no-overwrite and cleanup remain enforced. There is no global rootfs remount, OEM service change, filesystem repair, formatting, automatic discovery remount or arbitrary command/path IPC. UI/client timeout is ten seconds, helper lifetime eight seconds and remount command timeout four seconds.
+
+Host commands: `python3 -B tools/test_fitviewer_log_export.py`, `npm test`; real isolated Linux fixtures use the pinned Python image with `--network none --cap-add SYS_ADMIN --cap-add DAC_READ_SEARCH` and run `tools/test_fitviewer_usb_remount_linux.py` and `tools/test_fitviewer_logs_linux.py`. Scratch tmpfs substitutes for USB hardware; physical-device identity is mocked only in the remount fixture. Actual MGU USB filesystems, mount utility and systemd namespace behavior remain separate manual acceptance items.

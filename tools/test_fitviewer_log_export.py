@@ -140,6 +140,89 @@ class ExportTest(unittest.TestCase):
             self.assertEqual(self.export()['code'], 'io')
         self.assertEqual(sorted(f.name for f in self.copies()), before)
 
+    def test_readonly_export_remounts_only_selected_then_saves(self):
+        self.mounts.write_text(self.mount_line.replace(' rw,nosuid ', ' ro,nosuid '))
+        def enable(selected, fd):
+            self.assertEqual(selected['id'], self.identifier)
+            self.assertEqual(os.fstat(fd).st_dev, self.drive.stat().st_dev)
+            self.assertFalse(self.copies())
+            self.mounts.write_text(self.mount_line)
+            return True
+        with patch.object(logs, 'remount_usb', side_effect=enable) as remount:
+            self.assertEqual(self.export()['code'], 'saved')
+            remount.assert_called_once()
+            self.assertEqual(self.export()['code'], 'saved')
+            remount.assert_called_once()  # Already writable: no extra remount.
+
+    def test_remount_failure_and_mount_changes_do_not_write(self):
+        ro = self.mount_line.replace(' rw,nosuid ', ' ro,nosuid ')
+        for after, success, code in [(ro, False, 'readonly'), (ro, True, 'readonly'),
+                                     ('', True, 'no_usb'),
+                                     (self.mount_line.replace('41 1 ', '42 1 '), True, 'no_usb')]:
+            self.mounts.write_text(ro)
+            def change(selected, fd):
+                self.mounts.write_text(after)
+                return success
+            with patch.object(logs, 'remount_usb', side_effect=change):
+                self.assertEqual(self.export()['code'], code)
+            self.assertFalse(self.copies())
+        self.mounts.write_text(self.mount_line)
+        with patch.object(logs.os, 'fstatvfs', side_effect=lambda fd: Mock(f_flag=os.ST_RDONLY)), \
+                patch.object(logs, 'remount_usb', return_value=True):
+            self.assertEqual(self.export()['code'], 'readonly')
+        self.assertFalse(self.copies())
+
+    def test_discovery_lists_readonly_without_remount(self):
+        self.mounts.write_text(self.mount_line.replace(' rw,nosuid ', ' ro,nosuid '))
+        conn = Mock()
+        conn.getsockopt.return_value = struct.pack('3i', 9, 13001, 13001)
+        conn.recv.return_value = b'{"op":"status"}\n'
+        with patch.object(logs.socket, 'SO_PEERCRED', 17, create=True), \
+                patch.object(logs, 'remount_usb') as remount:
+            logs.serve(conn, lambda: 13001, str(self.mounts), str(self.media))
+            remount.assert_not_called()
+        reply = json.loads(conn.sendall.call_args[0][0])
+        self.assertEqual(reply['drives'], [{'id': self.identifier, 'label': 'TEST USB'}])
+
+    def test_fixed_remount_command_and_refusals(self):
+        selected = logs.drives(str(self.mounts), str(self.media))[0]
+        fd = os.open(self.drive, logs.FLAGS)
+        try:
+            with patch.object(logs, 'physical_usb', return_value=True), \
+                    patch.object(logs.subprocess, 'run') as run:
+                self.assertTrue(logs.remount_usb(selected, fd))
+                args, kwargs = run.call_args
+                self.assertEqual(args[0], ['/bin/mount', '-n', '-o', 'nosuid,remount,rw',
+                                          '/dev/sdz1', '/proc/self/fd/' + str(fd)])
+                self.assertEqual(kwargs['pass_fds'], (fd,))
+                self.assertEqual(kwargs['timeout'], 4)
+                self.assertNotIn('shell', kwargs)
+            for error in [OSError(errno.EPERM, 'denied'), logs.subprocess.TimeoutExpired('mount', 4),
+                          logs.subprocess.CalledProcessError(1, 'mount')]:
+                with patch.object(logs, 'physical_usb', return_value=True), \
+                        patch.object(logs.subprocess, 'run', side_effect=error):
+                    self.assertFalse(logs.remount_usb(selected, fd))
+            with patch.object(logs, 'physical_usb', return_value=False), patch.object(logs.subprocess, 'run') as run:
+                self.assertFalse(logs.remount_usb(selected, fd)); run.assert_not_called()
+            with patch.object(logs, 'physical_usb', return_value=True), patch.object(logs.subprocess, 'run') as run:
+                self.assertFalse(logs.remount_usb(dict(selected, filesystem='ext4'), fd)); run.assert_not_called()
+        finally:
+            os.close(fd)
+
+    def test_physical_usb_identity(self):
+        selected = logs.drives(str(self.mounts), str(self.media))[0]
+        node = Mock(st_mode=stat.S_IFBLK, st_rdev=selected['dev'])
+        def resolve(value):
+            return '/sys/devices/pci/usb1/1-2/block/sdz/sdz1' if value.startswith('/sys/') else '/dev/sdz1'
+        with patch.object(logs.os.path, 'realpath', side_effect=resolve), patch.object(logs.os, 'stat', return_value=node):
+            self.assertTrue(logs.physical_usb(selected))
+            node.st_rdev = selected['dev'] + 1
+            self.assertFalse(logs.physical_usb(selected))
+        node.st_rdev = selected['dev']
+        with patch.object(logs.os.path, 'realpath', side_effect=lambda value: '/sys/devices/pci/ata/block/sda' if value.startswith('/sys/') else '/dev/sdz1'), \
+                patch.object(logs.os, 'stat', return_value=node):
+            self.assertFalse(logs.physical_usb(selected))
+
     def test_invalid_report_and_destination(self):
         for change in ({'version': 'secret'}, {'events': [None]}, {'events': self.request['events'] * 201},
                        {'source': '/etc/shadow'}, {'events': [dict(self.request['events'][0], code='SECRET')]},

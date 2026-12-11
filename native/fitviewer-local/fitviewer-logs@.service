@@ -8,8 +8,9 @@ StandardInput=socket
 StandardOutput=journal
 StandardError=journal
 NoNewPrivileges=yes
-# Read-only capability is needed for MainApp's private UID registry, never arbitrary writes.
-CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+# Registry reads plus a verified selected USB remount during explicit log export.
+# No mount command/path can be supplied over IPC.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_ADMIN
 RestrictAddressFamilies=AF_UNIX
 ProtectSystem=strict
 ReadWritePaths=-/media

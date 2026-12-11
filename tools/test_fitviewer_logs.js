@@ -68,6 +68,13 @@ async function main() {
             await buttons.LOG_USB_REFRESH();
             assert(labels.LOG_USB_STATUS.includes(pair[1])); assert.strictEqual(visible.LOG_USB_0, false);
         }
+        driveStatus = { code: 'ok', reason: 'readonly', drives: [{ id: 'usb-' + 'a'.repeat(16), label: 'Read-only USB' }] };
+        await buttons.LOG_USB_REFRESH();
+        assert.strictEqual(visible.LOG_USB_0, true); assert.strictEqual(exports, 2);
+        assert(labels.LOG_USB_STATUS.includes('made writable'));
+        reply = { code: 'saved', file: 'fitviewer-log-20261202T120000Z-1234abcd.txt' };
+        await buttons.LOG_USB_0(); assert.strictEqual(exports, 3);
+        assert(labels.LOG_USB_STATUS.startsWith('Saved: FitViewer-logs/'));
         driveStatus = { code: 'invalid' }; await buttons.LOG_USB_REFRESH();
         assert(labels.LOG_USB_STATUS.includes('could not inspect'));
         screen = 'LOGS'; buttons.LOG_CLEAR(); assert.strictEqual(log.events().length, 0); assert(await log.flush());
