@@ -36,6 +36,8 @@ Version 0.4.17 identifies individual playback guards on the player/log screen. F
 
 Version 0.4.18 addresses the confirmed disk-quota failure by reclaiming consumed video earlier and retrying storage-pressure writes for up to five seconds when the decoder frees more data. It preserves partial writes and the retained keyframe history. Fixed startup timing records in the helper journal separate container opening, stream probing, initial buffering and decoder readiness. The actual car quota and two-second startup target still require measurement; see the [manual acceptance steps](docs/vehicle-test-plan.md#quota-recovery-and-startup-measurement-with-0418).
 
+Version 0.4.20 fixes issue-reporting DNS resolution to use the MGU internet uplink's lease. Enrollment failures now show specific connection/DNS/timeout/TLS/service-response messages and retain sanitized classifications in exported logs. Actual enrollment on the owner's MGU remains a manual test.
+
 ## What is verified, and what is not
 
 | Area | Current evidence / limitation |

@@ -69,6 +69,15 @@ async function main(){
   mock.ui.open('REPORT_SETTINGS');await mock.buttons.REPORT_ENROLL();assert(mock.labels.REPORT_FINGERPRINT.includes('c'.repeat(32)));assert(!JSON.stringify(mock.labels).includes(pairingSecrets.credential));
   await mock.buttons.REPORT_PAIR_CHECK();assert.strictEqual(data.snapshot().enrollment.credential,pairingSecrets.credential);assert.strictEqual(data.snapshot().pairing,null);
   await mock.buttons.REPORT_FORGET();assert.strictEqual(data.snapshot().enrollment,null);assert(mock.labels.REPORT_CONFIG_STATUS.includes('revoke'));
+  // Enrollment failure displays a fixed actionable reason and survives sanitized export.
+  for(const entry of [['network','connect'],['timeout','timed out'],['invalid_response','unexpected'],['unavailable','HTTP 503']]){
+   transport.begin=()=>{const error=new Error(entry[0]);error.code=entry[0];if(entry[0]==='unavailable')error.httpStatus=503;return {result:Promise.reject(error),cancel(){}};};
+   await mock.buttons.REPORT_ENROLL();assert(mock.labels.REPORT_CONFIG_STATUS.includes(entry[1]));
+   const last=log.events().slice(-1)[0];assert.strictEqual(last.code,'settings_error');assert.strictEqual(last.operation,'pair');
+   assert(!JSON.stringify(last).includes(pairingSecrets.credential));
+  }
+  transport.begin=()=>{const error=new Error('network');error.code='network';error.networkCode='ENOTFOUND';return {result:Promise.reject(error),cancel(){}};};
+  await mock.buttons.REPORT_ENROLL();assert(mock.labels.REPORT_CONFIG_STATUS.includes('DNS lookup'));
   // No automatic upload from reopening, log arrival, or restart.
   const before=sends;log.record('helper_error');await data.ready;mock.ui.open('REPORT_SETTINGS');assert.strictEqual(sends,before);mock.app.emit('shutdown');await mock.buttons.REPORT_ENROLL();assert.strictEqual(sends,before);
   await log.flush();

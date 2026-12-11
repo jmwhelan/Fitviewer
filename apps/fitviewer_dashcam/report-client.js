@@ -11,18 +11,23 @@ function client(value,options={}){
     const timeout=options.timeoutMs===undefined?20000:options.timeoutMs;
     if(!Number.isInteger(timeout)||timeout<1||timeout>20000)throw new Error('invalid_timeout');
     function run(path,body,credential,validate){
-        let req,res,finish;
+        let req,res,finish,networkCode,network;
         const result=new Promise((resolve,reject)=>{
             let done=false;
             const timer=setTimeout(()=>finish('timeout'),timeout);
             finish=(code,value)=>{
-                if(done)return;done=true;clearTimeout(timer);if(res)res.destroy();if(req)req.destroy();
-                if(code){const error=new Error(code);error.code=code;reject(error);}else resolve(value);
+                if(done)return;done=true;clearTimeout(timer);if(network)network.cancel();if(res)res.destroy();if(req)req.destroy();
+                if(code){const error=new Error(code);error.code=code;
+                    if(networkCode)error.networkCode=networkCode;
+                    if(res&&Number.isInteger(res.statusCode)&&res.statusCode>=100&&res.statusCode<=599)error.httpStatus=res.statusCode;
+                    reject(error);}else resolve(value);
             };
             try{
                 const text=body===undefined?null:JSON.stringify(body);
-                req=request({hostname:base.hostname,port:443,path,method:text===null?'GET':'POST',agent:false,secureProtocol:'TLSv1_2_method',rejectUnauthorized:true,
-                    headers:Object.assign({Accept:'application/json'},text===null?{}:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(text)},credential?{Authorization:'Bearer '+credential}:{})},response=>{
+                network=options.network?options.network():null;
+                const connection=network?{lookup:network.lookup}:{};
+                req=request(Object.assign({hostname:base.hostname,port:443,path,method:text===null?'GET':'POST',agent:false,secureProtocol:'TLSv1_2_method',rejectUnauthorized:true,
+                    headers:Object.assign({Accept:'application/json'},text===null?{}:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(text)},credential?{Authorization:'Bearer '+credential}:{})},connection),response=>{
                     res=response;res.on('error',()=>finish('network'));res.on('aborted',()=>finish('network'));
                     if(!res.socket||res.socket.authorized!==true||res.socket.getProtocol()!=='TLSv1.2')return finish('tls_failed');
                     if(res.statusCode>=300&&res.statusCode<400)return finish('redirect_refused');
@@ -39,7 +44,10 @@ function client(value,options={}){
                         finish(null,value);
                     });
                 });
-                req.on('error',error=>finish(/CERT|TLS|SSL|EPROTO/.test(error.code||'')?'tls_failed':'network'));
+                req.on('error',error=>{
+                    if(['ENOTFOUND','EAI_AGAIN','EACCES','EPERM','EHOSTUNREACH','ENETUNREACH','ECONNREFUSED','ECONNRESET','ETIMEDOUT','EPIPE'].includes(error.code))networkCode=error.code;
+                    finish(/CERT|TLS|SSL|EPROTO/.test(error.code||'')?'tls_failed':'network');
+                });
                 req.end(text||undefined);
             }catch(error){finish('network');}
         });

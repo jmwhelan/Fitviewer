@@ -133,7 +133,7 @@ def package():
                          'javascript/controller.js', 'javascript/playback-layout.js', 'javascript/sidebar.js', 'javascript/camera-settings.js', 'javascript/speller.js', 'javascript/diagnostics.js',
                          'javascript/media-guard.js', 'javascript/recordings.js', 'javascript/recording-cache.js', 'javascript/recording-order.js', 'javascript/wifi-screen.js',
                          'javascript/diagnostic-schema.js', 'javascript/error-report.js',
-                         'javascript/report-contract.js', 'javascript/report-client.js',
+                         'javascript/report-contract.js', 'javascript/report-client.js', 'javascript/report-network.js',
                          'javascript/report-store.js', 'javascript/reporting-screen.js',
                          'node_modules/sax/lib/sax.js', 'node_modules/sax/LICENSE.md',
                          'rhmiData/uiDescriptions/ID7/application.xml', 'LICENSE', 'LICENSE.kit'):

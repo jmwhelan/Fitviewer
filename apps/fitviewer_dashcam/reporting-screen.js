@@ -1,5 +1,6 @@
 'use strict';
-const crypto=require('crypto');
+const crypto=require('crypto'),path=require('path');
+const {network}=require('./report-network');
 const {watchScreen}=require('./screen-visibility');
 const {capture}=require('./error-report');
 const {store}=require('./report-store');
@@ -8,13 +9,35 @@ const SCREENS=['LOG_VIEWER','REPORT_PREVIEW','REPORT_SETTINGS','REPORT_PENDING',
 const messages={saved:'Saved for manual sending.',sending:'Sending; outcome may be uncertain.',not_found:'Not received. You can send this same approved report.',reserved:'Reserved; use Retry approved report.',in_flight:'Pending confirmation. Check status later.',uncertain:'Outcome uncertain. Check status; do not create another report.',created:'Issue created.',needs_review:'Needs owner review. No automatic retry.',expired:'Local payload removed. This cannot remove a public issue.'};
 function startReporting(ctx,log,options={}){
     let service='',transport=null;
-    try{service=endpoint((ctx.spec.config||{}).reportingEndpoint);transport=options.client||client(service);}catch(error){}
+    try{service=endpoint((ctx.spec.config||{}).reportingEndpoint);transport=options.client||client(service,{network:()=>network(path.join(ctx.dataDir,'uplink.json'))});}catch(error){}
     const data=options.store||store(ctx.dataDir,service);
     let closed=false,working=false,request=null,requestScreen=null,selected=null,preview=null,page=0,seenLast=false,listPage=0,listRows=[],lastPoll=0,visibilityEpoch=0,activeScreen=null;
     const guards={};
     const text=(id,value)=>ctx.ui.text(id,value,0,'Text',{literal:true});
     const visible=screen=>!closed&&guards[screen]&&guards[screen]();
-    const note=(id,error)=>text(id,({enrollment_required:'Reporting enrollment is required or has expired.',queue_full:'Report storage is full.',storage_invalid:'Reporting storage needs owner attention.',storage_failed:'Report could not be saved. Nothing new will be sent.',enrollment_changed:'This report belongs to a different enrollment.',rate_limited:'Service limit reached. Wait before trying again.',report_conflict:'Report conflict; owner review required.',cancelled:'Request cancelled. A sent report may still exist.',tls_failed:'Secure connection could not be verified.',reporting_not_configured:'Reporting service setup is pending.'})[error&&error.message]||'Service unavailable. Saved reports remain available for a manual status check.');
+    function note(id,error){
+        const code=error&&(error.code||error.message);
+        const known={enrollment_required:'Reporting enrollment is required or has expired.',queue_full:'Report storage is full.',storage_invalid:'Reporting storage needs owner attention.',storage_failed:'Report could not be saved. Nothing new will be sent.',enrollment_changed:'This report belongs to a different enrollment.',rate_limited:'Service limit reached. Wait before trying again.',report_conflict:'Report conflict; owner review required.',cancelled:'Request cancelled. A sent report may still exist.',tls_failed:'Secure connection could not be verified. Check the head unit date/time and certificate trust.',reporting_not_configured:'Reporting service setup is pending.',
+            network:'Fit Viewer could not connect to reporting. Check internet access from the app.',
+            timeout:'Reporting request timed out. Check internet access and try again.',
+            invalid_response:'The reporting service returned an unexpected response.',
+            redirect_refused:'Reporting connection was redirected and refused.',
+            invalid_report:'The reporting service rejected the request.',
+            not_found:'The reporting request was not found.',
+            unavailable:'The reporting service is unavailable. Try again later.'};
+        let message=known[code]||'Reporting failed. Saved reports remain available for a manual status check.';
+        if(code==='network'&&error&&error.networkCode==='EHOSTUNREACH')message='Internet uplink unavailable to Fit Viewer. Check the MGU Store internet connection.';
+        if(code==='network'&&error&&['ENOTFOUND','EAI_AGAIN'].includes(error.networkCode))message='Reporting DNS lookup failed. Check internet access and DNS from the app.';
+        if(error&&Number.isInteger(error.httpStatus)&&error.httpStatus>=100&&error.httpStatus<=599)message+=' HTTP '+error.httpStatus+'.';
+        text(id,message);
+        // Existing schema only: fixed classification, status and allowed errno.
+        // Never log exception text, pairing IDs, proofs, credentials or payloads.
+        if(id==='REPORT_CONFIG_STATUS'&&code!=='cancelled')log.record('settings_error',{
+            operation:'pair',errorCode:({network:'network',timeout:'timeout',tls_failed:'http',invalid_response:'invalid',
+                redirect_refused:'rejected',invalid_report:'rejected',not_found:'rejected',unavailable:'unavailable',
+                rate_limited:'busy',storage_failed:'io',storage_invalid:'io'})[code]||'unknown',
+            httpStatus:error&&error.httpStatus,errno:error&&error.networkCode});
+    }
     function cancelHidden(){if(working&&activeScreen&&!visible(activeScreen))visibilityEpoch++;if(request&&requestScreen&&!visible(requestScreen))request.cancel();}
     SCREENS.forEach(screen=>{guards[screen]=watchScreen(ctx,screen,cancelHidden);});
     function bind(id,screen,action){ctx.ui.onClick(id,()=>{if(!visible(screen)||working)return;return Promise.resolve().then(()=>{if(!visible(screen)||working)return;return action();}).catch(error=>{if(!visible(screen))return;note(screen==='REPORT_SETTINGS'?'REPORT_CONFIG_STATUS':screen==='REPORT_PREVIEW'?'REPORT_NOTICE':'REPORT_DETAIL_STATUS',error);});});}
