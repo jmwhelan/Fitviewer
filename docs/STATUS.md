@@ -670,3 +670,6 @@ Read-only remote queries found no pairings created after 11:50 UTC and no retain
 
 
 0.4.20 package verification passed: all ten host and packaged pinned Linux Node 8 suites, actual local TLS enrollment through the lease lookup, sanitized DNS/HTTP failure tests, Store USB discovery, both installer validators, component hashes/dependencies and the offline unprivileged/no-network/read-only-root build. ZIP CRC and package hashes passed. Backend read-only checks and deliberately invalid endpoint requests created no pairing or GitHub issue; no service deployment or vehicle configuration occurred. Vehicle acceptance remains Start enrollment on the internet-capable uplink, then full-fingerprint approval.
+
+
+0.4.20 publication verified: https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.20 from source 6943a44d3d79bceafb8092b3fc3e33a4fd8e3092. All five uploaded assets matched validated local sizes/SHA-256 before advancing the public Store catalog; previous catalog saved locally for rollback. The pinned Store reader discovered both 0.4.20 components remotely and verified downloaded hashes. No pairing was approved, public issue created, backend changed or vehicle installation/configuration performed. Next: owner updates both components, retries Start enrollment over MGU internet uplink, then supplies the full fingerprint for explicit approval.
