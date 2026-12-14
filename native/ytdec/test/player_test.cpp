@@ -699,6 +699,38 @@ void test_local_sample(const std::string &d)
 }
 
 #ifdef YTDEC_FITVIEWER
+void test_silent_decode_delay()
+{
+    const Stream s = make_stream(900);
+    const std::string d = tmpdir();
+    write_file(d + "/video.h264.part", s.video);
+    // Match a producer held at its two-second display-based read-ahead.
+    write_file(d + "/index.bin", index_bytes(s, 60));
+    Rig r(d);
+    r.run(300); assert(r.p->shown == 1);
+    r.cmd("play");
+    r.now += 5000; // decoder/IO initialization delays the next main-loop step
+    r.run(600);
+    assert(r.p->shown > 1 && r.p->last_shown_pts > 0);
+    assert(r.dec.pictures > 3); // no late-frame VPP suppression
+    assert(r.p->decoded <= r.p->shown + Player::kQueue + 1);
+    const uint64_t shown = r.p->shown;
+    write_file(d + "/index.bin", index_bytes(s, s.recs.size()));
+    r.run(16000);
+    assert(!r.p->fatal && r.p->shown > shown + 100);
+    const uint64_t slow_before = r.p->shown;
+    for (int i = 0; i < 60; i++) { r.p->step(r.now); r.now += 120; }
+    assert(r.p->shown > slow_before + 50); // slower than source: keep moving, bounded memory
+    assert(r.p->decoded <= r.p->shown + Player::kQueue + 1);
+    r.cmd("pause"); const uint64_t held = r.p->shown; r.run(3000);
+    assert(r.p->shown == held);
+    r.cmd("resume"); r.run(1000); assert(r.p->shown > held);
+    // Live retains the existing drop/catch-up behavior instead of rebasing.
+    Rig live(d); live.run(300); live.cmd("play live"); live.now += 5000; live.run(600);
+    assert(live.p->dropped > 0);
+    printf("  silent playback recovers after decode delay with two-second producer window\n");
+}
+
 void test_consumed_feedback()
 {
     const Stream s = make_stream(900);
@@ -772,6 +804,7 @@ int main(int argc, char **argv)
     test_vp9();
 #ifdef YTDEC_FITVIEWER
     test_fitviewer_hardware_refusal();
+    test_silent_decode_delay();
     test_consumed_feedback();
 #endif
     printf("player_test: all passed\n");

@@ -126,6 +126,9 @@ private:
     bool closed_ = false;            /* idle: decoder flushed while paused, a seek before the next feed */
     int64_t idle_since_ = -1;        /* paused (or a seek while paused) since */
 
+#ifdef YTDEC_FITVIEWER
+    bool silent_clock_ = false; // recording/sample: recover after decode/IO stalls
+#endif
     bool has_clock_ = false, paused_ = false;
     int64_t elapsed_ = 0, mono_ = 0, frozen_ = 0;
 

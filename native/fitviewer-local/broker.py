@@ -375,7 +375,7 @@ def serve(conn, decoder, sample, frame_file=FRAME_FILE, worker=None, cache=None)
                                 ready = True
                                 advanced_at = now
                                 startup("video_ready")
-                                command(b'play\n')
+                                command(b'play live\n' if mode == 'live' else b'play\n')
                                 send('ready')
                             elif event == 'stats':
                                 limits = {'decoded': 36000, 'shown': 36000, 'pos_ms': 2147483647, 'shown_ms': 610000}

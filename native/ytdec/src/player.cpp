@@ -129,7 +129,13 @@ void Player::on_frame(const woc::VideoFrame &f, int64_t now)
             return;   /* before the seek target: not shown, not a drop */
         target_ = -1;
     }
-    if (!f.y || !video_on_ || (running() && !still_ && pts < pos(now) - 2 * dur_)) {
+    bool late = running() && !still_ && pts < pos(now) - 2 * dur_;
+#ifdef YTDEC_FITVIEWER
+    // A silent recording has no audio timeline to catch up with. Discarding
+    // every late picture deadlocks display-based producer backpressure.
+    late = late && !silent_clock_;
+#endif
+    if (!f.y || !video_on_ || late) {
         dropped++;
         return;
     }
@@ -201,7 +207,10 @@ bool Player::feed_one(int64_t now)
     if (target_ >= 0)
         limit = target_;
     else if (running() && !still_)
-        limit = pos(now) - 2 * dur_;
+#ifdef YTDEC_FITVIEWER
+        if (!silent_clock_)
+#endif
+            limit = pos(now) - 2 * dur_;
     const bool picture = max_fed_ >= limit;
     next_++;
     fed_++;
@@ -284,6 +293,14 @@ int Player::step(int64_t now)
     while (!queue_.empty()) {
         Staged &s = queue_.front();
         if (running()) {
+#ifdef YTDEC_FITVIEWER
+            // Re-anchor at presentation, using the time after any blocking
+            // decoder call. Preserve future-frame pacing and bounded queues.
+            if (silent_clock_ && s.pts < pos(now) - 2 * dur_) {
+                elapsed_ = s.pts;
+                mono_ = now;
+            }
+#endif
             const int64_t p = pos(now);
             if (!still_ && s.pts < p - 2 * dur_) {
                 dropped++;
@@ -345,11 +362,15 @@ bool Player::command(const std::string &line, int64_t now)
         /* Silent Fit Viewer playback has no external audio clock. Anchor in
          * this process, rather than importing another runtime's timestamp. */
         has_clock_ = true;
+        silent_clock_ = line != "play live";
         elapsed_ = 0; mono_ = now;
         paused_ = false;
     } else
 #endif
     if (cmd == "clock" && sscanf(line.c_str(), "%*s %lld %lld", &a, &b) == 2) {
+#ifdef YTDEC_FITVIEWER
+        silent_clock_ = false;
+#endif
         has_clock_ = true;
         elapsed_ = a, mono_ = b;
         if (paused_)

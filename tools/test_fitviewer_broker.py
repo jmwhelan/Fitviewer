@@ -276,7 +276,7 @@ class BrokerTest(unittest.TestCase):
                 self.assertFalse(commands.exists())
             elif case == 'finish':
                 written = commands.read_text().splitlines()
-                self.assertTrue(written[0] == 'play')
+                self.assertEqual(written[0], 'play live' if case == 'live_stale' else 'play')
                 self.assertEqual(written[1:], ['pause', 'resume'])
 
     def test_session_lifecycle(self):
