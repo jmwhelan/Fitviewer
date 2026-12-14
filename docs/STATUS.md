@@ -727,7 +727,7 @@ Host/native validation so far: future external anchor reproduces a held first pi
 0.4.23 publication verified: https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.23, source 72200d729090eba651037655da82f6f2e2a4988e. All five uploaded assets matched tested local sizes/SHA-256 before the public Store catalog advanced. Previous catalog retained under dist/catalog-before-0.4.23. Public pinned Store discovery downloaded both matched 0.4.23 components and verified their hashes. Source/deployment inputs pushed. Issue #3 remains an unverified on-car playback failure; do not close it as device-fixed from these tests. Next owner-operated manual gate is the same completed recording beyond 45 seconds, pause/resume and visibility cleanup, with the new selected error report if still held. No car install, system quota change, OEM change or public issue comment/creation occurred.
 
 
-## Issue #4 — late-picture discard deadlock (2026-12-14, in progress)
+## Issue #4 — late-picture discard deadlock (2026-12-14, host/package pass; device pending)
 
 Owner's new report https://github.com/jmwhelan/Fitviewer/issues/4 is app 0.4.23, playback_stalled after 15 seconds: decodedFrames=49, shownFrames=1, positionMs=13960, presentedMs=0, allocated video blocks=3223552. Readiness took 5.352 seconds. Decoder output exists and the cache is bounded; previous quota exhaustion is not the immediate error. Exact per-frame MSDK timestamps and decoding timings are not present, so do not assert every detail of the hardware trigger.
 
@@ -738,3 +738,6 @@ Verified before/after: the new C++ regression failed on 0.4.23 with shown still 
 
 
 0.4.24 final validation: all ten app suites passed against the packaged source on pinned Node 8.16.2; offline Store build passed as UID 10001 with read-only root, no network and bounded temporary storage. USB discovery, both installer validators, component/catalog hashes and ZIP CRC passed. Installed-helper Linux simulation passed real peer UID authentication, MP4/1440p/MPEG-TS, slow/delayed HTTP, live RTSP, unsupported/corrupt sources and ownership/symlink refusal, using real media preparation and a stand-in decoder. Original and Fit Viewer native player tests plus 23 target imports/ABI passed. No new reporting-service deployment, public issue/comment or vehicle change occurred. Preparing 0.4.24 publication; actual car retest remains pending.
+
+
+0.4.24 publication verified: https://github.com/jmwhelan/Fitviewer/releases/tag/v0.4.24, source 75dd232683884565d3707678f4160637c5f8bbcb. All five uploaded asset sizes/SHA-256 matched tested local artifacts before advancing the public Store catalog; old catalog retained under dist/catalog-before-0.4.24. Remote pinned Store test discovered both 0.4.24 components and downloaded matching hashes. No vehicle install/configuration, reporting deployment or GitHub issue/comment was performed. The reproduced native deadlock is fixed in host tests; the actual MGU trigger and sustained playback still require the owner-operated parked retest.
