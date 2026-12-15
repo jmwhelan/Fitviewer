@@ -1,3 +1,5 @@
+> Preview policy update (2026-12-14, owner request): 0.4.25 permits Send/Save from the first preview page. Any historical mandatory page-traversal requirements below are superseded. Explicit Send and the public-issue notice remain.
+
 > Current policy override (2026-12-11, owner request): from 0.4.22, submissions and minimal outcome status are anonymous. Enrollment/authentication sections below describe the historical design and legacy client compatibility, not a setup requirement. See [current setup](reporting/setup.md). Public preview/explicit Send, strict validation, shared quotas and duplicate protection remain.
 
 # Per-error GitHub reporting implementation plan

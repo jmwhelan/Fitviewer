@@ -104,7 +104,7 @@ async function sidebarTest() {
     const gpu = { native: true, ready: true, onScreen: true, info: { video: true }, video() {}, dropVideo() {} };
     const ctx = { app: application, ui, spec, display: { own: () => own, gpu }, hideButton() {},
         canvas: drawing, loop: (screen, fps, fn) => loops.push(fn) };
-    const shell = createSidebar(ctx);
+    const shell = createSidebar(ctx, () => ({result:Promise.resolve({code:'ok',current:'FITCAMX-0123456789-ABCDEFGHIJKLM'}),cancel(){}}));
     const config = Object.assign({}, DEFAULTS, { apiUrl: 'http://192.168.8.1:8080/' });
     let viewResolve, viewReject, viewCancelled = 0;
     const viewRequests = [];
@@ -126,7 +126,10 @@ async function sidebarTest() {
     function render() { loops.forEach((fn) => fn()); }
     function tap(key) { const target = cv.targets.find((item) => item.key === key); assert(target, key); return target.run(); }
     try {
-        render();
+        await flush(); render();
+        assert(cv.drawnText.some(t=>t.value==='WI-FI'));
+        assert(cv.drawnText.some(t=>t.value==='FITCAMX-01234567'));
+        assert(cv.drawnText.some(t=>t.value==='89-ABCDEFGHIJKLM'));
         assert.deepStrictEqual(cv.targets.filter((t) => t.key.startsWith('nav:')).map((t) => t.key), ['nav:live', 'nav:recordings', 'nav:settings']);
         const playTarget = cv.targets.find((t) => t.key === 'play');
         const stopTarget = cv.targets.find((t) => t.key === 'stop');

@@ -1,6 +1,7 @@
 'use strict';
 const { playbackLayout, CONTENT_TOP } = require('./playback-layout');
 const { startController } = require('./controller');
+const { startWifiStatus } = require('./wifi-status');
 
 const NAV = [['live', 'Live'], ['recordings', 'Recordings'], ['settings', 'Settings']];
 const BACKGROUND = '#101318', PANEL = '#171d25', BLUE = '#409cff', WHITE = '#f3f6fa', MUTED = '#aab5c4';
@@ -48,7 +49,7 @@ function playbackButton(cv, x, y, type, action) {
     cv.target(x, y, size, size, action, type, 12);
 }
 
-function drawSidebar(cv, active, select) {
+function drawSidebar(cv, active, select, wifi = 'Checking…') {
     cv.fillRect(0, 0, 304, playbackLayout(cv.extra).height, PANEL);
     cv.text('FIT VIEWER', 32, CONTENT_TOP + 27, 25, WHITE, { font: 'bold', spacing: 2 });
     cv.text('DASHCAM', 33, CONTENT_TOP + 55, 17, MUTED, { spacing: 2 });
@@ -62,15 +63,22 @@ function drawSidebar(cv, active, select) {
         cv.text(label, 98, y + 47, 27, selected ? WHITE : MUTED);
         cv.target(16, y, 270, 76, () => select(key), 'nav:' + key, 12);
     });
+    const bottom = playbackLayout(cv.extra).height;
+    cv.text('WI-FI', 32, bottom - 72, 16, MUTED, { spacing: 2 });
+    // Wi-Fi names are UI-only; never add them to diagnostic/report fields.
+    const name = Array.from(wifi);
+    cv.text(name.slice(0, 16).join(''), 32, bottom - 48, 18, WHITE);
+    if (name.length > 16) cv.text(name.slice(16).join(''), 32, bottom - 26, 18, WHITE);
 }
 
 // One renderer-owned RHMI canvas, as required by the existing kit Display.
 // Logical pages retain their own visibility/cancellation semantics inside it.
-function createSidebar(ctx) {
+function createSidebar(ctx, statusTransport) {
     const actual = ctx.ui, actions = {}, values = {}, enabled = {}, shown = {};
     const pageListeners = [], focusListeners = [], topListeners = [];
     const barVisibility = new Map();
-    let page = 'player', playback = null, closed = false;
+    let page = 'player', playback = null, closed = false, wifi = 'Checking…';
+    startWifiStatus(ctx, value => { wifi = value; }, statusTransport);
     const logical = () => page === 'player' ? 'LOCAL_SAMPLE' : page === 'recordings' ? 'RECORDINGS' : 'SETTINGS';
     const primary = (name) => name === 'LOCAL_SAMPLE' || name === 'RECORDINGS';
     const controller = startController(ctx, available);
@@ -138,7 +146,7 @@ function createSidebar(ctx) {
     ui.visible = (id, value) => { shown[id] = value; if (nativeIds.has(id)) actual.visible(id, value); };
     ui.image = (id, cv) => {
         drawSidebar(cv, page === 'player' ? playback && playback.mode() === 'recording' ? 'recordings' :
-            playback && playback.mode() === 'sample' ? 'settings' : 'live' : page, select);
+            playback && playback.mode() === 'sample' ? 'settings' : 'live' : page, select, wifi);
         if (page === 'player') {
             const controls = playbackLayout(cv.extra).controls;
             const pause = !playback || playback.mode() !== 'live';

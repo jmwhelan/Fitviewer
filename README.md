@@ -203,9 +203,12 @@ Version 0.4.23 starts Fit Viewer’s silent playback clock inside the decoder an
 
 ## Anonymous error reporting
 
-From version 0.4.22, no enrollment, pairing approval, GitHub account or sign-in is required. Open an error in **Settings → Logs**, review every page of the public preview, then explicitly choose **Approve and send public issue** or **Approve and save for later**. Internet is needed to send or check status. Nothing uploads on startup, and reporting never changes Wi-Fi automatically.
+From version 0.4.22, no enrollment, pairing approval, GitHub account or sign-in is required. Open an error in **Settings → Logs**, optionally browse the public preview, then explicitly choose **Approve and send public issue** or **Approve and save for later**. Internet is needed to send or check status. Nothing uploads on startup, and reporting never changes Wi-Fi automatically.
 
 Saved reports keep their original IDs across the upgrade. Obsolete local pairing credentials are removed. If a send has an uncertain outcome, check its saved status; do not generate another report. Issues are public in jmwhelan/Fitviewer. Strict sanitized payload validation, duplicate protection, a shared twenty-new-reports-per-day cap and forty requests/minute remain enforced. GitHub posting credentials stay on the server.
 
 
 Version 0.4.24 fixes a reproduced recording playback deadlock behind issue #4: after a decode/IO delay, audio-clock catch-up could discard every buffered picture while the producer waited for a displayed frame. Silent recording/sample playback now retains late pictures and re-anchors at presentation. Live and RideTube audio-clock behavior remain unchanged. Native tests reproduce failure before the fix and verify recovery afterward; actual MGU acceptance remains separate.
+
+
+Version 0.4.25 shows the connected Wi-Fi name in the left menu, refreshes that read-only status while the menu is visible, and returns successful recording-list refreshes to the newest page. Separated filename dates and equal-time ordering are handled consistently for cached and fresh lists. Issue Send/Save is available from the first preview page; browsing every page is optional and publication still requires an explicit Send.

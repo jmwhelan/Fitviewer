@@ -13,7 +13,7 @@ function startReporting(ctx,log,options={}){
     const data=options.store||store(ctx.dataDir,service);
     const reportingReady=data.ready.then(()=>data.anonymous());
     reportingReady.catch(()=>{});
-    let closed=false,working=false,request=null,requestScreen=null,selected=null,preview=null,page=0,seenLast=false,listPage=0,listRows=[],visibilityEpoch=0,activeScreen=null;
+    let closed=false,working=false,request=null,requestScreen=null,selected=null,preview=null,page=0,listPage=0,listRows=[],visibilityEpoch=0,activeScreen=null;
     const guards={};
     const text=(id,value)=>ctx.ui.text(id,value,0,'Text',{literal:true});
     const visible=screen=>!closed&&guards[screen]&&guards[screen]();
@@ -48,12 +48,12 @@ function startReporting(ctx,log,options={}){
     function renderPreview(){
         if(!preview)return;
         const lines=[];[preview.notice,'Title: '+preview.title,'Body:',preview.body].join('\n').split('\n').forEach(line=>{if(!line)lines.push('');else for(let start=0;start<line.length;start+=65)lines.push(line.slice(start,start+65));});
-        const total=Math.max(1,Math.ceil(lines.length/5));page=Math.max(0,Math.min(page,total-1));if(page===total-1)seenLast=true;
+        const total=Math.max(1,Math.ceil(lines.length/5));page=Math.max(0,Math.min(page,total-1));
         text('REPORT_PAGE','Public preview · '+(page+1)+' / '+total);
         for(let i=0;i<5;i++)text('REPORT_LINE_'+i,lines[page*5+i]||'');
-        text('REPORT_NOTICE','Sending creates a PUBLIC issue in jmwhelan/Fitviewer. Review all pages.');
+        text('REPORT_NOTICE','Sending creates a PUBLIC issue in jmwhelan/Fitviewer. Preview pages are optional. Select Send to publish.');
         ctx.ui.enabled('REPORT_PREV',page>0);ctx.ui.enabled('REPORT_NEXT',page+1<total);
-        ctx.ui.enabled('REPORT_SAVE',seenLast&&!!transport);ctx.ui.enabled('REPORT_SEND',seenLast&&!!transport);
+        ctx.ui.enabled('REPORT_SAVE',!!transport);ctx.ui.enabled('REPORT_SEND',!!transport);
     }
     function detail(){
         const value=row();if(!value)return;
@@ -84,7 +84,7 @@ function startReporting(ctx,log,options={}){
         }finally{working=false;if(visible(screen))detail();}
     }
     async function save(andSend){
-        if(!preview||!seenLast||!transport)return;
+        if(!preview||!transport)return;
         working=true;activeScreen='REPORT_PREVIEW';const epoch=visibilityEpoch;let saved;
         try{saved=await data.add(preview);}finally{working=false;}
         selected=saved;
@@ -108,7 +108,7 @@ function startReporting(ctx,log,options={}){
         finally{working=false;if(visible('REPORT_DETAIL'))detail();}
     });
     bind('REPORT_CANCEL','REPORT_DETAIL',async()=>{await data.cancel(selected);detail();});
-    bind('REPORT_REVIEW','REPORT_DETAIL',()=>{const value=row();if(!value||!value.json)return;const report=require('./report-contract').parse(value.json),issue=require('./report-contract').format(report);preview={report,json:value.json,sha256:value.sha256,title:issue.title,body:issue.body,notice:'PUBLIC issue in jmwhelan/Fitviewer.'};page=0;seenLast=false;renderPreview();ctx.ui.open('REPORT_PREVIEW');});
+    bind('REPORT_REVIEW','REPORT_DETAIL',()=>{const value=row();if(!value||!value.json)return;const report=require('./report-contract').parse(value.json),issue=require('./report-contract').format(report);preview={report,json:value.json,sha256:value.sha256,title:issue.title,body:issue.body,notice:'PUBLIC issue in jmwhelan/Fitviewer.'};page=0;renderPreview();ctx.ui.open('REPORT_PREVIEW');});
     ctx.app.on('shutdown',()=>{closed=true;if(request)request.cancel();preview=null;});
     return {
         async select(event){
@@ -117,7 +117,7 @@ function startReporting(ctx,log,options={}){
             try{const values=await Promise.all([capture(log,event.id,'unknown'),reportingReady]);const value=values[0];if(epoch!==visibilityEpoch||!visible('LOG_VIEWER'))return;
                 const existing=data.snapshot().reports.find(row=>row.eventId===event.id);
                 if(existing){selected=existing.id;preview=null;ctx.ui.open('REPORT_DETAIL');detail();return;}
-                preview=value;selected=null;page=0;seenLast=false;renderPreview();ctx.ui.open('REPORT_PREVIEW');}
+                preview=value;selected=null;page=0;renderPreview();ctx.ui.open('REPORT_PREVIEW');}
             catch(error){text('LOG_PAGE','Report preview unavailable. Log identity/storage must be available.');}
             finally{working=false;}
         },data,ready:reportingReady

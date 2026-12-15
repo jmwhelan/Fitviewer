@@ -13,10 +13,15 @@ async function main() {
     assert.strictEqual(stamp('2026/02/30 12:00:00',false),null);
     assert.strictEqual(stamp('2026-12-07T13:00:00+01:00',false),stamp('2026-12-07T12:00:00Z',false));
     assert.deepStrictEqual(newestFirst([rows[1],rows[4]]),[rows[1],rows[4]],'unknown dates retain stable order on Node8');
+    for (const name of ['2026_1214_160001_001','2026-12-14_16-00-01','20261214160001'])
+        assert.strictEqual(stamp(name,true),stamp('2026/12/14 16:00:01',false));
+    assert.strictEqual(stamp('2026_0230_160000_001',true),null);
+    const equal='2026/12/14 00:00:00', tie=[clip('2026_1214_150000_001',equal),clip('unknown',equal),clip('2026_1214_160000_001',equal)];
+    assert.deepStrictEqual(newestFirst(tie).map(r=>r.path),[tie[2],tie[0],tie[1]].map(r=>r.path));
     let requests=0, handler;
     const sockets=new Set();
     const xml='<LIST><ALLFile><File><FPATH>A:\\CARDV\\Movie\\test.mp4</FPATH><SIZE>1</SIZE><TIME>2026/12/07 12:00:00</TIME></File></ALLFile></LIST>';
-    const server=http.createServer((req,res)=>{requests++;handler(req,res);});
+    const server=http.createServer((req,res)=>{requests++;assert.strictEqual(req.headers['cache-control'],'no-cache, no-store');assert.strictEqual(req.headers.pragma,'no-cache');handler(req,res);});
     server.on('connection',s=>{sockets.add(s);s.on('close',()=>sockets.delete(s));});
     await new Promise(r=>server.listen(0,'127.0.0.1',r));
     const camera=createCamera({host:'127.0.0.1',port:server.address().port,timeoutMs:30});

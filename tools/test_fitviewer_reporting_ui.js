@@ -43,14 +43,17 @@ async function main(){
   const ctx={app:mock.app,ui:mock.ui,spec:{version:'0.4.11',config:{reportingEndpoint:service}},dataDir:dir};
   const reporting=startReporting(ctx,log,{store:data,client:transport});startLogSettings(ctx,log,undefined,reporting);
   mock.buttons.OPEN_LOGS();mock.buttons.LOG_VIEW();await mock.buttons.LOG_ROW_0();assert.strictEqual(mock.screen(),'REPORT_PREVIEW');assert.strictEqual(sends,0);
-  assert.strictEqual(mock.enabled.REPORT_SEND,false);await mock.buttons.REPORT_SEND();assert.strictEqual(sends,0);
+  assert.strictEqual(mock.enabled.REPORT_SEND,true);assert.strictEqual(mock.enabled.REPORT_SAVE,true);
+  assert(mock.enabled.REPORT_NEXT,'long reports still have optional preview pages');
+  assert(mock.labels.REPORT_NOTICE.includes('PUBLIC'));
   const initialBody=data.snapshot().reports.length;assert.strictEqual(initialBody,0);
-  for(let i=0;i<100&&mock.enabled.REPORT_NEXT;i++)await mock.buttons.REPORT_NEXT();assert(mock.enabled.REPORT_SEND);
+  // Send immediately from page one, with no preview-page traversal.
+  assert.strictEqual(sends,0);
   await Promise.all([mock.buttons.REPORT_SEND(),mock.buttons.REPORT_SEND()]);assert.strictEqual(sends,1);assert.strictEqual(mock.screen(),'REPORT_DETAIL');assert(mock.labels.REPORT_DETAIL_STATUS.includes('#25'));
   mock.ui.open('LOG_VIEWER');await mock.buttons.LOG_ROW_0();assert.strictEqual(mock.screen(),'REPORT_DETAIL');assert(mock.labels.REPORT_DETAIL_STATUS.includes('#25'));assert.strictEqual(sends,1);
   // Informational rows never become report actions, even through direct callback invocation.
   log.record('playback_stopped');mock.ui.open('LOG_VIEWER');mock.buttons.LOG_FILTER();assert.strictEqual(mock.enabled.LOG_ROW_0,false);await mock.buttons.LOG_ROW_0();assert.strictEqual(mock.screen(),'LOG_VIEWER');
-  log.record('renderer_lost');await mock.buttons.LOG_ROW_0();for(let i=0;i<100&&mock.enabled.REPORT_NEXT;i++)await mock.buttons.REPORT_NEXT();
+  log.record('renderer_lost');await mock.buttons.LOG_ROW_0();
   mode='pending';const sending=mock.buttons.REPORT_SEND();
   while(!rejectSend)await new Promise(resolve=>setImmediate(resolve));
   mock.app.emit('changeVisibility',{visible:false});await sending;assert(cancelled>=1);assert.strictEqual(data.snapshot().reports.slice(-1)[0].state,'uncertain');assert.strictEqual(sends,2);

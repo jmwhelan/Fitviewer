@@ -392,3 +392,12 @@ Owner-operated parked acceptance only; update both Fit Viewer and fitviewer-loca
 ## Issue #4 retest with 0.4.24
 
 Owner-operated parked acceptance only; update both components to 0.4.24. Retry the same completed recording, confirm the picture moves after startup and continue beyond 45 seconds. Pause/resume, then leave playback and confirm cleanup. Issue #4 had 49 decoded frames, one shown frame, a 13.96-second clock and ~3 MiB video allocation. A native host test now reproduces a matching late-picture/backpressure deadlock before the fix and verifies that silent playback re-anchors and advances after decode delays. This does not prove the precise MSDK timing/timestamps on the vehicle. If still frozen, submit the new error with its existing frame/playhead measurements. No system quota, camera setting or OEM change is required or performed by the agent.
+
+
+## 0.4.25 menu/list/report acceptance
+
+Owner-operated parked acceptance after updating both components. The left-menu Wi-Fi footer should show the currently connected SSID (long names wrap to two lines), or Checking/Connecting/Not connected/Unavailable as appropriate. Polling is read-only and stops when MAIN loses visibility/focus; no join occurs. Network names stay out of diagnostics and public reports.
+
+Open Recordings, browse to an older page, and Refresh: a successful result should return to page one with the newest validated timestamps first. Cached rows remain while waiting and on failure. Filename dates support compact and separated forms and break ties between equal camera TIME values. Requests explicitly ask caches to revalidate; no undocumented camera refresh/pagination command is sent. The actual firmware's returned list may still need inspection if a known completed recording is absent—this update cannot manufacture files omitted by the camera.
+
+Select an error: Send/Save must be available immediately, with no requirement to open every public-preview page. Sending still needs an explicit action; opening a log, preview or saved-report list must not upload. Existing anonymous credentials-free flow, duplicate status checks and visibility cancellation remain. Actual firmware/vehicle behavior is a manual gate; no on-car installation or configuration is performed by the agent.

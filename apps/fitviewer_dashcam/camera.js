@@ -53,7 +53,8 @@ function createCamera(options, describeStream = describe) {
             cancel = () => fail('cancelled');
             req = http.get({
                 hostname: host, port, agent: false, path: apiPath + '?custom=1&cmd=' + command + (parameter === undefined ? '' : '&par=' + parameter),
-                headers: { Accept: 'application/xml, text/xml', 'Accept-Encoding': 'identity' },
+                headers: Object.assign({ Accept: 'application/xml, text/xml', 'Accept-Encoding': 'identity' },
+                    command === 3015 ? { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' } : {}),
             }, (res) => {
                 res.on('error', (err) => fail('network', err));
                 res.on('aborted', () => fail('network'));

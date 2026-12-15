@@ -67,7 +67,7 @@ function startRecordings(ctx, camera, playback, cache = recordingCache(ctx.dataD
             if (!sync() || pending !== request || key(camera) !== cameraKey) return;
             clips = newestFirst(result.filter((item) => /\.(mp4|mov|ts)$/i.test(item.path)));
             cached = false;
-            page = Math.min(page, Math.max(0, Math.ceil(clips.length / PAGE_SIZE) - 1));
+            page = 0; // Every successful refresh returns to the newest recordings.
             cache.put(cameraKey, clips);
             showPage();
         } catch (error) {

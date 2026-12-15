@@ -44,6 +44,16 @@ async function main() {
         assert(shown.RECORDING_0 && labels.RECORDINGS_STATUS.includes('cached'));
         const pending = buttons.RECORDINGS_REFRESH(); resolve([]); await pending; await flush();
         assert(!shown.RECORDING_0 && labels.RECORDINGS_STATUS === 'No recordings found.');
+        const older = Array.from({length: 12}, (_,i) => ({path:'/CARDV/Movie/20261206_1200'+String(i).padStart(2,'0')+'.mp4',time:null,size:1}));
+        let refreshing=buttons.RECORDINGS_REFRESH(); resolve(older); await refreshing;
+        buttons.RECORDINGS_NEXT(); assert(labels.RECORDINGS_STATUS.startsWith('6–'));
+        const latest={path:'/CARDV/Movie/2026_1214_160000_001.mp4',time:null,size:1};
+        refreshing=buttons.RECORDINGS_REFRESH();
+        assert(labels.RECORDINGS_STATUS.includes('cached'));
+        resolve(older.concat([latest])); await refreshing;
+        assert(labels.RECORDINGS_STATUS.startsWith('1–5 of 13'));
+        assert.strictEqual(labels.RECORDING_0_FILE,'2026_1214_160000_001.mp4');
+        buttons.RECORDING_0(); assert.strictEqual(selected,latest.path);
         await restarted.put(key(camera), [clip]);
         visible=false; notify('RECORDINGS',false);
         buttons.OPEN_RECORDINGS();
